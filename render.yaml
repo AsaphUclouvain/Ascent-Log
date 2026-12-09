@@ -35,7 +35,7 @@ services:
     startCommand: npm run start -- -p $PORT
     envVars:
       - key: NODE_VERSION
-        value: "20"
+        value: "22"
       # Public URL of the API service. Read at build time by next.config.mjs.
       - key: BACKEND_URL
         sync: false
