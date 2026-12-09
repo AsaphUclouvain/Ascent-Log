@@ -191,29 +191,11 @@ h1,h2,h3 { font-family: Georgia, serif; letter-spacing: -0.02em; }
 .markdown-preview strong { font-weight: 700; }
 .markdown-preview em { font-style: italic; }
 .markdown-preview del { text-decoration: line-through; opacity: 0.7; }
-.markdown-preview code {
-  font-family: ui-monospace, SFMono-Regular, monospace;
-  font-size: 0.85em;
-  background: #F0EDE6;
-  padding: 0.1em 0.3em;
-  border-radius: 3px;
-}
-.markdown-preview pre {
-  background: #F0EDE6;
-  padding: 0.75rem;
-  border-radius: 8px;
-  overflow-x: auto;
-  margin: 0.5rem 0;
-}
-.markdown-preview pre code {
-  background: none;
-  padding: 0;
-  font-size: 0.85rem;
-  line-height: 1.5;
-}
 .markdown-preview blockquote {
-  border-left: 3px solid var(--line-strong);
-  padding-left: 0.75rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.4rem 0.75rem;
   margin: 0.5rem 0;
   color: var(--ink-muted);
   font-style: italic;
@@ -225,6 +207,124 @@ h1,h2,h3 { font-family: Georgia, serif; letter-spacing: -0.02em; }
 }
 .markdown-preview a { color: #3B6E8F; text-decoration: underline; text-underline-offset: 2px; }
 .markdown-preview img { max-width: 100%; border-radius: 8px; }
+.markdown-preview table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; font-size: 0.9em; display: block; overflow-x: auto; }
+.markdown-preview th, .markdown-preview td { border: 1px solid var(--line); padding: 0.3rem 0.6rem; text-align: left; }
+.markdown-preview th { background: var(--paper); font-weight: 600; }
+.markdown-preview th[align="center"], .markdown-preview td[align="center"] { text-align: center; }
+.markdown-preview th[align="right"], .markdown-preview td[align="right"] { text-align: right; }
+.markdown-preview li:has(> input[type="checkbox"]) { list-style: none; margin-left: -1.1rem; }
+.markdown-preview input[type="checkbox"] { margin-right: 0.4rem; vertical-align: -1px; accent-color: var(--ink); }
+.markdown-preview > :first-child { margin-top: 0; }
+
+/* ---------- code: one look everywhere ---------- */
+/* Inline code: Markdown `spans`, <InlineCode>, inline code in problem statements. */
+.inline-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.85em;
+  background: #F0EDE6;
+  color: #7A3E22;
+  border: 1px solid var(--line);
+  padding: 0.05em 0.35em;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
+
+/* Code blocks: fenced Markdown blocks and <CodeBlock> render the same HTML. */
+.code-block {
+  margin: 0.5rem 0;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #1E1E1C;
+  border: 1px solid #2E2E2A;
+}
+.code-block-host > .code-block { margin: 0; }
+.code-block__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.3rem 0.5rem 0.3rem 0.75rem;
+  border-bottom: 1px solid #2E2E2A;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: #A8A89C;
+}
+.code-block__copy {
+  border: 1px solid #3A3A35;
+  border-radius: 999px;
+  padding: 0.05rem 0.55rem;
+  color: #C8C8BC;
+  background: transparent;
+  cursor: pointer;
+}
+.code-block__copy:hover { background: #2B2B27; color: #fff; }
+.code-block pre {
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  overflow: auto;
+  max-height: var(--code-max-h, none);
+  white-space: pre;
+  tab-size: 4;
+}
+.code-block-host--wrap .code-block pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.code-block pre code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #E6E6DC;
+  background: none;
+  padding: 0;
+}
+
+/* Code editor: a transparent textarea over a highlighted layer. */
+.code-editor { background: #1E1E1C; }
+.code-editor__layer {
+  margin: 0;
+  border: 0;
+  padding: 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.6;
+  letter-spacing: normal;
+  white-space: pre;
+  tab-size: 4;
+  overflow-wrap: normal;
+}
+.code-editor__colors { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: #E6E6DC; }
+.code-editor__colors code { font: inherit; background: none; padding: 0; }
+.code-editor__input {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: auto;
+  outline: none;
+  background: transparent;
+  color: transparent;
+  caret-color: #fff;
+  -webkit-text-fill-color: transparent;
+}
+.code-editor__input::placeholder { color: #77776E; -webkit-text-fill-color: #77776E; }
+.code-editor__input::selection { background: rgba(255, 255, 255, 0.18); }
+
+/* highlight.js tokens (warm dark palette) */
+.hljs-comment, .hljs-quote { color: #8A8A7E; font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-doctag, .hljs-meta .hljs-keyword { color: #E5866B; }
+.hljs-built_in, .hljs-type, .hljs-class .hljs-title, .hljs-title.class_ { color: #E8C17A; }
+.hljs-title, .hljs-title.function_, .hljs-section { color: #8DC4E8; }
+.hljs-string, .hljs-regexp, .hljs-addition, .hljs-meta .hljs-string, .hljs-char.escape_ { color: #A8CF8E; }
+.hljs-number, .hljs-literal, .hljs-symbol, .hljs-bullet { color: #C9A2E3; }
+.hljs-variable, .hljs-template-variable, .hljs-attr, .hljs-attribute, .hljs-property { color: #9FD3D0; }
+.hljs-params { color: #E6E6DC; }
+.hljs-meta, .hljs-decorator { color: #D9A85F; }
+.hljs-tag, .hljs-name, .hljs-selector-id, .hljs-selector-class { color: #E5866B; }
+.hljs-deletion { color: #F08C8C; }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
+.hljs-operator, .hljs-punctuation { color: #CFCFC4; }
 
 /* Session timer: blinks when a time budget is nearly up or exceeded. */
 @keyframes timer-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }

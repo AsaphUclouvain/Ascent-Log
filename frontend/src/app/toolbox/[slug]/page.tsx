@@ -6,7 +6,8 @@ import type { ToolboxRunResult } from "@/lib/api";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import { SkeletonBox, SkeletonList } from "@/components/ui/Skeleton";
 import CodeEditor from "@/components/problems/CodeEditor";
-import MarkdownPreview from "@/components/problems/MarkdownPreview";
+import Markdown from "@/components/markdown/Markdown";
+import CodeBlock from "@/components/markdown/CodeBlock";
 
 const TABS = ["Understand", "Implement", "History"] as const;
 type Tab = (typeof TABS)[number];
@@ -100,7 +101,7 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
         <Link href="/toolbox" className="mono text-xs text-ink-muted hover:text-ink">← Toolbox</Link>
         <div className="mono text-[11px] tracking-[0.18em] uppercase text-ink-muted mt-2">{topic.category}</div>
         <h1 className="text-[26px] font-serif font-semibold leading-none mt-1">{topic.name}</h1>
-        <MarkdownPreview value={topic.description} className="text-sm text-ink-muted mt-2 max-w-[70ch]" />
+        <Markdown value={topic.description} className="text-sm text-ink-muted mt-2 max-w-[70ch]" />
         <div className="mono text-[11px] text-ink-muted mt-2">
           Status: <span className="text-ink">{topic.status ?? "New"}</span> • {topic.attempts_count ?? 0} attempt{(topic.attempts_count ?? 0) !== 1 ? "s" : ""}
         </div>
@@ -127,21 +128,21 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
         <div className="space-y-4 animate-fade-in" role="tabpanel">
           <section className="rounded-[14px] border border-line bg-white p-5">
             <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Contract</div>
-            <MarkdownPreview value={topic.contract} className="mono text-[13px] mt-2 bg-paper border border-line rounded-xl p-3" />
+            <Markdown value={topic.contract} className="mono text-[13px] mt-2 bg-paper border border-line rounded-xl p-3" />
           </section>
           <div className="grid md:grid-cols-2 gap-4">
             <section className="rounded-[14px] border border-line bg-white p-5">
               <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">When to recognize it</div>
-              <MarkdownPreview value={topic.recognition} className="text-sm leading-relaxed mt-2" />
+              <Markdown value={topic.recognition} className="text-sm leading-relaxed mt-2" />
             </section>
             <section className="rounded-[14px] border border-line bg-white p-5">
               <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Key invariant</div>
-              <MarkdownPreview value={topic.invariant} className="text-sm leading-relaxed mt-2" />
+              <Markdown value={topic.invariant} className="text-sm leading-relaxed mt-2" />
             </section>
           </div>
           <section className="rounded-[14px] border border-line bg-white p-5">
             <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Complexity</div>
-            <MarkdownPreview value={topic.complexity} className="mono text-[13px] mt-2" />
+            <Markdown value={topic.complexity} className="mono text-[13px] mt-2" />
           </section>
           <section className="rounded-[14px] border border-line bg-white p-5">
             <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Small examples</div>
@@ -149,20 +150,20 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
               {topic.examples.map((e) => (
                 <div key={e.title}>
                   <div className="text-sm font-medium">{e.title}</div>
-                  <pre className="mono text-xs bg-paper border border-line rounded-xl p-3 mt-1 overflow-auto whitespace-pre-wrap">{e.code}</pre>
+                  <CodeBlock code={e.code} language="python" className="mt-1" wrap />
                 </div>
               ))}
             </div>
           </section>
           <section className="rounded-[14px] border border-line bg-white p-5">
             <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Reference implementation</div>
-            <pre className="mono text-xs bg-ink text-white rounded-xl p-4 mt-2 overflow-auto whitespace-pre">{topic.reference}</pre>
+            <CodeBlock code={topic.reference ?? ""} language="python" className="mt-2" />
           </section>
           <section className="rounded-[14px] border border-line bg-white p-5">
             <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Common mistakes</div>
             <ul className="mt-2 space-y-1.5 list-disc pl-5 text-sm text-ink-muted">
               {topic.mistakes.map((m) => (
-                <li key={m}><MarkdownPreview value={m} /></li>
+                <li key={m}><Markdown value={m} /></li>
               ))}
             </ul>
           </section>
@@ -173,8 +174,8 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
         <div className="space-y-4 animate-fade-in" role="tabpanel">
           <section className="rounded-[14px] border border-line bg-white p-5">
             <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Exercise</div>
-            <MarkdownPreview value={topic.prompt} className="text-sm leading-relaxed mt-2" />
-            <div className="mono text-[13px] mt-2 bg-paper border border-line rounded-xl p-3 whitespace-pre-wrap">{topic.signature}</div>
+            <Markdown value={topic.prompt} className="text-sm leading-relaxed mt-2" />
+            <CodeBlock code={topic.signature} language="python" className="mt-2" wrap />
             {topic.prelude ? (
               <p className="mono text-[11px] text-ink-muted mt-2">Helpers are preloaded in the test runner (e.g. ListNode/build_list/to_list, TreeNode/build_tree).</p>
             ) : null}
@@ -205,7 +206,7 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
               width={"full"}
             />
             {showRef && (
-              <pre className="mono text-xs bg-ink text-white rounded-xl p-4 mt-3 overflow-auto whitespace-pre">{topic.reference}</pre>
+              <CodeBlock code={topic.reference ?? ""} language="python" className="mt-3" />
             )}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <button
@@ -318,7 +319,7 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
                 </div>
                 {a.note && <p className="text-sm mt-2">{a.note}</p>}
                 {a.submitted_code && (
-                  <pre className="mono text-xs bg-paper border border-line rounded-xl p-3 mt-2 overflow-auto max-h-[200px] whitespace-pre">{a.submitted_code}</pre>
+                  <CodeBlock code={a.submitted_code} language="python" className="mt-2" maxHeight="200px" />
                 )}
               </div>
             ))

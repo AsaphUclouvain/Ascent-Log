@@ -5,7 +5,8 @@ import { useAttempts, useInfiniteProblems, useMastery } from "@/lib/queries";
 import TierBadge from "@/components/ui/TierBadge";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import { SkeletonBox, SkeletonList } from "@/components/ui/Skeleton";
-import MarkdownPreview from "@/components/problems/MarkdownPreview";
+import Markdown from "@/components/markdown/Markdown";
+import CodeBlock from "@/components/markdown/CodeBlock";
 
 export default function ProblemsPage() {
   const [diff, setDiff] = useState("All");
@@ -199,13 +200,13 @@ export default function ProblemsPage() {
                              <div className="p-3">
                                <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Brute-force</div>
                                {a.brute_force_notes
-                                 ? <MarkdownPreview value={a.brute_force_notes} className="text-sm leading-relaxed mt-1 min-h-[48px]" />
+                                 ? <Markdown value={a.brute_force_notes} className="text-sm leading-relaxed mt-1 min-h-[48px]" />
                                  : <div className="text-sm leading-relaxed mt-1 min-h-[48px]"><span className="text-ink-muted italic">— not captured</span></div>}
                              </div>
                              <div className="p-3 bg-[#FDFBF7]">
                                <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Optimized approach</div>
                                {a.optimized_approach_notes
-                                 ? <MarkdownPreview value={a.optimized_approach_notes} className="text-sm leading-relaxed mt-1 min-h-[48px]" />
+                                 ? <Markdown value={a.optimized_approach_notes} className="text-sm leading-relaxed mt-1 min-h-[48px]" />
                                  : <div className="text-sm leading-relaxed mt-1 min-h-[48px]"><span className="text-ink-muted italic">— not captured</span></div>}
                              </div>
                            </div>
@@ -219,7 +220,7 @@ export default function ProblemsPage() {
                                </div>
                              </div>
                            )}
-                           {a.code_submission && <pre className="mono text-xs bg-ink text-white p-3 overflow-auto max-h-[200px]">{a.code_submission}</pre>}
+                           {a.code_submission && <CodeBlock code={a.code_submission} maxHeight="200px" className="m-2" />}
                            <div className="px-3 py-2 flex items-center gap-2 mono text-[11px] text-ink-muted border-t border-line bg-white">
                              <span>Outcome: <b className="text-ink">{a.outcome}</b></span>
                              <span>• debug {a.debug_attempts_count}/2</span>

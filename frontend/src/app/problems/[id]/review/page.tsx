@@ -7,6 +7,8 @@ import { styleLeetCodeDescriptionHtml } from "@/lib/styleLeetCodeDescriptionHtml
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import TierBadge from "@/components/ui/TierBadge";
 import { SkeletonBox, SkeletonLine } from "@/components/ui/Skeleton";
+import CodeBlock from "@/components/markdown/CodeBlock";
+import InlineCode from "@/components/markdown/InlineCode";
 
 function formatSeconds(s?: number | null) {
   if (s == null) return "—";
@@ -212,7 +214,7 @@ export default function ReviewPage() {
             ) : (
               <div className="mono text-sm text-ink-muted py-8 text-center">
                 No cached statement yet.<br />
-                <span className="text-xs">Run <code className="bg-white border border-line rounded px-1">fetch_problem_data.py</code> to populate.</span>
+                <span className="text-xs">Run <InlineCode>fetch_problem_data.py</InlineCode> to populate.</span>
               </div>
             )}
           </div>
@@ -286,9 +288,7 @@ export default function ReviewPage() {
               <div className="mt-3 flex-1">
                 <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Code submission</div>
                 {attempt!.code_submission?.trim() ? (
-                  <pre className="mt-1.5 mono text-xs bg-ink text-white p-3 rounded-xl overflow-auto max-h-[420px] border border-ink whitespace-pre-wrap break-words">
-                    {attempt!.code_submission}
-                  </pre>
+                  <CodeBlock code={attempt!.code_submission} className="mt-1.5" maxHeight="420px" />
                 ) : (
                   <div className="mt-1.5 mono text-xs text-ink-muted border border-dashed border-line rounded-xl p-4 text-center bg-paper">No code captured for this attempt.</div>
                 )}
@@ -312,7 +312,7 @@ export default function ReviewPage() {
 
       {/* cram hint */}
       <div className="rounded-xl border border-line-strong bg-[#F7F3EA] p-3 mono text-xs leading-relaxed text-ink-muted animate-fade-in">
-        <b className="text-ink">Review vs. Retry:</b> Review is a 1–2 min glance (no timer, no new row). Retry logs a new <code className="bg-white border border-line rounded px-1">attempt</code> and reschedules redo. Use Review for rapid pre-interview refresh.
+        <b className="text-ink">Review vs. Retry:</b> Review is a 1–2 min glance (no timer, no new row). Retry logs a new <InlineCode>attempt</InlineCode> and reschedules redo. Use Review for rapid pre-interview refresh.
       </div>
     </div>
   );

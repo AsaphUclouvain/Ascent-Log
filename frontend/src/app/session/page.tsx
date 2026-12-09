@@ -230,13 +230,14 @@ function SessionInner() {
                     { id: "optimized notes", label: "optimized_notes.md", value: draft.optimized, onChange: (v: string) => patch({ optimized: v }), placeholder: "Key insight that unlocks optimal…" },
                     {
                       id: "final code",
-                      label: draft.mode === "sql_practice" ? "query.sql" : "final_code.md",
+                      label: draft.mode === "sql_practice" ? "query.sql" : "solution.py",
                       value: draft.code,
                       onChange: (v: string) => patch({ code: v }),
                       placeholder: draft.mode === "sql_practice"
                         ? "Write your SQL query or last attempt…"
                         : "Paste working code or last attempt… ",
                       code: true,
+                      language: draft.mode === "sql_practice" ? "sql" : "python",
                     },
                   ]}
                 />

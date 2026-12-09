@@ -12,6 +12,8 @@ export interface EditorTab {
   onChange: (value: string) => void;
   placeholder?: string;
   code?: boolean;
+  /** Language for a code tab's colours ("python", "sql"…). */
+  language?: string;
 }
 
 interface TabbedMarkdownEditorProps {
@@ -65,6 +67,8 @@ export default function TabbedMarkdownEditor({
             onChange={active.onChange}
             height="full"
             width="full"
+            language={active.language}
+            placeholder={active.placeholder}
           /> : <MarkdownTextarea
             key={active.id}
             value={active.value}

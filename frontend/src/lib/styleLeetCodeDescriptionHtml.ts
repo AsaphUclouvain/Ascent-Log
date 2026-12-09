@@ -116,7 +116,7 @@ const BASE_TAG_CLASSES: Record<string, string> = {
   ul: "list-disc pl-5 space-y-1 text-stone-700",
   ol: "list-decimal pl-5 space-y-1 text-stone-700",
   li: "leading-relaxed",
-  code: "font-mono text-[0.85em] bg-teal-50 text-teal-800 px-1.5 py-0.5 rounded",
+  code: "inline-code", // shared inline-code style, see globals.css
   sup: "text-[0.7em]",
   sub: "text-[0.7em]",
   a: "text-teal-700 underline underline-offset-2 hover:text-teal-800",

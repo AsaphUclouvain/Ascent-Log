@@ -1,6 +1,7 @@
 import DOMPurify from "isomorphic-dompurify";
 import { Marked, type Tokens } from "marked";
 import { imageUrl } from "./api";
+import { codeBlockHtml, escapeHtml } from "./highlight";
 
 /**
  * Markdown -> safe HTML.
@@ -13,6 +14,9 @@ import { imageUrl } from "./api";
  *   - `![alt](image:12)` and `![alt](/images/12)` point at uploaded images.
  *   - `![alt](src =300x200)`, `=300` or `=x200` set an image's size.
  *   - A resolver lets the editor show not-yet-uploaded local images.
+ *   - Fenced code is highlighted by highlight.js (see ./highlight). The info
+ *     string may be a language or a file name: ```python, ```py, ```solution.py.
+ *   - Inline `code` gets the shared `inline-code` class.
  */
 
 export type ImageSrcResolver = (src: string) => string | null | undefined;
@@ -65,6 +69,12 @@ function buildParser(resolver?: ImageSrcResolver): Marked {
       },
     ],
     renderer: {
+      code({ text, lang }: Tokens.Code) {
+        return codeBlockHtml(text, lang);
+      },
+      codespan({ text }: Tokens.Codespan) {
+        return `<code class="inline-code">${escapeHtml(text)}</code>`;
+      },
       image({ href, text }: Tokens.Image) {
         return imageHtml(text, href, resolver);
       },
