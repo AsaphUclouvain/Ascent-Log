@@ -5,6 +5,12 @@ from datetime import date, timedelta, datetime, timezone
 from ..core.dependencies import get_db
 from ..core.auth import get_current_user
 from ..services.mastery import compute_mastery, clean_streak
+from ..core.mastery_config import (
+    MAX_CLEAN_INTERVAL_DAYS,
+    MAX_STREAK_MULTIPLIER,
+    REDO_INTERVALS_SOLVED,
+    REDO_INTERVALS_UNRESOLVED,
+)
 from .. import models, schemas
 
 router = APIRouter(prefix="/attempts", tags=["attempts"])
@@ -16,19 +22,12 @@ router = APIRouter(prefix="/attempts", tags=["attempts"])
 #   Tier 3-4 -> 3 days and then 10 days
 
 def _baseline_intervals(tier: int) -> List[int]:
-    if tier in (0, 1):
-        return [14]
-    elif tier == 2:
-        return [7]
-    else:  # 3,4
-        return [3, 10]
+    return list(REDO_INTERVALS_SOLVED.get(int(tier), REDO_INTERVALS_SOLVED[4]))
 
 # Clean streak: each clean solve in a row (solved at T0-T1) spaces the next
 # redo further out. Streak 1 keeps the interval, 2 doubles it, 3 triples it;
-# the multiplier stops growing at 4 and no redo is scheduled more than
-# MAX_CLEAN_INTERVAL_DAYS away.
-MAX_STREAK_MULTIPLIER = 4
-MAX_CLEAN_INTERVAL_DAYS = 60
+# the multiplier stops growing at MAX_STREAK_MULTIPLIER and no redo is
+# scheduled more than MAX_CLEAN_INTERVAL_DAYS away (core/mastery_config.py).
 
 
 def _streak_multiplier(streak: int) -> int:
@@ -55,12 +54,7 @@ def compute_redo_dates(
 
     # Unresolved is a first-class outcome: always schedule sooner.
     if outcome in ("unresolved", "gave_up"):
-        if tier in (0, 1):
-            intervals = [7]
-        elif tier == 2:
-            intervals = [3]
-        else:
-            intervals = [2, 7]
+        intervals = REDO_INTERVALS_UNRESOLVED.get(int(tier), REDO_INTERVALS_UNRESOLVED[4])
         return [attempt_date + timedelta(days=d) for d in intervals]
 
     if outcome == "solved" and tier in (0, 1):

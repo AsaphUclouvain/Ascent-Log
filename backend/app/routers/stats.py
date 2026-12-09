@@ -7,6 +7,8 @@ import math
 from ..core.dependencies import get_db
 from ..core.auth import get_current_user
 from .. import models, schemas
+from ..services.mastery import compute_mastery
+from ..services.mastery_map import RING_COUNT, average_peak_weight, position
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -77,6 +79,62 @@ def _recency_weight(attempted_at: datetime | None, now: datetime) -> float:
         days = 0
     # Decay over 30 days; avoid underflow for very old
     return math.exp(-days / 30.0)
+
+
+def _map_fields(db: Session, user, list_key: str, problems, attempts) -> dict:
+    """Mastery-map fields per pattern (see services/mastery_map.py).
+
+    Each problem's personal bests (peak weight, ever mastered) come from its
+    whole attempt history. The last ring passed is stored per user, list and
+    pattern, and only ever moves outward."""
+    by_problem = defaultdict(list)
+    for a in attempts:
+        by_problem[a.problem_id].append(a)
+    best = {pid: compute_mastery(rows) for pid, rows in by_problem.items()}
+
+    pattern_problems = defaultdict(list)
+    for p in problems:
+        for pat in (p.patterns or []):
+            if p.id not in pattern_problems[pat]:
+                pattern_problems[pat].append(p.id)
+
+    stored = {
+        r.pattern: r
+        for r in db.query(models.PatternMapProgress).filter(
+            models.PatternMapProgress.user_id == user.id,
+            models.PatternMapProgress.list_slug == list_key,
+        ).all()
+    }
+
+    out = {}
+    changed = False
+    for pat, pids in pattern_problems.items():
+        states = [best[pid] for pid in pids if pid in best]
+        mastered = sum(1 for st in states if st.ever_mastered)
+        row = stored.get(pat)
+        pos = position(len(pids), mastered, row.ring_index if row else 0)
+        if row is None and pos.ring_index > 0:
+            db.add(models.PatternMapProgress(user_id=user.id, list_slug=list_key, pattern=pat, ring_index=pos.ring_index))
+            changed = True
+        elif row is not None and pos.ring_index > (row.ring_index or 0):
+            row.ring_index = pos.ring_index
+            changed = True
+        out[pat] = {
+            "problem_count": pos.problem_count,
+            "map_count": pos.count,
+            "mastered_count": pos.mastered,
+            "avg_peak_weight": round(average_peak_weight([st.peak_weight for st in states], len(pids)), 1),
+            "rings": [schemas.MapRing(index=r.index, percent=r.percent, problems=r.problems) for r in pos.rings],
+            "ring_index": pos.ring_index,
+            "next_ring": schemas.MapRing(index=pos.next_ring.index, percent=pos.next_ring.percent, problems=pos.next_ring.problems) if pos.next_ring else None,
+            "ring_fill": round(pos.ring_fill, 4),
+            "map_level": round(pos.level, 4),
+            "ring_count": RING_COUNT,
+            "at_ceiling": pos.at_ceiling,
+        }
+    if changed:
+        db.commit()
+    return out
 
 
 @router.get("/patterns", response_model=List[schemas.PatternStat])
@@ -241,6 +299,10 @@ def pattern_stats(
                     days_since_last=None,
                 )
             )
+
+    list_key = "all" if not list_slug or list_slug == "all" else list_slug
+    map_fields = _map_fields(db, user, list_key, problems, attempts)
+    result = [r.model_copy(update=map_fields.get(r.pattern, {})) for r in result]
 
     result.sort(key=lambda x: x.decay_score or 0)
     return result

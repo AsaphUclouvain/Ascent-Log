@@ -28,22 +28,24 @@ new redo and any pending one is closed. Two unaided solves in a row reach it
 (60, then 84).
 
 Confidence is not used here. It only feeds the calibration insights.
+
+For the mastery map, two personal bests come out of the same history:
+  peak_weight    the highest weight the problem ever reached.
+  ever_mastered  the problem was mastered after some attempt.
+Neither ever goes down, so a later relapse or a future reset never pulls the
+map back. All the numbers live in core/mastery_config.py.
 """
 
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Iterable, List, Optional
 
-STEP_BY_TIER = {
-    0: 60.0,  # Unaided
-    1: 45.0,  # Pattern only
-    2: 30.0,  # One hint
-    3: 15.0,  # Approach video
-    4: 10.0,  # Full solution
-}
-MASTERY_THRESHOLD = 80.0
-GAP_BONUS_PER_DAY = 0.03
-GAP_BONUS_MAX = 1.2
+from ..core.mastery_config import (  # noqa: F401  (re-exported for callers)
+    GAP_BONUS_MAX,
+    GAP_BONUS_PER_DAY,
+    MASTERY_THRESHOLD,
+    STEP_BY_TIER,
+)
 
 
 def is_clean(outcome: Optional[str], tier: Optional[int]) -> bool:
@@ -90,6 +92,8 @@ class MasteryState:
     mastered: bool
     weight_before: float = 0.0     # weight before the newest attempt
     mastered_before: bool = False  # mastered before the newest attempt
+    peak_weight: float = 0.0       # personal best: highest weight ever reached
+    ever_mastered: bool = False    # personal best: mastered at some point
 
     @property
     def just_mastered(self) -> bool:
@@ -155,6 +159,8 @@ def compute_mastery(attempts: Iterable) -> MasteryState:
     before = 0.0
     mastered = False
     mastered_before = False
+    peak = 0.0
+    ever = False
     for i, a in enumerate(rows):
         days_late = 0
         due = _due_before(rows, i)
@@ -165,10 +171,14 @@ def compute_mastery(attempts: Iterable) -> MasteryState:
         mastered_before = mastered
         weight = next_weight(weight, a.outcome, a.tier_reached, days_late)
         mastered = weight >= MASTERY_THRESHOLD and is_good(a.outcome, a.tier_reached)
+        peak = max(peak, weight)
+        ever = ever or mastered
     return MasteryState(
         attempts=len(rows),
         weight=weight,
         mastered=mastered,
         weight_before=before,
         mastered_before=mastered_before,
+        peak_weight=peak,
+        ever_mastered=ever,
     )

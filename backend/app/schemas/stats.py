@@ -4,6 +4,12 @@ from typing import List, Optional
 from pydantic import BaseModel
 
 
+class MapRing(BaseModel):
+    index: int     # 1..6, the ring's place on the drawn map
+    percent: int   # its percentage of the counted problems
+    problems: int  # mastered problems it needs
+
+
 class PatternStat(BaseModel):
     pattern: str
     total_attempts: int
@@ -19,6 +25,18 @@ class PatternStat(BaseModel):
     is_low_confidence: Optional[bool] = None
     confidence_note: Optional[str] = None
     days_since_last: Optional[int] = None
+    # --- mastery map (services/mastery_map.py) ---
+    problem_count: int = 0          # problems in the pattern (this list)
+    map_count: int = 0              # min(problem_count, cap)
+    mastered_count: int = 0         # mastered problems counted on the map
+    avg_peak_weight: float = 0.0    # hover only: mean of peak weights, untried = 0
+    rings: List[MapRing] = []       # the pattern's rings (skipped ones left out)
+    ring_index: int = 0             # last ring passed (0 = none)
+    next_ring: Optional[MapRing] = None
+    ring_fill: float = 0.0          # 0..1 through next_ring
+    map_level: float = 0.0          # 0..ring_count, where the curve is drawn
+    ring_count: int = 6
+    at_ceiling: bool = False
 
 
 class CalibrationPoint(BaseModel):

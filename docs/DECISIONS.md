@@ -163,7 +163,15 @@ Reference traces, all covered by tests:
 
 ## Workflow
 
-### 14. One `ghost` branch, `main` untouched
+### 25. Merge straight into `main` (replaces 14)
+
+**What.** For Ascent Log, finished work is merged into `main` and `main` is pushed. It no longer waits on `ghost` for review. `ghost` is kept in step with `main`.
+
+**Why.** The user's new rule: changes should land on `main` when they are done.
+
+**Rejected.** Leaving changes only on `ghost` until the user merges them (decision 14 below, kept for the record).
+
+### 14. One `ghost` branch, `main` untouched (replaced by 25)
 
 **What.** All work goes onto one long-lived branch, `ghost`. `main` is never changed by the assistant. The user reviews and merges `ghost` into `main` personally, then a new `ghost` is made from `main`. Extra branches are deleted.
 
@@ -193,7 +201,64 @@ Reference traces, all covered by tests:
 
 ---
 
-## Mastery Map (Planned)
+## Mastery Map
+
+The newest decisions come first. 17 still holds; 18 is kept for its reasoning but replaced by 19 to 21.
+
+### 24. The toolbox stays out of the mastery map and the weights
+
+**What.** Toolbox entries have no weight, never count on the mastery map and never create redos.
+
+**Why.** The toolbox is a separate practice space for things users want to master on their own. Mixing it into the weights would blur what the map measures.
+
+**Rejected.** Including the toolbox in the map and the weight logic. We considered it first, then chose to keep it separate.
+
+### 23. Every mastery number lives in one config file
+
+**What.** `backend/app/core/mastery_config.py` holds the weight steps, the mastery threshold of 80, the late-solve bonus, the redo intervals, the clean-streak caps, the snooze caps and limit, the map's problem cap of 100 and the ring percentages. The code imports them; nothing else hard-codes them. `frontend/src/lib/mastery.ts` keeps a copy of the weight rules only to change the button label, as in decision 5.
+
+**Why.** The numbers will be tuned from real usage, and one file makes that a one-line change.
+
+**Rejected.** Constants spread across the routers and services.
+
+### 22. Hover shows the raw mastery: the average of peak weights
+
+**What.** Hovering or tabbing to a pattern shows its ring progress, how many problems are mastered, and the **raw mastery**: the mean of the problems' peak weights (decision 17), with untried problems as 0. It uses the peak weights and nothing else. It is shown under the map with a one-line explanation, and it never moves the curve.
+
+**Why.** The average is useful data but a poor position: weights usually stop between 80 and 100 once mastered, so an average of them almost never reaches 100%.
+
+**Rejected.** Using the average to place the curve (decision 18), and using current weights instead of peak weights.
+
+### 21. Position: mastered problems count as 1, rings fill in even steps, passed rings stay passed
+
+**What.**
+- A problem counts as **1** once it has been mastered (weight >= 80 with an unaided, pattern-only or one-hint latest attempt), else 0. Like the peak weight, this is a personal best: a later relapse does not take it away.
+- Inside the ring you are working on, the curve moves in even steps. With 100 problems, ring 1 needs 5: one mastered problem fills 20% of it. Ring 2 needs 10: problem 7 is 2 of 5 of the way from ring 1 to ring 2.
+- When a ring is full, you step into the next one, and the rings behind you stay as the baseline.
+- The last ring passed is stored per user, list and pattern. If a pattern gains problems later and a passed ring's target grows, the ring stays passed and the next ring fills from there. The curve never falls behind a ring it has passed.
+
+**Why.** Counting mastered problems makes every step visible and lets a pattern actually reach 100%. Keeping passed rings means adding problems to the app never takes a user's progress away.
+
+**Rejected.** Placing the curve by the average weight (decision 18). Recomputing rings from scratch each time, which could drop the curve when problems are added.
+
+### 20. Each pattern counts at most 100 problems
+
+**What.** A pattern's count is `min(its problems, 100)`. The 100 is `MAP_PROBLEM_CAP` in the config file. A pattern with 300 problems reaches the outer ring at 100 mastered.
+
+**Why.** Without a cap, very large patterns would need hundreds of problems to fill, and their rings would be far apart from the others.
+
+**Rejected.** No cap, and a cap per pattern.
+
+### 19. Six fixed rings at 5, 10, 20, 40, 80 and 100% (replaces part of 18)
+
+**What.** The map always draws six rings. For each pattern, ring i needs `floor(count × percent / 100)` mastered problems, with the percentages 5, 10, 20, 40, 80 and 100. A ring that rounds down to no more problems than the ring before it is skipped for that pattern. So a 1-problem pattern has only the outer ring and jumps straight to it; a 2-problem pattern has rings 5 and 6; a 10-problem pattern has rings 2 to 6 at 1, 2, 4, 8 and 10. Every pattern's last ring is the outer one, so every pattern can reach the edge. Rings are solid, patterns at the outer ring are green, and the map has zoom controls in its top-left corner (kept from 18).
+
+**Why.** Fixed percentages treat a 5-problem pattern and a 100-problem pattern the same way, and the drawing never has to add rings. Early rings are close together, so the first solves show quickly.
+
+**Rejected.**
+- **Adding rings as a pattern nears the outer one (decision 18):** harder to read, and patterns of different sizes ended up on different scales. We first chose it, then switched to fixed rings.
+- **Fixed problem targets 5, 10, 20, 40, 80 for every pattern:** small patterns could never fill the later rings.
+- **Rounding up:** a 1-problem pattern would have to "pass" five rings with the same problem.
 
 ### 17. Peak weight per problem feeds the pattern mastery map
 
@@ -203,7 +268,7 @@ Reference traces, all covered by tests:
 
 **Rejected.** Driving the map directly from current redo weight (which drops on reset) or using a separate quality/recency scale that disagrees with problem weights.
 
-### 18. Per-pattern milestone rings with ceilings and zoom controls
+### 18. Per-pattern milestone rings with ceilings and zoom controls (replaced by 19 to 22)
 
 **What.**
 - Each concentric ring represents a non-linear milestone target, doubling each step: **5, 10, 20, 40, 80** (and continuing as needed up to the pattern's ceiling). A pattern's score on its current ring is `mean(peak weights) / current ring target`, with untried slots counting as 0.

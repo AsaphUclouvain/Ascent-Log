@@ -6,6 +6,7 @@ from .toolbox import ToolboxAttempt
 from .sync import SyncState
 from .image import MarkdownImage
 from .user import User, UserSession
+from .map_progress import PatternMapProgress
 
 __all__ = [
     "Difficulty",
@@ -23,4 +24,5 @@ __all__ = [
     "MarkdownImage",
     "User",
     "UserSession",
+    "PatternMapProgress",
 ]

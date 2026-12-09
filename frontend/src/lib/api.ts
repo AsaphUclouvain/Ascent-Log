@@ -178,7 +178,21 @@ export type PatternStat = {
   is_low_confidence?: boolean | null;
   confidence_note?: string | null;
   days_since_last?: number | null;
+  // mastery map (backend/app/services/mastery_map.py)
+  problem_count?: number;
+  map_count?: number; // min(problem_count, cap)
+  mastered_count?: number;
+  avg_peak_weight?: number; // hover only: mean of peak weights, untried = 0
+  rings?: MapRing[]; // the pattern's rings, skipped ones left out
+  ring_index?: number; // last ring passed (0 = none)
+  next_ring?: MapRing | null;
+  ring_fill?: number; // 0..1 through next_ring
+  map_level?: number; // 0..ring_count, where the curve is drawn
+  ring_count?: number;
+  at_ceiling?: boolean;
 };
+
+export type MapRing = { index: number; percent: number; problems: number };
 
 export type Calibration = {
   points: {

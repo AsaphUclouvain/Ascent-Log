@@ -1,0 +1,210 @@
+"""Mastery map: rings, position, locked rings and the hover average."""
+import random
+
+import pytest
+
+from app.core import mastery_config as cfg
+from app.services.mastery import compute_mastery
+from app.services.mastery_map import (
+    RING_COUNT,
+    average_peak_weight,
+    map_count,
+    position,
+    rings_for,
+)
+from tests.conftest import TestingSessionLocal, client, models
+from tests.test_stats import _add_attempt, _create_problem
+
+
+def _needs(n):
+    return [(r.index, r.problems) for r in rings_for(n)]
+
+
+# --- config ------------------------------------------------------------------
+
+def test_config_values():
+    assert cfg.MAP_PROBLEM_CAP == 100
+    assert cfg.MAP_RING_PERCENTAGES == [5, 10, 20, 40, 80, 100]
+    assert RING_COUNT == 6
+
+
+def test_count_is_capped_at_config_value():
+    assert map_count(7) == 7
+    assert map_count(100) == 100
+    assert map_count(350) == 100
+    assert map_count(350, cap=40) == 40
+
+
+# --- rings and rounding down ---------------------------------------------------
+
+@pytest.mark.parametrize("n, expected", [
+    (0, []),
+    (1, [(6, 1)]),                                   # jumps straight to the top
+    (2, [(5, 1), (6, 2)]),
+    (3, [(4, 1), (5, 2), (6, 3)]),
+    (5, [(3, 1), (4, 2), (5, 4), (6, 5)]),
+    (10, [(2, 1), (3, 2), (4, 4), (5, 8), (6, 10)]),
+    (20, [(1, 1), (2, 2), (3, 4), (4, 8), (5, 16), (6, 20)]),
+    (100, [(1, 5), (2, 10), (3, 20), (4, 40), (5, 80), (6, 100)]),
+    (300, [(1, 5), (2, 10), (3, 20), (4, 40), (5, 80), (6, 100)]),  # capped
+])
+def test_rings_round_down_and_skip(n, expected):
+    assert _needs(n) == expected
+
+
+@pytest.mark.parametrize("n", range(1, 400))
+def test_rings_strictly_grow_and_end_at_outer_ring(n):
+    rs = rings_for(n)
+    needs = [r.problems for r in rs]
+    assert needs == sorted(set(needs))           # strictly increasing
+    assert rs[-1].index == RING_COUNT            # every pattern can reach the outer ring
+    assert rs[-1].problems == min(n, 100)
+
+
+# --- position --------------------------------------------------------------------
+
+def test_one_problem_pattern():
+    assert position(1, 0).level == 0
+    p = position(1, 1)
+    assert p.level == 6 and p.at_ceiling and p.ring_index == 6
+
+
+def test_even_steps_inside_a_ring_100_problems():
+    # Ring 1 = 5, ring 2 = 10: problem 7 is 2/5 of the way from ring 1 to ring 2.
+    p = position(100, 7)
+    assert p.ring_index == 1 and p.next_ring.index == 2
+    assert p.ring_fill == pytest.approx(0.4)
+    assert p.level == pytest.approx(1.4)
+    # One of five in the first ring fills 20%.
+    assert position(100, 1).ring_fill == pytest.approx(0.2)
+    assert position(100, 5).level == 1
+    assert position(100, 100).at_ceiling
+
+
+def test_skipped_rings_are_crossed_in_one_span():
+    # 2 problems: rings 5 (1) and 6 (2). The first solve lands on ring 5.
+    assert position(2, 1).level == 5
+    # 3 problems: rings 1-3 round down to 0 and are skipped; one solve lands on ring 4.
+    assert position(3, 1).level == 4
+    # 10 problems: ring 1 is skipped; one solve lands on ring 2, two on ring 3.
+    assert position(10, 1).level == 2
+    assert position(10, 2).level == 3
+
+
+def test_mastered_count_is_capped():
+    p = position(300, 150)
+    assert p.mastered == 100 and p.at_ceiling
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 7, 10, 23, 64, 100, 250])
+def test_curve_never_moves_inward_as_problems_are_mastered(n):
+    levels = [position(n, m).level for m in range(0, min(n, 100) + 1)]
+    assert levels == sorted(levels)
+    assert levels[0] == 0 and levels[-1] == RING_COUNT
+
+
+def test_locked_ring_survives_new_problems():
+    # 10 problems, 2 mastered: ring 3 passed.
+    before = position(10, 2)
+    assert before.ring_index == 3
+    # The pattern grows to 40: ring 3 would now need 8. It stays passed.
+    after = position(40, 2, locked_ring=before.ring_index)
+    assert after.ring_index == 3
+    assert after.level == 3 and after.ring_fill == 0
+    assert after.next_ring.index == 4 and after.next_ring.problems == 16
+    # Mastering more fills ring 4 from ring 3's new target (8).
+    assert position(40, 12, locked_ring=3).ring_fill == pytest.approx(0.5)
+
+
+def test_random_growth_never_drops_below_a_passed_ring():
+    """Mastering only moves the curve outward. When the pattern gains problems,
+    the curve can lose part of its fill inside the current ring, but never
+    falls back behind a ring it passed."""
+    rnd = random.Random(7)
+    for _ in range(300):
+        n, m, locked, level = rnd.randint(1, 20), 0, 0, 0.0
+        for _ in range(30):
+            grew = rnd.random() < 0.3
+            if grew:
+                n += rnd.randint(1, 15)
+            elif m < n:
+                m += 1
+            p = position(n, m, locked)
+            assert p.ring_index >= locked
+            assert p.level >= locked
+            if not grew:
+                assert p.level >= level - 1e-9
+            level, locked = p.level, p.ring_index
+
+
+# --- hover average and personal bests -------------------------------------------
+
+def test_average_uses_peak_weights_untried_count_zero():
+    assert average_peak_weight([84.0, 60.0], 4) == pytest.approx(36.0)
+    assert average_peak_weight([], 0) == 0
+
+
+class _A:
+    def __init__(self, i, outcome, tier):
+        from datetime import datetime, timedelta, timezone
+        self.id = i
+        self.outcome = outcome
+        self.tier_reached = tier
+        self.attempted_at = datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(days=i)
+        self.redo_schedules = []
+
+
+def test_ever_mastered_and_peak_survive_a_relapse():
+    st = compute_mastery([_A(1, "solved", 0), _A(2, "solved", 0), _A(3, "solved", 4)])
+    assert st.mastered is False          # latest attempt needed the solution
+    assert st.ever_mastered is True      # the map still counts it
+    assert st.peak_weight >= 84.0
+
+
+# --- endpoint --------------------------------------------------------------------
+
+def _wipe():
+    db = TestingSessionLocal()
+    try:
+        db.query(models.PatternMapProgress).delete()
+        db.query(models.RedoSchedule).delete()
+        db.query(models.Attempt).delete()
+        db.query(models.ProblemListMembership).delete()
+        db.query(models.Problem).delete()
+        db.commit()
+    finally:
+        db.close()
+
+
+def _pattern(rows, name):
+    return next(r for r in rows if r["pattern"] == name)
+
+
+def test_endpoint_map_fields_and_lock():
+    _wipe()
+    ids = [_create_problem(f"Map Problem {i}", ["Map Pattern"], list_slug="map-list") for i in range(10)]
+    # Problem 0 mastered (two unaided solves), problem 1 at 60, the rest untried.
+    _add_attempt(ids[0], 0, days_ago=20)
+    _add_attempt(ids[0], 0, days_ago=1)
+    _add_attempt(ids[1], 0, days_ago=1)
+    r = client.get("/stats/patterns?list=map-list")
+    assert r.status_code == 200, r.text
+    p = _pattern(r.json(), "Map Pattern")
+    assert p["problem_count"] == 10 and p["map_count"] == 10
+    assert p["mastered_count"] == 1
+    assert p["avg_peak_weight"] == pytest.approx(14.4)   # (84 + 60) / 10
+    assert [x["index"] for x in p["rings"]] == [2, 3, 4, 5, 6]
+    assert p["ring_index"] == 2 and p["map_level"] == 2
+
+    # Master problem 1 too: ring 3 (2 problems) is passed and stored.
+    _add_attempt(ids[1], 0, days_ago=0)
+    p = _pattern(client.get("/stats/patterns?list=map-list").json(), "Map Pattern")
+    assert p["ring_index"] == 3 and p["map_level"] == 3
+
+    # The pattern grows to 30 problems: ring 3 now needs 6, but stays passed.
+    for i in range(10, 30):
+        _create_problem(f"Map Problem {i}", ["Map Pattern"], list_slug="map-list")
+    p = _pattern(client.get("/stats/patterns?list=map-list").json(), "Map Pattern")
+    assert p["problem_count"] == 30
+    assert p["ring_index"] == 3 and p["map_level"] == 3
+    assert p["next_ring"]["index"] == 4

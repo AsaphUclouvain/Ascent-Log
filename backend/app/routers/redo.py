@@ -6,26 +6,15 @@ from datetime import date, datetime, timezone
 from ..core.dependencies import get_db
 from ..core.auth import get_current_user
 from ..services.mastery import compute_mastery
+from ..core.mastery_config import MAX_SNOOZES_PER_PROBLEM, SNOOZE_DAY_CAP_DEFAULT, SNOOZE_DAY_CAPS
 from .attempts import effective_today
 from .. import models, schemas
 
 router = APIRouter(prefix="/redo-queue", tags=["redo"])
 
-# Tier-based snooze caps (max days allowed per snooze action). Keeps light touch for high-need items.
-_SNOOZE_CAPS = {
-    0: 7,
-    1: 7,
-    2: 5,
-    3: 3,
-    4: 3,
-}
-
-# Total snoozes allowed on a problem's pending redos. Per-action day caps
-# alone let a problem be pushed back forever, one small snooze at a time.
-# The count covers every pending redo of the problem (so a kept Tier 3-4
-# follow-up carries its snoozes along) and starts over once you log an
-# attempt, because that closes those redos.
-MAX_SNOOZES_PER_PROBLEM = 3
+# Snooze caps and the per-problem snooze limit live in core/mastery_config.py.
+# The limit covers every pending redo of the problem and starts over once you
+# log an attempt, because that closes those redos.
 
 
 def _problem_snoozes_used(db: Session, problem_id: int, user_id: int) -> int:
@@ -51,8 +40,8 @@ def _owned_redo(db: Session, redo_id: int, user) -> Optional[models.RedoSchedule
 
 def _cap_for_tier(tier: Optional[int]) -> int:
     if tier is None:
-        return 5
-    return _SNOOZE_CAPS.get(int(tier), 5)
+        return SNOOZE_DAY_CAP_DEFAULT
+    return SNOOZE_DAY_CAPS.get(int(tier), SNOOZE_DAY_CAP_DEFAULT)
 
 
 @router.get("/", response_model=List[schemas.RedoOut])

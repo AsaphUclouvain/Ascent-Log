@@ -70,6 +70,12 @@ Mastery (`backend/app/services/mastery.py`, mirrored in `frontend/src/lib/master
 * Mastering a problem closes all its pending redos. Confidence never changes the weight; it only feeds Calibration.
 * While a problem has a redo that is not yet due, you can open and practise it, but the backend refuses to log it (409 `redo_locked`) and the session page shows a toast and a locked button.
 
+Mastery map (`backend/app/services/mastery_map.py`, Insights → Mastery map):
+* Each pattern counts `min(problems, 100)` problems. Six fixed rings need 5, 10, 20, 40, 80 and 100% of that count, rounded down; a ring that adds no new problem is skipped (a 1-problem pattern has only the outer ring).
+* A problem counts as 1 once it has been mastered. Inside the current ring the curve moves in even steps; passed rings are stored and stay passed, even when a pattern gains problems.
+* Hover shows the raw mastery: the average of the problems' peak weights, untried ones as 0. It never moves the curve. The toolbox is not part of the map or the weights.
+* Every number above, and the weight and redo numbers, lives in `backend/app/core/mastery_config.py`.
+
 Two clocks run **independently** per attempt:
 * **Intake** — reading + extracting Input / Output / Constraints / Examples
 * **Solve** — from finished intake to working code
