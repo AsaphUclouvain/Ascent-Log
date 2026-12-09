@@ -6,6 +6,7 @@ from fastapi.responses import Response
 from sqlalchemy.orm import Session
 
 from ..core.dependencies import get_db
+from ..core.auth import get_current_user
 from .. import models, schemas
 
 router = APIRouter(prefix="/images", tags=["images"])
@@ -21,7 +22,7 @@ MAX_IMAGE_BYTES = 10 * 1024 * 1024
 
 
 @router.post("/", response_model=schemas.ImageOut, status_code=201)
-async def upload_image(request: Request, db: Session = Depends(get_db)):
+async def upload_image(request: Request, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     content_type = (request.headers.get("content-type") or "").split(";")[0].strip().lower()
     if content_type not in ALLOWED_CONTENT_TYPES:
         raise HTTPException(
@@ -43,6 +44,7 @@ async def upload_image(request: Request, db: Session = Depends(get_db)):
     raw_filename = unquote(request.headers.get("x-filename", "image"))
     filename = Path(raw_filename).name[:255] or "image"
     image = models.MarkdownImage(
+        user_id=user.id,
         filename=filename,
         content_type=content_type,
         size_bytes=len(data),
@@ -55,9 +57,9 @@ async def upload_image(request: Request, db: Session = Depends(get_db)):
 
 
 @router.get("/{image_id}")
-def get_image(image_id: int, db: Session = Depends(get_db)):
+def get_image(image_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     image = db.get(models.MarkdownImage, image_id)
-    if not image:
+    if not image or image.user_id != user.id:
         raise HTTPException(404, "Image not found")
     return Response(
         content=image.data,

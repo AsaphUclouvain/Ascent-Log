@@ -106,7 +106,10 @@ def test_pattern_mastery_unresolved_penalized_vs_solved():
     assert data["Array"]["decay_score"] == 0 or data["Array"]["decay_score"] < 0.1, f"unresolved should be penalized {data['Array']}"
     assert data["Array"]["mastery_score"] is not None and data["Array"]["mastery_score"] < 0.1
     # DP pattern has solved tier0 -> high mastery
-    assert data["DP"]["decay_score"] > 0.9, f"solved tier0 should be high {data['DP']}"
+    # A single attempt is low-evidence, so the map score is damped on purpose
+    # (evidence_factor), but quality (mastery_score) stays high.
+    assert data["DP"]["decay_score"] > data["Array"]["decay_score"], f"solved tier0 should beat unresolved {data['DP']}"
+    assert data["DP"]["is_low_confidence"] is True
     assert data["DP"]["mastery_score"] > 0.9
     # tier_0_1_rate should also reflect solved-only (unresolved not counted)
     assert data["Array"]["tier_0_1_rate"] == 0
@@ -150,7 +153,7 @@ def test_pattern_mastery_recency_weighted():
     assert data["RecentPat"]["decay_score"] > data["OldPat"]["decay_score"], f"recent {data['RecentPat']} vs old {data['OldPat']}"
     # Old should be decayed significantly (exp(-60/30)=0.13)
     assert data["OldPat"]["decay_score"] < 0.3
-    assert data["RecentPat"]["decay_score"] > 0.9
+    assert data["RecentPat"]["mastery_score"] > 0.9
     # Weighted evidence should reflect recency: recent has higher weight sum
     assert data["RecentPat"]["weighted_evidence"] > data["OldPat"]["weighted_evidence"]
 

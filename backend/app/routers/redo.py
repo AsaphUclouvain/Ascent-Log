@@ -4,6 +4,8 @@ from sqlalchemy import case, and_, or_
 from typing import List, Optional
 from datetime import date, datetime, timezone
 from ..core.dependencies import get_db
+from ..core.auth import get_current_user
+from ..services.mastery import compute_mastery
 from .. import models, schemas
 
 router = APIRouter(prefix="/redo-queue", tags=["redo"])
@@ -16,6 +18,15 @@ _SNOOZE_CAPS = {
     3: 3,
     4: 3,
 }
+
+def _owned_redo(db: Session, redo_id: int, user) -> Optional[models.RedoSchedule]:
+    return (
+        db.query(models.RedoSchedule)
+        .join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id)
+        .filter(models.RedoSchedule.id == redo_id, models.Attempt.user_id == user.id)
+        .first()
+    )
+
 
 def _cap_for_tier(tier: Optional[int]) -> int:
     if tier is None:
@@ -30,7 +41,8 @@ def get_redo_queue(
     include_superseded: bool = Query(False, description="Include superseded audit rows; default false"),
     status: Optional[str] = Query(None, description="Optional status filter: active|snoozed|completed|superseded"),
     list_slug: Optional[str] = Query(None, alias="list", description="Filter by problem list slug, e.g. neetcode-150, leetcode-practice, or sql-practice"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
 ):
     """
     What's due, sorted deterministically:
@@ -42,7 +54,7 @@ def get_redo_queue(
     Missed days shift forward conceptually — we don't penalize, just sort by tier then due_date.
     Calm, non-shaming: no 'overdue' labeling, just 'ready to revisit'.
     """
-    q = db.query(models.RedoSchedule).join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id).join(models.Problem, models.Attempt.problem_id == models.Problem.id)
+    q = db.query(models.RedoSchedule).join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id).join(models.Problem, models.Attempt.problem_id == models.Problem.id).filter(models.Attempt.user_id == user.id)
 
     # status filtering
     if status:
@@ -131,9 +143,17 @@ def get_redo_queue(
             deduped.append(rs)
         rows = deduped
 
+    pids = {rs.attempt.problem_id for rs in rows if rs.attempt}
+    by_problem: dict[int, list] = {}
+    if pids:
+        for a in db.query(models.Attempt).filter(models.Attempt.user_id == user.id, models.Attempt.problem_id.in_(pids)).all():
+            by_problem.setdefault(a.problem_id, []).append(a)
+    mastery = {pid: compute_mastery(items) for pid, items in by_problem.items()}
+
     result = []
     for rs in rows:
         attempt = rs.attempt
+        m = mastery.get(attempt.problem_id) if attempt else None
         problem = attempt.problem if attempt else None
         result.append(schemas.RedoOut(
             id=rs.id,
@@ -150,13 +170,15 @@ def get_redo_queue(
             problem_id=problem.id if problem else None,
             problem_title=problem.title if problem else None,
             difficulty=problem.difficulty if problem else None,
-            patterns=problem.patterns if problem else []
+            patterns=problem.patterns if problem else [],
+            mastery_required=m.required if m else None,
+            mastery_done=m.done if m else None,
         ))
     return result
 
 @router.post("/{redo_id}/complete")
-def complete_redo(redo_id: int, db: Session = Depends(get_db)):
-    rs = db.query(models.RedoSchedule).filter(models.RedoSchedule.id == redo_id).first()
+def complete_redo(redo_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    rs = _owned_redo(db, redo_id, user)
     if not rs:
         raise HTTPException(404, "Redo entry not found")
     if rs.completed_at is not None or rs.status == "completed":
@@ -174,7 +196,8 @@ def snooze_redo(
     redo_id: int,
     days: Optional[int] = Query(None, ge=1, le=30, description="Days to snooze (legacy query param)"),
     body: Optional[schemas.SnoozeRequest] = Body(None),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
 ):
     """
     Missed days shift redo dates forward — they never reset progress.
@@ -182,7 +205,7 @@ def snooze_redo(
     return sooner. Logs snoozed_count for auditability.
     Tier caps: 0-1 -> 7d, 2 -> 5d, 3-4 -> 3d (and absolute max 14d).
     """
-    rs = db.query(models.RedoSchedule).filter(models.RedoSchedule.id == redo_id).first()
+    rs = _owned_redo(db, redo_id, user)
     if not rs:
         raise HTTPException(404, "Redo entry not found")
     if rs.completed_at is not None or rs.status == "completed":

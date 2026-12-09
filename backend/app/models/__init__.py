@@ -5,6 +5,7 @@ from .quote import Quote
 from .toolbox import ToolboxAttempt
 from .sync import SyncState
 from .image import MarkdownImage
+from .user import User, UserSession
 
 __all__ = [
     "Difficulty",
@@ -20,4 +21,6 @@ __all__ = [
     "ToolboxAttempt",
     "SyncState",
     "MarkdownImage",
+    "User",
+    "UserSession",
 ]

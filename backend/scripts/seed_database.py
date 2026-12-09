@@ -243,7 +243,7 @@ def _has_kaggle_cache() -> bool:
 def _try_kaggle_migration(force: bool = False) -> bool:
     """Run the single-pass Kaggle migration (dataframe -> DB directly)."""
     try:
-        from backfill_kaggle_leetcode_problems import migrate
+        from scripts.backfill_kaggle_leetcode_problems import migrate
         migrate(force=force)
         return True
     except Exception as e:
@@ -256,7 +256,7 @@ def _try_kaggle_migration(force: bool = False) -> bool:
 def _try_quotes_backfill(force: bool = False) -> bool:
     """Run the HuggingFace quotes backfill (asuender/motivational-quotes)."""
     try:
-        from backfill_huggingface_quotes import run as run_quotes
+        from scripts.backfill_huggingface_quotes import run as run_quotes
         result = run_quotes(force=force)
         # run_quotes already handles SyncState wall; treat already_complete as success
         if result and result.get("already_complete"):

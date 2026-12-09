@@ -23,6 +23,8 @@ class RedoOut(BaseModel):
     problem_title: Optional[str] = None
     difficulty: Optional[str] = None
     patterns: Optional[List[str]] = None
+    mastery_required: Optional[int] = None
+    mastery_done: Optional[int] = None
     model_config = ConfigDict(from_attributes=True)
 
 

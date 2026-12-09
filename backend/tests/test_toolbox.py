@@ -19,8 +19,9 @@ def _clear_toolbox():
         db.close()
 
 
-def test_catalog_has_about_18_topics():
-    assert 17 <= len(TOPICS) <= 22, f"expected ~18 topics, got {len(TOPICS)}"
+def test_catalog_has_expected_topics():
+    assert 30 <= len(TOPICS) <= 40, f"unexpected topic count {len(TOPICS)}"
+    assert get_topic("prefix-suffix-arrays") is not None
     slugs = [t["slug"] for t in TOPICS]
     assert len(set(slugs)) == len(slugs), "slugs must be unique"
     for t in TOPICS:
@@ -71,7 +72,7 @@ def test_endpoints_list_detail_run_attempt():
     resp = client.get("/toolbox/topics")
     assert resp.status_code == 200, resp.text
     topics = resp.json()
-    assert 17 <= len(topics) <= 22
+    assert len(topics) == len(TOPICS)
     assert all(s["status"] == "New" for s in topics)
 
     slug = "binary-search"

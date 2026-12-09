@@ -6,8 +6,7 @@ Startup is deterministic and side-effect free:
     DATABASE_URL=... alembic upgrade head
   (or `make db-upgrade`).
 - Fresh DBs can be initialized with:
-    python -c "from app.database import Base, engine; Base.metadata.create_all(bind=engine)"
-  followed by `alembic stamp head` and `alembic upgrade head` (idempotent).
+    alembic upgrade head   (the base revision creates every table on an empty DB)
 
 The startup hook below is read-only: it logs counts to guide the operator
 toward seeding if needed, but never mutates schema.
@@ -20,7 +19,7 @@ from contextlib import asynccontextmanager
 
 from .core.config import CORS_ORIGINS
 from .core.database import engine
-from .routers import problems, attempts, redo, stats, lists, quotes, motivation, toolbox, images
+from .routers import auth, problems, attempts, redo, stats, lists, quotes, motivation, toolbox, images
 
 
 @asynccontextmanager
@@ -35,12 +34,12 @@ async def lifespan(app: FastAPI):
             count = result.scalar() or 0
             if count == 0:
                 print(
-                    "No problems found — run `python seed_database.py` (tries full Kaggle dataset, falls back to NeetCode 150) "
-                    "or `python backfill_kaggle_leetcode_problems.py --force`"
+                    "No problems found — run `python -m scripts.seed_database` (tries full Kaggle dataset, falls back to NeetCode 150) "
+                    "or `python -m scripts.backfill_kaggle_leetcode_problems --force`"
                 )
             elif count == 150:
                 print(
-                    f"Found {count} problems (NeetCode 150 only) — run `python backfill_kaggle_leetcode_problems.py --force` "
+                    f"Found {count} problems (NeetCode 150 only) — run `python -m scripts.backfill_kaggle_leetcode_problems --force` "
                     "to backfill full Kaggle dataset (3549) if cache available"
                 )
             else:
@@ -49,7 +48,7 @@ async def lifespan(app: FastAPI):
                 qcount = conn.execute(__import__("sqlalchemy").text("SELECT COUNT(*) FROM quotes")).scalar() or 0
                 if qcount == 0:
                     print(
-                        "No quotes found — run `python backfill_huggingface_quotes.py` to populate from huggingface.co/datasets/asuender/motivational-quotes"
+                        "No quotes found — run `python -m scripts.backfill_huggingface_quotes` to populate from huggingface.co/datasets/asuender/motivational-quotes"
                     )
                 else:
                     print(f"Found {qcount} quotes")
@@ -78,6 +77,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+app.include_router(auth.router)
 app.include_router(problems.router)
 app.include_router(attempts.router)
 app.include_router(redo.router)
@@ -95,10 +95,15 @@ def root():
         "name": "LeetCode Practice Tracker API",
         "docs": "/docs",
         "endpoints": [
+            "POST /auth/register",
+            "POST /auth/login",
+            "POST /auth/logout",
+            "GET /auth/me",
             "GET /problems",
             "POST /problems",
             "POST /attempts",
             "GET /attempts?problem_id=",
+            "GET /attempts/mastery",
             "GET /redo-queue?due_before=today",
             "GET /stats/patterns",
             "GET /stats/calibration",

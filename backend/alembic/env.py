@@ -1,7 +1,7 @@
 """Alembic environment for LeetCode Practice Tracker.
 
 Explicit, reviewable migration path — no runtime schema mutation.
-Uses app.database.DATABASE_URL so the same URL works for
+Uses app.core.database.DATABASE_URL so the same URL works for
 Postgres (docker) and SQLite (local dev.db).
 """
 

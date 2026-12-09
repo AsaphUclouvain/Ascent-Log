@@ -5,6 +5,7 @@ from sqlalchemy.sql.expression import func as sql_func
 from typing import List, Optional
 import random
 from ..core.dependencies import get_db
+from ..core.auth import get_admin_user
 from .. import models, schemas
 
 router = APIRouter(prefix="/quotes", tags=["quotes"])
@@ -57,7 +58,7 @@ def get_quote(quote_id: int, db: Session = Depends(get_db)):
     return q
 
 @router.post("/", response_model=schemas.QuoteOut, status_code=201)
-def create_quote(payload: schemas.QuoteCreate, db: Session = Depends(get_db)):
+def create_quote(payload: schemas.QuoteCreate, db: Session = Depends(get_db), admin: models.User = Depends(get_admin_user)):
     # dedup on exact (quote, author) to keep idempotency with backfill
     existing = db.query(models.Quote).filter(
         models.Quote.quote == payload.quote,
@@ -72,7 +73,7 @@ def create_quote(payload: schemas.QuoteCreate, db: Session = Depends(get_db)):
     return obj
 
 @router.delete("/{quote_id}", status_code=204)
-def delete_quote(quote_id: int, db: Session = Depends(get_db)):
+def delete_quote(quote_id: int, db: Session = Depends(get_db), admin: models.User = Depends(get_admin_user)):
     obj = db.query(models.Quote).filter(models.Quote.id == quote_id).first()
     if not obj:
         raise HTTPException(404, "Quote not found")

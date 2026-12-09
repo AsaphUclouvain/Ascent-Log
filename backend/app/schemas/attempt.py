@@ -62,3 +62,13 @@ class ReviewResponse(BaseModel):
     attempt: Optional[AttemptOut] = None
     attempt_count: int
     all_attempt_ids: List[int]
+
+
+class MasteryOut(BaseModel):
+    """Progress toward the redo stopping point for one problem."""
+    problem_id: int
+    attempts: int
+    required: int
+    done: int
+    remaining: int
+    mastered: bool

@@ -11,6 +11,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning, module="httpx")
 # Ensure backend dir is on path for imports
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
+os.environ["ADMIN_EMAILS"] = "tester@example.com"
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -42,6 +43,23 @@ def override_get_db():
 
 app.dependency_overrides[get_db] = override_get_db
 client = TestClient(app)
+
+# Every API test runs as one signed-in account (also an admin, so catalog
+# edits work). Rows that tests insert straight into the DB without an owner
+# are attributed to that account, so they show up in its scoped queries.
+TEST_EMAIL = "tester@example.com"
+TEST_PASSWORD = "correct horse battery"
+_r = client.post("/auth/register", json={"email": TEST_EMAIL, "password": TEST_PASSWORD})
+assert _r.status_code == 201, _r.text
+TEST_USER_ID = _r.json()["id"]
+
+from sqlalchemy import event  # noqa: E402
+
+for _owned in (models.Attempt, models.ToolboxAttempt, models.MarkdownImage):
+    @event.listens_for(_owned, "before_insert")
+    def _default_owner(mapper, connection, target):
+        if target.user_id is None:
+            target.user_id = TEST_USER_ID
 
 # Ensure default lists exist
 def _ensure_lists():

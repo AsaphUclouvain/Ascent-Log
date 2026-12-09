@@ -14,6 +14,7 @@ from .attempt import (
     AttemptCreate,
     AttemptOut,
     AttemptUpdate,
+    MasteryOut,
     Outcome,
     ReviewResponse,
     ThinkingEntry,
@@ -27,6 +28,7 @@ from .toolbox import (
     ToolboxRunRequest,
     ToolboxRunResult,
     ToolboxTestCase,
+    ToolboxTestResult,
     ToolboxTopicDetail,
     ToolboxTopicSummary,
 )
@@ -34,6 +36,8 @@ from .quote import QuoteBase, QuoteCreate, QuoteOut
 from .image import ImageOut
 
 __all__ = [
+    "MasteryOut",
+    "ToolboxTestResult",
     "Difficulty",
     "Mode",
     "Outcome",

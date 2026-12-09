@@ -24,6 +24,9 @@ class Attempt(Base):
     problem_id = Column(
         Integer, ForeignKey("problems.id", ondelete="CASCADE"), nullable=False
     )
+    user_id = Column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
+    )
     attempted_at = Column(DateTime(timezone=True), server_default=func.now())
     mode = Column(String, nullable=False)
     intake_seconds = Column(Integer, nullable=True, default=0)

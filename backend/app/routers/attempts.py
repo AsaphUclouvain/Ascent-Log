@@ -3,6 +3,8 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import date, timedelta, datetime, timezone
 from ..core.dependencies import get_db
+from ..core.auth import get_current_user
+from ..services.mastery import compute_mastery
 from .. import models, schemas
 
 router = APIRouter(prefix="/attempts", tags=["attempts"])
@@ -72,7 +74,7 @@ def compute_redo_dates(
     return [attempt_date + timedelta(days=d) for d in intervals]
 
 
-def _deduplicate_active_for_problem(db: Session, problem_id: int, new_attempt_id: int):
+def _deduplicate_active_for_problem(db: Session, problem_id: int, new_attempt_id: int, user_id: int, reason: Optional[str] = None):
     """
     Prevent duplicate active redo entries for the same problem.
     Keeps historical data (auditability) by marking previous active entries
@@ -84,7 +86,7 @@ def _deduplicate_active_for_problem(db: Session, problem_id: int, new_attempt_id
     active = (
         db.query(models.RedoSchedule)
         .join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id)
-        .filter(models.Attempt.problem_id == problem_id)
+        .filter(models.Attempt.problem_id == problem_id, models.Attempt.user_id == user_id)
         .filter(models.RedoSchedule.status.in_(["active", "snoozed"]))
         .filter(models.RedoSchedule.completed_at.is_(None))
         .filter(models.RedoSchedule.attempt_id != new_attempt_id)
@@ -92,29 +94,62 @@ def _deduplicate_active_for_problem(db: Session, problem_id: int, new_attempt_id
     )
     for rs in active:
         rs.status = "superseded"
-        rs.reason = (rs.reason or "") + ("; " if rs.reason else "") + f"superseded by attempt {new_attempt_id}"
+        note = reason or f"superseded by attempt {new_attempt_id}"
+        rs.reason = (rs.reason or "") + ("; " if rs.reason else "") + note
         rs.updated_at = datetime.now(timezone.utc)
         # keep due_date for audit, but it will not appear in active queue
     if active:
         db.flush()
 
 
+def _owned_attempt(db: Session, attempt_id: int, user) -> Optional[models.Attempt]:
+    return (
+        db.query(models.Attempt)
+        .filter(models.Attempt.id == attempt_id, models.Attempt.user_id == user.id)
+        .first()
+    )
+
+
+def _mastery_for(db: Session, problem_id: int, user_id: int):
+    rows = (
+        db.query(models.Attempt)
+        .filter(models.Attempt.problem_id == problem_id, models.Attempt.user_id == user_id)
+        .all()
+    )
+    return compute_mastery(rows)
+
+
+@router.get("/mastery", response_model=List[schemas.MasteryOut])
+def list_mastery(problem_id: Optional[int] = None, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """Per-problem progress toward the redo stopping point (see services/mastery.py)."""
+    q = db.query(models.Attempt).filter(models.Attempt.user_id == user.id)
+    if problem_id:
+        q = q.filter(models.Attempt.problem_id == problem_id)
+    by_problem: dict[int, list] = {}
+    for a in q.all():
+        by_problem.setdefault(a.problem_id, []).append(a)
+    return [
+        schemas.MasteryOut(problem_id=pid, **compute_mastery(rows).as_dict())
+        for pid, rows in sorted(by_problem.items())
+    ]
+
+
 @router.get("/", response_model=List[schemas.AttemptOut])
-def list_attempts(problem_id: Optional[int] = None, db: Session = Depends(get_db)):
-    q = db.query(models.Attempt).order_by(models.Attempt.attempted_at.desc())
+def list_attempts(problem_id: Optional[int] = None, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    q = db.query(models.Attempt).filter(models.Attempt.user_id == user.id).order_by(models.Attempt.attempted_at.desc())
     if problem_id:
         q = q.filter(models.Attempt.problem_id == problem_id)
     return q.all()
 
 @router.get("/{attempt_id}", response_model=schemas.AttemptOut)
-def get_attempt(attempt_id: int, db: Session = Depends(get_db)):
-    a = db.query(models.Attempt).filter(models.Attempt.id == attempt_id).first()
+def get_attempt(attempt_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    a = _owned_attempt(db, attempt_id, user)
     if not a:
         raise HTTPException(404, "Attempt not found")
     return a
 
 @router.post("/", response_model=schemas.AttemptOut, status_code=201)
-def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)):
+def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     # validate problem exists
     prob = db.query(models.Problem).filter(models.Problem.id == payload.problem_id).first()
     if not prob:
@@ -140,7 +175,7 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
         if attempted_at_override:
             data["attempted_at"] = attempted_at_override
 
-    obj = models.Attempt(**data)
+    obj = models.Attempt(**data, user_id=user.id)
     db.add(obj)
     db.flush()  # get id and attempted_at (server_default may populate)
 
@@ -159,7 +194,14 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
         attempt_date = date.today()
 
     # Deduplicate: supersede any existing active redo for same problem before creating new ones
-    _deduplicate_active_for_problem(db, payload.problem_id, obj.id)
+    mastery = _mastery_for(db, payload.problem_id, user.id)
+    if mastery.mastered:
+        # Stopping point reached: close any pending redo and schedule nothing new.
+        _deduplicate_active_for_problem(db, payload.problem_id, obj.id, user.id, reason=f"mastered at attempt {obj.id}")
+        db.commit()
+        db.refresh(obj)
+        return obj
+    _deduplicate_active_for_problem(db, payload.problem_id, obj.id, user.id)
 
     outcome_val = payload.outcome.value if hasattr(payload.outcome, "value") else str(payload.outcome)
     due_dates = compute_redo_dates(
@@ -186,8 +228,8 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     return obj
 
 @router.put("/{attempt_id}", response_model=schemas.AttemptOut)
-def update_attempt(attempt_id: int, payload: schemas.AttemptUpdate, db: Session = Depends(get_db)):
-    obj = db.query(models.Attempt).filter(models.Attempt.id == attempt_id).first()
+def update_attempt(attempt_id: int, payload: schemas.AttemptUpdate, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    obj = _owned_attempt(db, attempt_id, user)
     if not obj:
         raise HTTPException(404, "Attempt not found")
     for k, v in payload.model_dump(exclude_unset=True).items():
@@ -199,8 +241,8 @@ def update_attempt(attempt_id: int, payload: schemas.AttemptUpdate, db: Session 
     return obj
 
 @router.delete("/{attempt_id}", status_code=204)
-def delete_attempt(attempt_id: int, db: Session = Depends(get_db)):
-    obj = db.query(models.Attempt).filter(models.Attempt.id == attempt_id).first()
+def delete_attempt(attempt_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    obj = _owned_attempt(db, attempt_id, user)
     if not obj:
         raise HTTPException(404, "Attempt not found")
     db.delete(obj)
@@ -208,13 +250,13 @@ def delete_attempt(attempt_id: int, db: Session = Depends(get_db)):
     return None
 
 @router.post("/{attempt_id}/debug-attempt")
-def debug_attempt(attempt_id: int, db: Session = Depends(get_db)):
+def debug_attempt(attempt_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """
     Increments debug_attempts_count with 5-min tracking implication.
     Enforces 2-try cap server-side.
     Returns flag when cap is hit so frontend can prompt escalation to Tier 4.
     """
-    obj = db.query(models.Attempt).filter(models.Attempt.id == attempt_id).first()
+    obj = _owned_attempt(db, attempt_id, user)
     if not obj:
         raise HTTPException(404, "Attempt not found")
 

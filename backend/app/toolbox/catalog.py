@@ -57,6 +57,69 @@ def build_tree(level_list):
 """
 
 TOPICS = [
+    {
+        "slug": "binary-search",
+        "name": "Binary search (classic)",
+        "category": "Searching",
+        "description": "Find a target in a sorted array in O(log n), or report that it is absent.",
+        "recognition": "Sorted input + 'find' or 'first/last position' + O(log n) expected. Each comparison discards half of the remaining range.",
+        "contract": "Implement binary_search(nums, target) -> int: an index of target in ascending nums, or -1.",
+        "invariant": "If target is in nums, it lies in nums[lo..hi]. Loop while lo <= hi; move lo = mid + 1 or hi = mid - 1 so the range always shrinks.",
+        "complexity": "Time O(log n), space O(1).",
+        "reference": "def binary_search(nums, target):\n    lo, hi = 0, len(nums) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if nums[mid] == target:\n            return mid\n        if nums[mid] < target:\n            lo = mid + 1\n        else:\n            hi = mid - 1\n    return -1",
+        "signature": "def binary_search(nums, target):",
+        "starter": "def binary_search(nums, target):\n    pass",
+        "prompt": "Write binary_search(nums, target) on an ascending array. Return the index of target, or -1.",
+        "prelude": "",
+        "examples": [
+            {"title": "Found", "code": "binary_search([1, 3, 5, 7, 9], 7)  # -> 3"},
+            {"title": "Absent", "code": "binary_search([1, 3, 5], 4)  # -> -1"},
+        ],
+        "tests": [
+            {"name": "middle", "run": "binary_search([1,3,5,7,9], 5)", "expected": 2},
+            {"name": "last", "run": "binary_search([1,3,5,7,9], 9)", "expected": 4},
+            {"name": "first", "run": "binary_search([1,3,5,7,9], 1)", "expected": 0},
+            {"name": "absent", "run": "binary_search([1,3,5,7,9], 4)", "expected": -1},
+            {"name": "empty", "run": "binary_search([], 1)", "expected": -1},
+            {"name": "single", "run": "binary_search([2], 2)", "expected": 0},
+        ],
+        "mistakes": [
+            "Using while lo < hi with hi = mid - 1, which skips the last candidate.",
+            "Setting lo = mid (not mid + 1), which loops forever on two elements.",
+            "Starting hi at len(nums) while also using lo <= hi (index out of range).",
+        ],
+    },
+    {
+        "slug": "prefix-suffix-arrays",
+        "name": "Prefix & suffix arrays",
+        "category": "Arrays",
+        "description": "Precompute running products from the left and from the right so each answer is O(1): product of the array except self, without division.",
+        "recognition": "'For each index, combine everything to its left and everything to its right', range sums asked many times, or 'without division'. Build prefix[i] (all before i) and suffix[i] (all after i) once, then combine.",
+        "contract": "Implement product_except_self(nums) -> list[int]: out[i] is the product of every element except nums[i]. No division, O(n) time.",
+        "invariant": "prefix[i] = nums[0] * ... * nums[i-1] (1 for i = 0) and suffix[i] = nums[i+1] * ... * nums[n-1] (1 for i = n-1). Then out[i] = prefix[i] * suffix[i]. The same idea with sums gives range sums: sum(l..r) = P[r+1] - P[l].",
+        "complexity": "Time O(n). Space O(n) with two arrays, or O(1) extra by storing prefixes in the output and keeping the suffix as a running variable.",
+        "reference": "def product_except_self(nums):\n    n = len(nums)\n    out = [1] * n\n    left = 1\n    for i in range(n):\n        out[i] = left\n        left *= nums[i]\n    right = 1\n    for i in range(n - 1, -1, -1):\n        out[i] *= right\n        right *= nums[i]\n    return out",
+        "signature": "def product_except_self(nums):",
+        "starter": "def product_except_self(nums):\n    pass",
+        "prompt": "Write product_except_self(nums) with a prefix pass and a suffix pass. Do not use division.",
+        "prelude": "",
+        "examples": [
+            {"title": "Basic", "code": "product_except_self([1, 2, 3, 4])  # -> [24, 12, 8, 6]"},
+            {"title": "Range sum with a prefix array", "code": "P = [0]\nfor x in [3, 1, 4, 1]:\n    P.append(P[-1] + x)\n# sum of nums[1..2] = P[3] - P[1] = 5"},
+        ],
+        "tests": [
+            {"name": "basic", "run": "product_except_self([1,2,3,4])", "expected": [24, 12, 8, 6]},
+            {"name": "one zero", "run": "product_except_self([-1,1,0,-3,3])", "expected": [0, 0, 9, 0, 0]},
+            {"name": "two zeros", "run": "product_except_self([0,4,0])", "expected": [0, 0, 0]},
+            {"name": "two elements", "run": "product_except_self([5,7])", "expected": [7, 5]},
+            {"name": "negatives", "run": "product_except_self([-2,-3,4])", "expected": [-12, -8, 6]},
+        ],
+        "mistakes": [
+            "Including nums[i] in its own prefix (off by one: prefix must stop at i-1).",
+            "Dividing the total product by nums[i], which breaks on zeros.",
+            "Forgetting that the empty prefix/suffix is 1 for products (0 for sums).",
+        ],
+    },
     # ---------- Searching ----------
     {
         "slug": "binary-search-rotated",
@@ -304,6 +367,9 @@ TOPICS = [
         "tests": [
             {"name": "valid small", "run": "is_valid_bst(build_tree([2, 1, 3]))", "expected": True},
             {"name": "violates ancestor bound", "run": "is_valid_bst(build_tree([5, 1, 4, None, None, 3, 6]))", "expected": False},
+            {"name": "deep ancestor bound", "run": "is_valid_bst(build_tree([5, 4, 6, None, None, 3, 7]))", "expected": False},
+            {"name": "duplicate is invalid", "run": "is_valid_bst(build_tree([2, 2, 2]))", "expected": False},
+            {"name": "empty tree", "run": "is_valid_bst(None)", "expected": True},
         ],
         "mistakes": ["Comparing only node.val to its direct children instead of carrying a global bound.", "Using <= instead of < (BSTs here disallow duplicate values).", "Forgetting float('-inf')/float('inf') as initial bounds, breaking on extreme values."],
     },
@@ -461,6 +527,8 @@ TOPICS = [
         "tests": [
             {"name": "even cycle", "run": "is_bipartite({0: [1, 3], 1: [0, 2], 2: [1, 3], 3: [0, 2]}, 4)", "expected": True},
             {"name": "odd cycle (triangle)", "run": "is_bipartite({0: [1, 2], 1: [0, 2], 2: [0, 1]}, 3)", "expected": False},
+            {"name": "disconnected, second part odd", "run": "is_bipartite({0: [1], 1: [0], 2: [3, 4], 3: [2, 4], 4: [2, 3]}, 5)", "expected": False},
+            {"name": "isolated nodes", "run": "is_bipartite({0: [], 1: [], 2: []}, 3)", "expected": True},
         ],
         "mistakes": ["Only starting BFS from node 0, missing conflicts in a disconnected component.", "Coloring a neighbor without checking if it's already colored — overwrites and hides conflicts.", "Using a visited set instead of a two-value color, unable to detect same-color conflicts."],
     },

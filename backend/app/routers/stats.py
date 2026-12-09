@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from collections import defaultdict
 import math
 from ..core.dependencies import get_db
+from ..core.auth import get_current_user
 from .. import models, schemas
 
 router = APIRouter(prefix="/stats", tags=["stats"])
@@ -82,6 +83,7 @@ def _recency_weight(attempted_at: datetime | None, now: datetime) -> float:
 def pattern_stats(
     list_slug: str = Query("neetcode-150", alias="list", description="Filter by problem list slug; default neetcode-150 for curated radar"),
     db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
 ):
     """
     Per-pattern mastery is **recency-weighted, outcome-aware quality** (0..1),
@@ -97,7 +99,7 @@ def pattern_stats(
     # resolve list filter
     if list_slug == "all" or list_slug == "" or list_slug is None:
         problems = db.query(models.Problem).all()
-        attempts = db.query(models.Attempt).all()
+        attempts = db.query(models.Attempt).filter(models.Attempt.user_id == user.id).all()
     else:
         plist = db.query(models.ProblemList).filter(models.ProblemList.slug == list_slug).first()
         if not plist:
@@ -106,7 +108,7 @@ def pattern_stats(
             raise HTTPException(404, f"List not found: {list_slug}")
         pids = [r[0] for r in db.query(models.ProblemListMembership.problem_id).filter(models.ProblemListMembership.list_id == plist.id).all()]
         problems = db.query(models.Problem).filter(models.Problem.id.in_(pids)).all() if pids else []
-        attempts = db.query(models.Attempt).filter(models.Attempt.problem_id.in_(pids)).all() if pids else []
+        attempts = db.query(models.Attempt).filter(models.Attempt.user_id == user.id, models.Attempt.problem_id.in_(pids)).all() if pids else []
 
     # map problem_id -> patterns
     problem_patterns = {p.id: (p.patterns or []) for p in problems}
@@ -248,6 +250,7 @@ def pattern_stats(
 def calibration_stats(
     list_slug: str | None = Query(None, alias="list", description="Optional filter by problem list slug; default all lists (unfiltered)"),
     db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
 ):
     """
     Confidence calibration vs **outcome-aware quality** (0..1), not raw tier.
@@ -262,7 +265,7 @@ def calibration_stats(
     - avg_confidence_when_tier01/34 are now **solved-only** to avoid mixing unresolved.
     Requires n>=5 for correlation to avoid false precision; else null.
     """
-    q = db.query(models.Attempt).filter(models.Attempt.confidence_before.isnot(None))
+    q = db.query(models.Attempt).filter(models.Attempt.user_id == user.id, models.Attempt.confidence_before.isnot(None))
     if list_slug and list_slug != "all":
         from fastapi import HTTPException
 

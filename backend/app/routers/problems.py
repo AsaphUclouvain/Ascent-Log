@@ -3,6 +3,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import or_
 from typing import List, Optional
 from ..core.dependencies import get_db
+from ..core.auth import get_admin_user, get_current_user, is_admin
 from .. import models, schemas
 from datetime import datetime, timezone
 
@@ -56,7 +57,7 @@ def _normalize_leetcode_url(url: str) -> str:
 
 
 @router.post("/quick-add", response_model=schemas.ProblemOut, status_code=201)
-def quick_add(payload: schemas.QuickAddRequest, db: Session = Depends(get_db)):
+def quick_add(payload: schemas.QuickAddRequest, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """
     Quick-add for Daily problems — idempotent.
     - If Problem with leetcode_url already exists: ensure membership, return it.
@@ -111,7 +112,7 @@ def quick_add(payload: schemas.QuickAddRequest, db: Session = Depends(get_db)):
     source_fetched_at = datetime.now(timezone.utc)
     # best-effort kaggle lookup — if cache present, populate from it (kaggle/huggingface only)
     try:
-        from backfill_kaggle_leetcode_problems import load_dataset_records  # kaggle source of truth
+        from scripts.backfill_kaggle_leetcode_problems import load_dataset_records  # kaggle source of truth
         records = load_dataset_records()
         for rec in records:
             if rec.get("titleSlug") == slug:
@@ -154,6 +155,7 @@ def get_review(
     problem_id: int,
     attempt_id: Optional[int] = None,
     db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
 ):
     """
     Combined endpoint for Review Mode — read-only refresh without logging a new attempt.
@@ -167,7 +169,7 @@ def get_review(
     # all attempts for this problem, most-recent-first
     all_attempts = (
         db.query(models.Attempt)
-        .filter(models.Attempt.problem_id == problem_id)
+        .filter(models.Attempt.problem_id == problem_id, models.Attempt.user_id == user.id)
         .order_by(models.Attempt.attempted_at.desc(), models.Attempt.id.desc())
         .all()
     )
@@ -178,7 +180,7 @@ def get_review(
     if attempt_count == 0:
         selected = None
     elif attempt_id is not None:
-        selected = db.query(models.Attempt).filter(models.Attempt.id == attempt_id, models.Attempt.problem_id == problem_id).first()
+        selected = db.query(models.Attempt).filter(models.Attempt.id == attempt_id, models.Attempt.problem_id == problem_id, models.Attempt.user_id == user.id).first()
         if not selected:
             raise HTTPException(404, "Attempt not found for this problem")
     else:
@@ -200,7 +202,7 @@ def get_problem(problem_id: int, db: Session = Depends(get_db)):
     return p
 
 @router.post("/", response_model=schemas.ProblemOut, status_code=201)
-def create_problem(payload: schemas.ProblemCreate, db: Session = Depends(get_db)):
+def create_problem(payload: schemas.ProblemCreate, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     obj = models.Problem(**payload.model_dump())
     db.add(obj)
     db.commit()
@@ -209,7 +211,7 @@ def create_problem(payload: schemas.ProblemCreate, db: Session = Depends(get_db)
 
 
 @router.post("/manual-entry", response_model=schemas.ProblemOut, status_code=201)
-def manual_entry(payload: schemas.ManualEntryRequest, db: Session = Depends(get_db)):
+def manual_entry(payload: schemas.ManualEntryRequest, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """
     Manual entry for problems not in the dataset.
     - Existing fetched data requires force=true before it can be replaced.
@@ -227,6 +229,9 @@ def manual_entry(payload: schemas.ManualEntryRequest, db: Session = Depends(get_
     if existing:
         if existing.fetch_source != "manual" and not payload.force:
             raise HTTPException(409, "Problem already exists; confirm overwrite to replace its data")
+        if not is_admin(user):
+            # Problems are shared by every account; only an admin may replace one.
+            raise HTTPException(403, "This problem already exists in the shared catalog; only an admin can overwrite it")
         existing.title = payload.title
         existing.difficulty = payload.difficulty or "Medium"
         existing.description_html = payload.description_html
@@ -269,7 +274,7 @@ def manual_entry(payload: schemas.ManualEntryRequest, db: Session = Depends(get_
     return new_prob
 
 @router.put("/{problem_id}", response_model=schemas.ProblemOut)
-def update_problem(problem_id: int, payload: schemas.ProblemUpdate, db: Session = Depends(get_db)):
+def update_problem(problem_id: int, payload: schemas.ProblemUpdate, db: Session = Depends(get_db), admin: models.User = Depends(get_admin_user)):
     obj = db.query(models.Problem).filter(models.Problem.id == problem_id).first()
     if not obj:
         raise HTTPException(404, "Problem not found")
@@ -280,7 +285,7 @@ def update_problem(problem_id: int, payload: schemas.ProblemUpdate, db: Session 
     return obj
 
 @router.delete("/{problem_id}", status_code=204)
-def delete_problem(problem_id: int, db: Session = Depends(get_db)):
+def delete_problem(problem_id: int, db: Session = Depends(get_db), admin: models.User = Depends(get_admin_user)):
     obj = db.query(models.Problem).filter(models.Problem.id == problem_id).first()
     if not obj:
         raise HTTPException(404, "Problem not found")

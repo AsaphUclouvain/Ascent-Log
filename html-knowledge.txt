@@ -1,2 +1,0 @@
-!. Embedding html vs injecting through innerHTML property:
-    The first is static the second is dynamic (could be done at runtime)

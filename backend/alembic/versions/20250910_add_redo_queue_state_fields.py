@@ -42,7 +42,7 @@ def upgrade() -> None:
         # Fresh DB — create all tables directly from models (includes new columns).
         # This makes `alembic upgrade head` sufficient as a sole initialization step.
         # Idempotent: create_all is a no-op if tables already exist.
-        from app.database import Base
+        from app.core.database import Base
 
         # Ensure models are imported so Base.metadata is populated
         import app.models  # noqa: F401
