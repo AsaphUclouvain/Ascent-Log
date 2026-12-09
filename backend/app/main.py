@@ -1,0 +1,126 @@
+"""LeetCode Practice Tracker — FastAPI entrypoint.
+
+Startup is deterministic and side-effect free:
+- No schema mutation at import/startup.
+- Schema is managed explicitly via Alembic migrations:
+    DATABASE_URL=... alembic upgrade head
+  (or `make db-upgrade`).
+- Fresh DBs can be initialized with:
+    python -c "from app.database import Base, engine; Base.metadata.create_all(bind=engine)"
+  followed by `alembic stamp head` and `alembic upgrade head` (idempotent).
+
+The startup hook below is read-only: it logs counts to guide the operator
+toward seeding if needed, but never mutates schema.
+"""
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+import os
+from contextlib import asynccontextmanager
+
+from .core.config import CORS_ORIGINS
+from .core.database import engine
+from .routers import problems, attempts, redo, stats, lists, quotes, motivation, toolbox, images
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Read-only startup check: no schema mutation, no seeding.
+    # Schema is managed via Alembic (backend/alembic). Run:
+    #   alembic upgrade head
+    # to ensure redo_schedule state fields exist (status, created_at, etc.).
+    try:
+        with engine.connect() as conn:
+            result = conn.execute(__import__("sqlalchemy").text("SELECT COUNT(*) FROM problems"))
+            count = result.scalar() or 0
+            if count == 0:
+                print(
+                    "No problems found — run `python seed_database.py` (tries full Kaggle dataset, falls back to NeetCode 150) "
+                    "or `python backfill_kaggle_leetcode_problems.py --force`"
+                )
+            elif count == 150:
+                print(
+                    f"Found {count} problems (NeetCode 150 only) — run `python backfill_kaggle_leetcode_problems.py --force` "
+                    "to backfill full Kaggle dataset (3549) if cache available"
+                )
+            else:
+                print(f"Found {count} problems (full dataset)")
+            try:
+                qcount = conn.execute(__import__("sqlalchemy").text("SELECT COUNT(*) FROM quotes")).scalar() or 0
+                if qcount == 0:
+                    print(
+                        "No quotes found — run `python backfill_huggingface_quotes.py` to populate from huggingface.co/datasets/asuender/motivational-quotes"
+                    )
+                else:
+                    print(f"Found {qcount} quotes")
+            except Exception:
+                pass
+    except Exception as e:
+        print(f"Startup check skipped (DB not ready): {e}")
+    yield
+    # No shutdown actions needed
+
+
+app = FastAPI(
+    title="LeetCode Practice Tracker",
+    description="Methodology-driven practice tracker: tiered hint ladder, dual timers, redo scheduling by tier, no streak-shaming.",
+    version="0.1.0",
+    lifespan=lifespan,
+)
+
+origins = [o.strip() for o in CORS_ORIGINS.split(",") if o.strip()]
+print(f"CORS origins: {origins}")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(problems.router)
+app.include_router(attempts.router)
+app.include_router(redo.router)
+app.include_router(stats.router)
+app.include_router(lists.router)
+app.include_router(quotes.router)
+app.include_router(motivation.router)
+app.include_router(toolbox.router)
+app.include_router(images.router)
+
+
+@app.get("/")
+def root():
+    return {
+        "name": "LeetCode Practice Tracker API",
+        "docs": "/docs",
+        "endpoints": [
+            "GET /problems",
+            "POST /problems",
+            "POST /attempts",
+            "GET /attempts?problem_id=",
+            "GET /redo-queue?due_before=today",
+            "GET /stats/patterns",
+            "GET /stats/calibration",
+            "POST /attempts/{id}/debug-attempt",
+            "GET /quotes",
+            "GET /quotes/random",
+            "GET /quotes/{id}",
+            "GET /motivation/today",
+            "GET /motivation/random",
+            "POST /images/",
+            "GET /images/{id}",
+        ],
+    }
+
+
+@app.get("/health")
+def health():
+    # Light DB check — returns 200 even if DB down, but includes db status for orchestrator
+    db_ok = True
+    try:
+        with engine.connect() as conn:
+            conn.execute(__import__("sqlalchemy").text("SELECT 1"))
+    except Exception:
+        db_ok = False
+    return {"status": "ok" if db_ok else "degraded", "db": "up" if db_ok else "down"}

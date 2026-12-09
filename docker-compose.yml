@@ -1,0 +1,51 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: leetcode
+      POSTGRES_PASSWORD: leetcode
+      POSTGRES_DB: leetcode_tracker
+    ports:
+      - "5432:5432"
+    volumes:
+      # Changed to a local directory so your data survives "down -v"
+      - ./db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U leetcode -d leetcode_tracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  backend:
+    build: ./backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://leetcode:leetcode@db:5432/leetcode_tracker
+      CORS_ORIGINS: http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      # One-time full dataset: mount host's kagglehub cache read-only so
+      # backfill_kaggle_leetcode_problems.py can read the CSV without re-downloading.
+      # Host cache is at ~/.cache/kagglehub (e.g. /home/asaph/.cache/kagglehub).
+      # KAGGLE_CACHE can be overridden: KAGGLE_CACHE=/path/to/cache docker compose up
+      - ${KAGGLE_CACHE:-${HOME}/.cache/kagglehub}:/root/.cache/kagglehub:ro
+    command: bash -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next

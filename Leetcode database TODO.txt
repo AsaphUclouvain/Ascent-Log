@@ -1,0 +1,14 @@
+replace the green button by the time counter and the message plan something.
+
+correct the timeline
+
+apply the right colors to the time and the tasks
+
+make the time clink when the time is almost up 
+
+
+
+
+
+
+Add prefix/suffix array to the toolbox

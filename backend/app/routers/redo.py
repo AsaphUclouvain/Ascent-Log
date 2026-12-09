@@ -1,0 +1,241 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, Body
+from sqlalchemy.orm import Session
+from sqlalchemy import case, and_, or_
+from typing import List, Optional
+from datetime import date, datetime, timezone
+from ..core.dependencies import get_db
+from .. import models, schemas
+
+router = APIRouter(prefix="/redo-queue", tags=["redo"])
+
+# Tier-based snooze caps (max days allowed per snooze action). Keeps light touch for high-need items.
+_SNOOZE_CAPS = {
+    0: 7,
+    1: 7,
+    2: 5,
+    3: 3,
+    4: 3,
+}
+
+def _cap_for_tier(tier: Optional[int]) -> int:
+    if tier is None:
+        return 5
+    return _SNOOZE_CAPS.get(int(tier), 5)
+
+
+@router.get("/", response_model=List[schemas.RedoOut])
+def get_redo_queue(
+    due_before: Optional[date] = None,
+    include_completed: bool = False,
+    include_superseded: bool = Query(False, description="Include superseded audit rows; default false"),
+    status: Optional[str] = Query(None, description="Optional status filter: active|snoozed|completed|superseded"),
+    list_slug: Optional[str] = Query(None, alias="list", description="Filter by problem list slug, e.g. neetcode-150, leetcode-practice, or sql-practice"),
+    db: Session = Depends(get_db)
+):
+    """
+    What's due, sorted deterministically:
+      1. active due items first (due_date <= today and still actionable)
+      2. higher tier first (needs more attention)
+      3. earlier due_date first
+
+    Default excludes completed/superseded; set include_completed or status to surface them.
+    Missed days shift forward conceptually — we don't penalize, just sort by tier then due_date.
+    Calm, non-shaming: no 'overdue' labeling, just 'ready to revisit'.
+    """
+    q = db.query(models.RedoSchedule).join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id).join(models.Problem, models.Attempt.problem_id == models.Problem.id)
+
+    # status filtering
+    if status:
+        # explicit status filter takes precedence over include_* flags
+        q = q.filter(models.RedoSchedule.status == status)
+    else:
+        if not include_completed and not include_superseded:
+            # default: only actionable items (active + snoozed with no completed_at)
+            # keep historic rows out of the active view without deleting them
+            q = q.filter(models.RedoSchedule.completed_at.is_(None))
+            # exclude superseded unless caller opted in
+            # handle legacy rows where status is NULL -> treat as active if completed_at null
+            q = q.filter(or_(models.RedoSchedule.status.is_(None), models.RedoSchedule.status.notin_(["completed", "superseded"])))
+        elif include_completed and not include_superseded:
+            q = q.filter(or_(models.RedoSchedule.status.is_(None), models.RedoSchedule.status != "superseded"))
+        elif include_superseded and not include_completed:
+            # include superseded but not completed? combine
+            q = q.filter(or_(models.RedoSchedule.status.is_(None), models.RedoSchedule.status != "completed"))
+        # both true -> no status filter
+
+    if due_before:
+        q = q.filter(models.RedoSchedule.due_date <= due_before)
+
+    if list_slug:
+        plist = db.query(models.ProblemList).filter(models.ProblemList.slug == list_slug).first()
+        if not plist:
+            raise HTTPException(404, f"List not found: {list_slug}")
+        q = q.join(models.ProblemListMembership, models.ProblemListMembership.problem_id == models.Problem.id).filter(
+            models.ProblemListMembership.list_id == plist.id
+        )
+
+    # Deterministic ordering: actionable due first, then tier desc, then due_date asc, then created_at
+    today = date.today()
+    # actionable = due_date <= today and still not completed/superseded
+    # Use CASE for priority: 0 = due and active/snoozed, 1 = everything else (upcoming or completed)
+    priority_case = case(
+        (
+            and_(
+                models.RedoSchedule.due_date <= today,
+                or_(
+                    models.RedoSchedule.status.is_(None),
+                    models.RedoSchedule.status.in_(["active", "snoozed"])
+                ),
+                models.RedoSchedule.completed_at.is_(None)
+            ),
+            0
+        ),
+        else_=1
+    )
+    q = q.order_by(
+        priority_case.asc(),
+        models.RedoSchedule.tier_at_creation.desc(),
+        models.RedoSchedule.due_date.asc(),
+        models.RedoSchedule.created_at.asc(),
+        models.RedoSchedule.id.asc()
+    )
+
+    rows = q.all()
+
+    # Deduplicate active queue by problem to keep it predictable and calm.
+    # Intentional multi-interval scheduling (tier 3/4 → 3d + 10d) still creates
+    # two rows in DB for audit/history, but the active view should surface
+    # only the next due per problem. Older rows for same problem that are still
+    # active would otherwise compete for the same live review slot and create
+    # ambiguity. We keep history via superseded/completed statuses and via
+    # include_* audit queries.
+    # Only deduplicate the default active queue (no explicit status filter,
+    # not including completed/superseded audit). Audit queries return all rows.
+    if not include_completed and not include_superseded and status is None:
+        seen_problem_ids: set[int] = set()
+        deduped = []
+        for rs in rows:
+            # Resolve problem_id via joined attempt/problem; fallback to attempt.problem_id
+            prob_id = None
+            try:
+                if rs.attempt and rs.attempt.problem:
+                    prob_id = rs.attempt.problem.id
+                elif rs.attempt:
+                    prob_id = rs.attempt.problem_id
+            except Exception:
+                prob_id = None
+            if prob_id is not None:
+                if prob_id in seen_problem_ids:
+                    continue
+                seen_problem_ids.add(prob_id)
+            deduped.append(rs)
+        rows = deduped
+
+    result = []
+    for rs in rows:
+        attempt = rs.attempt
+        problem = attempt.problem if attempt else None
+        result.append(schemas.RedoOut(
+            id=rs.id,
+            attempt_id=rs.attempt_id,
+            due_date=rs.due_date,
+            completed_at=rs.completed_at,
+            tier_at_creation=rs.tier_at_creation,
+            status=getattr(rs, "status", None) or ("completed" if rs.completed_at else "active"),
+            created_at=getattr(rs, "created_at", None),
+            updated_at=getattr(rs, "updated_at", None),
+            last_reviewed_at=getattr(rs, "last_reviewed_at", None),
+            snoozed_count=getattr(rs, "snoozed_count", 0) or 0,
+            reason=getattr(rs, "reason", None),
+            problem_id=problem.id if problem else None,
+            problem_title=problem.title if problem else None,
+            difficulty=problem.difficulty if problem else None,
+            patterns=problem.patterns if problem else []
+        ))
+    return result
+
+@router.post("/{redo_id}/complete")
+def complete_redo(redo_id: int, db: Session = Depends(get_db)):
+    rs = db.query(models.RedoSchedule).filter(models.RedoSchedule.id == redo_id).first()
+    if not rs:
+        raise HTTPException(404, "Redo entry not found")
+    if rs.completed_at is not None or rs.status == "completed":
+        return {"status": "already_completed", "id": rs.id, "completed_at": rs.completed_at}
+    now = datetime.now(timezone.utc)
+    rs.completed_at = now
+    rs.status = "completed"
+    rs.last_reviewed_at = now
+    rs.updated_at = now
+    db.commit()
+    return {"status": "completed", "id": rs.id, "completed_at": rs.completed_at}
+
+@router.post("/{redo_id}/snooze")
+def snooze_redo(
+    redo_id: int,
+    days: Optional[int] = Query(None, ge=1, le=30, description="Days to snooze (legacy query param)"),
+    body: Optional[schemas.SnoozeRequest] = Body(None),
+    db: Session = Depends(get_db)
+):
+    """
+    Missed days shift redo dates forward — they never reset progress.
+    Intentional snoozing: requires a reason, capped per tier so high-need items
+    return sooner. Logs snoozed_count for auditability.
+    Tier caps: 0-1 -> 7d, 2 -> 5d, 3-4 -> 3d (and absolute max 14d).
+    """
+    rs = db.query(models.RedoSchedule).filter(models.RedoSchedule.id == redo_id).first()
+    if not rs:
+        raise HTTPException(404, "Redo entry not found")
+    if rs.completed_at is not None or rs.status == "completed":
+        raise HTTPException(400, "Cannot snooze a completed entry")
+
+    # Resolve days/reason from either JSON body or query param (backward compat)
+    req_days = None
+    reason = None
+    if body is not None:
+        req_days = body.days
+        reason = body.reason
+    if req_days is None and days is not None:
+        req_days = days
+    if req_days is None:
+        req_days = 1
+        # if no explicit days, keep old default 1
+    if reason is None:
+        # query-param callers may not send reason; use generic but still log
+        reason = f"snoozed {req_days}d via query"
+
+    # Enforce intentionality: reason should be non-empty; allow generic fallback but log it
+    reason = (reason or "").strip()
+    if not reason:
+        reason = f"snoozed {req_days}d"
+
+    # Cap delay by tier
+    cap = _cap_for_tier(rs.tier_at_creation)
+    capped_days = min(req_days, cap)
+    was_capped = capped_days != req_days
+
+    from datetime import timedelta
+    # Shift due_date forward; never reset progress
+    original_due = rs.due_date
+    rs.due_date = rs.due_date + timedelta(days=capped_days)
+    rs.snoozed_count = (rs.snoozed_count or 0) + 1
+    # Track reason audit trail incrementally
+    prev_reason = rs.reason or ""
+    audit_entry = f"[{datetime.now(timezone.utc).isoformat()} snoozed {capped_days}d: {reason}]"
+    rs.reason = (prev_reason + " " + audit_entry).strip() if prev_reason else audit_entry
+    rs.status = "snoozed"
+    rs.updated_at = datetime.now(timezone.utc)
+    # last_reviewed_at stays as last actual review; snooze is not a review
+
+    db.commit()
+    return {
+        "status": "snoozed",
+        "id": rs.id,
+        "original_due_date": original_due,
+        "new_due_date": rs.due_date,
+        "requested_days": req_days,
+        "applied_days": capped_days,
+        "was_capped": was_capped,
+        "cap_for_tier": cap,
+        "snoozed_count": rs.snoozed_count,
+        "reason": rs.reason,
+    }

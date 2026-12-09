@@ -1,0 +1,13 @@
+dev.db
+*.db
+backend.log
+frontend.log
+.dev.pids
+.backend.pid
+__pycache__/
+*.pyc
+node_modules/
+.next/
+.venv/
+db_data/
+.env*

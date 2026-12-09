@@ -1,0 +1,393 @@
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy.orm import Session
+from typing import List
+from datetime import datetime, timezone
+from collections import defaultdict
+import math
+from ..core.dependencies import get_db
+from .. import models, schemas
+
+router = APIRouter(prefix="/stats", tags=["stats"])
+
+# --- helpers for defensible mastery & calibration ---
+
+def _quality_score(attempt) -> float:
+    """Outcome-aware quality 0..1. Unresolved/gave_up is 0 regardless of tier.
+    Tier 0: 1.0 (no hint), 1: 0.85 (pattern tag only), 2: 0.55, 3: 0.20, 4: 0.05 (full solution).
+    This is more evidence than raw tier 0-1 counts alone.
+    """
+    outcome = getattr(attempt, "outcome", None)
+    # Handle both string and enum
+    out = outcome.value if hasattr(outcome, "value") else str(outcome) if outcome is not None else "solved"
+    if out in ("unresolved", "gave_up"):
+        return 0.0
+    tier = getattr(attempt, "tier_reached", 4)
+    try:
+        tier = int(tier)
+    except Exception:
+        tier = 4
+    if tier == 0:
+        return 1.0
+    if tier == 1:
+        return 0.85
+    if tier == 2:
+        return 0.55
+    if tier == 3:
+        return 0.20
+    return 0.05  # tier 4
+
+
+def _effective_tier_for_correlation(attempt) -> int:
+    """Tier for correlation: unresolved/gave_up treated as worse than tier 4 (5) to penalize."""
+    outcome = getattr(attempt, "outcome", None)
+    out = outcome.value if hasattr(outcome, "value") else str(outcome) if outcome is not None else "solved"
+    tier = getattr(attempt, "tier_reached", 4)
+    try:
+        tier = int(tier)
+    except Exception:
+        tier = 4
+    if out in ("unresolved", "gave_up"):
+        # Penalize beyond tier 4 so overconfident unresolved is clearly miscalibrated
+        return 5
+    return tier
+
+
+def _recency_weight(attempted_at: datetime | None, now: datetime) -> float:
+    """Exponential recency weight with ~30-day decay (half-life ~21 days).
+    Recent attempts matter more; principled and explainable.
+    w = exp(-days_since / 30). 0 days -> 1.0, 30 days -> 0.37, 60 days -> 0.13.
+    """
+    if not attempted_at:
+        return 0.1  # weak evidence if no timestamp
+    # Normalize to aware UTC
+    try:
+        if attempted_at.tzinfo is None:
+            attempted_at = attempted_at.replace(tzinfo=timezone.utc)
+        else:
+            attempted_at = attempted_at.astimezone(timezone.utc)
+    except Exception:
+        pass
+    try:
+        delta = now - attempted_at
+        days = delta.total_seconds() / 86400.0
+        if days < 0:
+            days = 0
+    except Exception:
+        days = 0
+    # Decay over 30 days; avoid underflow for very old
+    return math.exp(-days / 30.0)
+
+
+@router.get("/patterns", response_model=List[schemas.PatternStat])
+def pattern_stats(
+    list_slug: str = Query("neetcode-150", alias="list", description="Filter by problem list slug; default neetcode-150 for curated radar"),
+    db: Session = Depends(get_db),
+):
+    """
+    Per-pattern mastery is **recency-weighted, outcome-aware quality** (0..1),
+    not raw tier counts. Each attempt contributes quality * recency_weight:
+
+    - quality: tier 0=1.0, 1=0.85, 2=0.55, 3=0.20, 4=0.05; unresolved/gave_up=0.0
+    - recency: exp(-days_since/30) (half-life ~21d) so recent evidence dominates
+    - mastery = sum(quality * weight) / sum(weight)  (weighted average)
+    - decay_score is the same weighted mastery (faded axis = decaying mastery)
+    - tier_0_1_rate is now solved-tier0-1 / total (penalizes unresolved), kept for compat
+    Sorting by decay_score surfaces “what’s decaying” vs vanity totals.
+    """
+    # resolve list filter
+    if list_slug == "all" or list_slug == "" or list_slug is None:
+        problems = db.query(models.Problem).all()
+        attempts = db.query(models.Attempt).all()
+    else:
+        plist = db.query(models.ProblemList).filter(models.ProblemList.slug == list_slug).first()
+        if not plist:
+            from fastapi import HTTPException
+
+            raise HTTPException(404, f"List not found: {list_slug}")
+        pids = [r[0] for r in db.query(models.ProblemListMembership.problem_id).filter(models.ProblemListMembership.list_id == plist.id).all()]
+        problems = db.query(models.Problem).filter(models.Problem.id.in_(pids)).all() if pids else []
+        attempts = db.query(models.Attempt).filter(models.Attempt.problem_id.in_(pids)).all() if pids else []
+
+    # map problem_id -> patterns
+    problem_patterns = {p.id: (p.patterns or []) for p in problems}
+
+    # aggregate per pattern
+    pattern_to_attempts = defaultdict(list)
+    for a in attempts:
+        pats = problem_patterns.get(a.problem_id, [])
+        for pat in pats:
+            pattern_to_attempts[pat].append(a)
+
+    result = []
+    now = datetime.now(timezone.utc)
+    for pattern, atts in pattern_to_attempts.items():
+        total = len(atts)
+        # outcome-aware tier 0-1 rate (only solved counts as success)
+        solved_tier01 = 0
+        solved_count = 0
+        for x in atts:
+            out = x.outcome.value if hasattr(x.outcome, "value") else str(x.outcome)
+            if out == "solved":
+                solved_count += 1
+                if x.tier_reached in (0, 1):
+                    solved_tier01 += 1
+        tier01_rate = (solved_tier01 / total) if total else 0
+        solved_rate = (solved_count / total) if total else 0
+
+        avg_intake = sum(x.intake_seconds or 0 for x in atts) / total if total else 0
+        avg_solve = sum(x.solve_seconds or 0 for x in atts) / total if total else 0
+        last_at = max((x.attempted_at for x in atts if x.attempted_at), default=None)
+
+        # --- single clear mastery signal ---
+        # 1) recency-weighted quality
+        weighted_sum = 0.0
+        weight_sum = 0.0
+        for x in atts:
+            q = _quality_score(x)
+            w = _recency_weight(x.attempted_at, now)
+            weighted_sum += q * w
+            weight_sum += w
+        mastery = (weighted_sum / weight_sum) if weight_sum else 0.0
+
+        # 2) recency fading for time since last attempt
+        last_weight = _recency_weight(last_at, now) if last_at else 0.0
+        # days since last for evidence checks
+        if last_at:
+            try:
+                la = last_at.replace(tzinfo=timezone.utc) if last_at.tzinfo is None else last_at.astimezone(timezone.utc)
+                days_since_last = max(0, (now - la).total_seconds() / 86400.0)
+            except Exception:
+                days_since_last = 999
+        else:
+            days_since_last = None
+
+        # 3) evidence confidence: low sample should not look mastered
+        # evidence_factor 0..1, needs ~3 recent attempts for full confidence
+        # weighted_evidence is sum(w); for 1 recent attempt => 1.0 => factor ~0.49 (downgraded)
+        # for 3 recent => ~0.86, 1 old (0.13) => factor ~0.08 (very low)
+        evidence_factor = 1 - math.exp(-weight_sum / 1.5) if weight_sum else 0.0
+        # Single honest map score: quality * recency * evidence
+        raw_map = mastery * last_weight if last_at else 0.0
+        map_score = raw_map * evidence_factor if last_at else 0.0
+
+        # 4) low-confidence determination: honest about weak evidence
+        is_low = False
+        note = None
+        if total == 0:
+            is_low = True
+            note = "no data — not enough evidence"
+        elif weight_sum < 1.0:
+            is_low = True
+            note = f"low data — only {total} attempt{'s' if total!=1 else ''} with weak recency (weighted_evidence {weight_sum:.1f} < 1.0)"
+        elif total < 2:
+            is_low = True
+            note = "low data — single attempt, need ≥2 recent solves for reliability"
+        elif days_since_last is not None and days_since_last > 45:
+            is_low = True
+            note = f"stale — last attempt {int(days_since_last)}d ago, evidence faded"
+        elif mastery < 0.35 and weight_sum < 1.8:
+            # weak mastery with limited evidence is not trustworthy
+            is_low = True
+            note = "weak evidence — mostly high-tier or unresolved attempts"
+        else:
+            note = "recent, outcome-aware evidence"
+
+        # decay_score is kept for frontend compat but now equals the single clear map_score
+        decay_score = map_score
+
+        result.append(
+            schemas.PatternStat(
+                pattern=pattern,
+                total_attempts=total,
+                tier_0_1_rate=round(tier01_rate, 3),
+                avg_intake_seconds=round(avg_intake, 1),
+                avg_solve_seconds=round(avg_solve, 1),
+                last_attempted_at=last_at,
+                decay_score=round(decay_score, 3),
+                mastery_score=round(mastery, 3),
+                weighted_evidence=round(weight_sum, 2),
+                solved_rate=round(solved_rate, 3),
+                map_score=round(map_score, 3),
+                is_low_confidence=is_low,
+                confidence_note=note,
+                days_since_last=int(days_since_last) if days_since_last is not None else None,
+            )
+        )
+
+    # also include patterns with zero attempts
+    all_patterns = set()
+    for p in problems:
+        for pat in (p.patterns or []):
+            all_patterns.add(pat)
+    for pat in all_patterns:
+        if pat not in pattern_to_attempts:
+            result.append(
+                schemas.PatternStat(
+                    pattern=pat,
+                    total_attempts=0,
+                    tier_0_1_rate=0,
+                    avg_intake_seconds=None,
+                    avg_solve_seconds=None,
+                    last_attempted_at=None,
+                    decay_score=0,
+                    mastery_score=0,
+                    weighted_evidence=0,
+                    solved_rate=0,
+                    map_score=0,
+                    is_low_confidence=True,
+                    confidence_note="no data — not enough evidence",
+                    days_since_last=None,
+                )
+            )
+
+    result.sort(key=lambda x: x.decay_score or 0)
+    return result
+
+
+@router.get("/calibration", response_model=schemas.CalibrationStats)
+def calibration_stats(
+    list_slug: str | None = Query(None, alias="list", description="Optional filter by problem list slug; default all lists (unfiltered)"),
+    db: Session = Depends(get_db),
+):
+    """
+    Confidence calibration vs **outcome-aware quality** (0..1), not raw tier.
+    - quality: tier 0=1.0,1=0.85,2=0.55,3=0.20,4=0.05, unresolved/gave_up=0.0
+    - conf_norm = (confidence-1)/4 in 0..1
+    - mean_abs_error = mean|conf_norm - quality| (0 = perfect, <0.20 well calibrated)
+    - well_calibrated_rate = fraction with |error|<=0.25
+    - over/under-confidence rates use 0.30 threshold
+    - correlation is Pearson(confidence, quality) (positive = good, ~0.4-0.7 well calibrated),
+      but we also keep legacy tier correlation for compat (negative good). We report quality correlation
+      as `correlation` to avoid misleading raw tier averages.
+    - avg_confidence_when_tier01/34 are now **solved-only** to avoid mixing unresolved.
+    Requires n>=5 for correlation to avoid false precision; else null.
+    """
+    q = db.query(models.Attempt).filter(models.Attempt.confidence_before.isnot(None))
+    if list_slug and list_slug != "all":
+        from fastapi import HTTPException
+
+        plist = db.query(models.ProblemList).filter(models.ProblemList.slug == list_slug).first()
+        if not plist:
+            raise HTTPException(404, f"List not found: {list_slug}")
+        pids = [r[0] for r in db.query(models.ProblemListMembership.problem_id).filter(models.ProblemListMembership.list_id == plist.id).all()]
+        if pids:
+            q = q.filter(models.Attempt.problem_id.in_(pids))
+        else:
+            q = q.filter(False)
+    attempts = q.all()
+    prob_map = {p.id: p.title for p in db.query(models.Problem).all()}
+
+    points = []
+    for a in attempts:
+        points.append(
+            schemas.CalibrationPoint(
+                attempt_id=a.id,
+                problem_id=a.problem_id,
+                problem_title=prob_map.get(a.problem_id),
+                confidence_before=a.confidence_before,
+                tier_reached=a.tier_reached,
+                outcome=a.outcome.value if hasattr(a.outcome, "value") else str(a.outcome),
+                attempted_at=a.attempted_at,
+            )
+        )
+
+    n = len(points)
+    total_points = n
+
+    # Outcome-aware quality for each point
+    qualities = []
+    confs = []
+    conf_norms = []
+    for p in points:
+        # Find original attempt for quality (need tier+outcome)
+        # Use point's tier/outcome
+        # Mimic _quality_score but for point dict
+        out = str(p.outcome)
+        tier = int(p.tier_reached)
+        if out in ("unresolved", "gave_up"):
+            qv = 0.0
+        else:
+            if tier == 0:
+                qv = 1.0
+            elif tier == 1:
+                qv = 0.85
+            elif tier == 2:
+                qv = 0.55
+            elif tier == 3:
+                qv = 0.20
+            else:
+                qv = 0.05
+        qualities.append(qv)
+        confs.append(int(p.confidence_before))
+        conf_norms.append((int(p.confidence_before) - 1) / 4.0)
+
+    # Correlation: Pearson between confidence (1-5) and quality (0-1), positive is good
+    corr = None
+    if n >= 5:
+        xs = confs
+        ys = qualities
+        mx = sum(xs) / n
+        my = sum(ys) / n
+        num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+        den_x = sum((x - mx) ** 2 for x in xs)
+        den_y = sum((y - my) ** 2 for y in ys)
+        den = math.sqrt(den_x * den_y)
+        if den != 0:
+            # Round to 2 decimals to avoid false precision; requires n>=5
+            corr = round(num / den, 2)
+        else:
+            corr = 0.0
+    else:
+        corr = None
+
+    # MAE and rates
+    mean_abs_error = None
+    well_rate = None
+    over_rate = None
+    under_rate = None
+    if n >= 1:
+        abs_errors = [abs(cn - q) for cn, q in zip(conf_norms, qualities)]
+        mean_abs_error = round(sum(abs_errors) / n, 2)
+        well = sum(1 for e in abs_errors if e <= 0.25)
+        over = sum(1 for cn, q in zip(conf_norms, qualities) if (cn - q) > 0.30)
+        under = sum(1 for cn, q in zip(conf_norms, qualities) if (q - cn) > 0.30)
+        well_rate = round(well / n, 2)
+        over_rate = round(over / n, 2)
+        under_rate = round(under / n, 2)
+
+    # avg confidence when tier01 / tier34, but solved-only to avoid mixing unresolved
+    tier01_conf = []
+    tier34_conf = []
+    for p in points:
+        out = str(p.outcome)
+        if out != "solved":
+            continue
+        if p.tier_reached in (0, 1):
+            tier01_conf.append(p.confidence_before)
+        if p.tier_reached in (3, 4):
+            tier34_conf.append(p.confidence_before)
+
+    avg01 = round(sum(tier01_conf) / len(tier01_conf), 2) if tier01_conf else None
+    avg34 = round(sum(tier34_conf) / len(tier34_conf), 2) if tier34_conf else None
+
+    explanation = (
+        "Calibration compares confidence (1-5 → 0-1) vs outcome-aware quality "
+        "(solved tier0=1.0,1=0.85,2=0.55,3=0.20,4=0.05, unresolved/gave_up=0.0). "
+        "Positive correlation (~0.4-0.7) means high confidence → high quality is good. "
+        "Mean abs error <0.20 and well-calibrated rate >0.6 indicate good self-assessment. "
+        "Overconfidence = high confidence with low quality; underconfidence = low confidence with high quality. "
+        "Requires ≥5 points for correlation to avoid false precision; tier averages are solved-only."
+    )
+
+    return schemas.CalibrationStats(
+        points=points,
+        correlation=corr,
+        avg_confidence_when_tier01=avg01,
+        avg_confidence_when_tier34=avg34,
+        mean_abs_error=mean_abs_error,
+        well_calibrated_rate=well_rate,
+        overconfidence_rate=over_rate,
+        underconfidence_rate=under_rate,
+        total_points=total_points,
+        explanation=explanation,
+    )
