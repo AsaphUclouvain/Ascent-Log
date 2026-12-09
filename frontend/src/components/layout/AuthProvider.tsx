@@ -77,7 +77,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     } catch {}
     qc.clear();
     setUser(null);
-    router.replace("/login");
+    window.location.assign("/login");
   }, [qc, router]);
 
   const signedOutOnPrivate = !user && !isPublicPath(path);

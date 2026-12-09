@@ -20,8 +20,8 @@ type AttemptLike = {
 
 export default function UnderratedMoveSection({ attempts }: { attempts: AttemptLike[] }) {
   return (
-    <div className="grid grid-cols-2 gap-3 p-10">
-       <div className="grid grid-cols-12 gap-2 font-sans">
+    <div className="grid grid-cols-1 md:grid-cols-2 items-center gap-8 md:gap-3 px-6 py-8 sm:p-10">
+       <div className="grid grid-cols-12 gap-y-8 gap-x-2 pl-6 sm:pl-0 font-sans text-sm sm:text-base">
           <div className="relative col-start-1 col-end-10 grid place-items-center">
             <div className="absolute h-[1em] w-full bg-[#e25460] -top-[0.3em] -left-[2.2em]"></div>
             <div className="absolute h-full w-[1em] bg-[#71c9ca] -top-[1.4em] -left-[1.4em]"></div>
@@ -40,8 +40,8 @@ export default function UnderratedMoveSection({ attempts }: { attempts: AttemptL
             <p>That’s exactly why it’s underrated. It never feels urgent, but when the interview comes...</p>
           </div>
       </div>
-      <div>
-        <Image alt="hacker" src="/hacker.svg" height={500} width={500}/>
+      <div className="mx-auto w-full max-w-[280px] md:max-w-none">
+        <Image alt="" src="/hacker.svg" height={500} width={500} className="h-auto w-full"/>
       </div>
     </div>
   );

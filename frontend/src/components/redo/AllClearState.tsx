@@ -3,7 +3,7 @@ export function AllClearState() {
     <div className="rounded-xl border border-dashed border-line bg-paper py-12 text-center animate-scale-in">
       <div className="mono text-sm text-ink-muted">All clear. Queue is empty — log a session to generate revisits.</div>
       <div className="mono text-xs text-ink-muted mt-2">
-        Tier 0–1 → 14d (strong 21d / weak 7d) · Tier 2 → 7d (strong 10d / weak 4d) · Tier 3–4 → 3d + 10d (strong 3d+14d / weak 2d+7d / unresolved 2d+7d)
+        Tier 0–1 → redo in 14d, mastered after 1 clean redo · Tier 2 → 7d, 2 clean redos · Tier 3–4 or unresolved → 3d then 10d, 3 clean redos. A clean redo is a solve at Tier 0–1.
       </div>
     </div>
   );

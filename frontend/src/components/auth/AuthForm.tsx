@@ -1,12 +1,11 @@
 "use client";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { safeNext, useAuth } from "@/components/layout/AuthProvider";
 
 export default function AuthForm({ mode }: { mode: "login" | "register" }) {
-  const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
   const { user, loading, setUser } = useAuth();
@@ -19,8 +18,8 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
 
   // Already signed in: skip the form.
   useEffect(() => {
-    if (!loading && user) router.replace(next);
-  }, [loading, user, next, router]);
+    if (!loading && user) window.location.replace(next);
+  }, [loading, user, next]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,7 +34,8 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
         ? await api.login({ email, password })
         : await api.register({ email, password, display_name: name.trim() || undefined });
       setUser(u);
-      router.replace(next);
+      // Full navigation: the router may hold a pre-login cached redirect for this path.
+      window.location.assign(next);
     } catch (err: any) {
       setError(err?.message || "Something went wrong. Try again.");
     } finally {
