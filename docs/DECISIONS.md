@@ -170,3 +170,50 @@ Reference traces, all covered by tests:
 **Why.** Every change is in one place to review, and `main` only changes when the user decides.
 
 **Rejected.** A branch per feature, which scattered changes and made them hard to track.
+
+---
+
+## Labels, Filters, and Platforms (Planned)
+
+### 15. Replace "Daily" and "SQL Practice" with uniform filters and platform tags
+
+**What.** Across the app (Problems, Session, Insights), replace the "Daily" tab with **All**, remove the standalone **SQL** tab/label, and replace "SQL Practice" / "LeetCode Practice" with:
+- **List/filter tags** (multi-label per problem): `All`, `NeetCode 150`, and `Manual` (for hand-entered problems).
+- **Platform** (single source per problem): `LeetCode` and `DataLemur` for now, extensible to more platforms later. DataLemur problems are added by pasting page HTML, which the parser converts into the same uniform problem layout.
+
+**Why.** "Daily" suggested daily LeetCode problems instead of "everything outside NeetCode 150," and "SQL" was redundant once SQL problems lived under All and Manual. Separating list membership from platform makes filtering consistent everywhere.
+
+**Rejected.** Keeping separate "Daily Practice" and "SQL Practice" buckets.
+
+### 16. Manual entries are private to the creator; platform problems are shared
+
+**What.** Manually entered problems are tied to the user account that created them, so only that user sees them under `Manual`. Platform-sourced problems (like LeetCode and DataLemur) are shared across all users.
+
+**Why.** Users' custom manual entries are personal practice items, whereas curated/platform problems are common ground.
+
+---
+
+## Mastery Map (Planned)
+
+### 17. Peak weight per problem feeds the pattern mastery map
+
+**What.** Each problem tracks a personal-best **peak weight** (0–100) alongside its current redo weight. Resets or bad attempts can lower the current redo weight, but the peak weight only ever goes up when the user beats their record. The mastery map reads from peak weights.
+
+**Why.** Resetting a problem to practice it again should not erase the user's demonstrated progress on the mastery map.
+
+**Rejected.** Driving the map directly from current redo weight (which drops on reset) or using a separate quality/recency scale that disagrees with problem weights.
+
+### 18. Per-pattern milestone rings with ceilings and zoom controls
+
+**What.**
+- Each concentric ring represents a milestone ratio (5, 10, 15, ...). A pattern's score on its current ring is `mean(peak weights) / current ring target`, with untried slots counting as 0.
+- Each pattern has a **ceiling** equal to its total problem count.
+- The map starts with a bounded set of rings (e.g., 7). When a pattern nears its outer ring and has not reached its ceiling, new outer rings are added for it; patterns already at their ceiling stay pinned in place while new rings pass behind them.
+- The mastery map box is larger on desktop and includes `+` / `-` zoom controls in the top-left corner.
+
+**Why.** Averaging over all problems in a huge pattern (e.g., 40–300 problems) makes early progress look invisible, while a fixed core set locks out users who solve other problems. Milestone rings scale fairly like game levels without penalizing already-mastered patterns, and zoom keeps labels readable.
+
+**Rejected.**
+- **Global average over all problems in a pattern:** unfair to large patterns.
+- **Fixed core set of 5–6 problems per pattern:** punishes users who practice different problems.
+- **Sliding ring window:** hides earlier milestones instead of letting rings grow for uncapped patterns.
