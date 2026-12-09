@@ -49,7 +49,9 @@ function detailFrom(text: string): string {
   } catch {
     /* not JSON */
   }
-  return text;
+  const trimmed = text.trim();
+  if (/^<(?:!doctype\s+html|html|head|body)\b/i.test(trimmed)) return "";
+  return trimmed;
 }
 
 function goToLogin() {
