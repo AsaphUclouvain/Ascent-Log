@@ -63,6 +63,13 @@ How the redo schedule follows your history:
 * **Clean streak:** each clean solve (solved at T0–T1) in a row spaces the next redo further out: 1× the interval, then 2×, 3×, at most 4×, and never more than 60 days.
 * **Snooze limit:** each snooze is capped by tier (7d / 5d / 3d), and a problem can be snoozed **3 times in total** across its pending redos. Logging an attempt starts the count over.
 
+Mastery (`backend/app/services/mastery.py`, mirrored in `frontend/src/lib/mastery.ts`):
+* Each problem has a **weight from 0 to 100**. Every logged attempt does `new = old + r × (1 − old/100)`, with r = 60 unaided (T0), 45 pattern only (T1), 30 one hint (T2), 15 video (T3), 10 full solution (T4), and 0 when unsolved.
+* A good solve (T0–T2) done after its redo was due gets a small bonus: +3% of r per day late, at most +20%. Weak outcomes never get it.
+* **Mastered** = weight ≥ 80 **and** the latest attempt was T0–T2. Unaided twice: 60 → 84, mastered. Full, full, unaided, unaided: 10 → 19 → 67.6 → 87.04, mastered. Full, full, unaided, full: 70.84, not mastered.
+* Mastering a problem closes all its pending redos. Confidence never changes the weight; it only feeds Calibration.
+* While a problem has a redo that is not yet due, you can open and practise it, but the backend refuses to log it (409 `redo_locked`) and the session page shows a toast and a locked button.
+
 Two clocks run **independently** per attempt:
 * **Intake** — reading + extracting Input / Output / Constraints / Examples
 * **Solve** — from finished intake to working code

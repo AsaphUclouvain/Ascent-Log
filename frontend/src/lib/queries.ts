@@ -94,6 +94,14 @@ export function useMastery(problemId?: number) {
     staleTime: 30_000,
   });
 }
+export function useRedoLock(problemId?: number) {
+  return useQuery({
+    queryKey: ["redoLock", problemId ?? "none"],
+    queryFn: () => api.redoLock(problemId as number),
+    enabled: !!problemId,
+    staleTime: 30_000,
+  });
+}
 export function useCreateAttempt() {
   const qc = useQueryClient();
   return useMutation({
@@ -107,6 +115,7 @@ export function useCreateAttempt() {
       qc.invalidateQueries({ queryKey: qk.patternStats() });
       qc.invalidateQueries({ queryKey: qk.calibration() });
       qc.invalidateQueries({ queryKey: ["mastery"] });
+      qc.invalidateQueries({ queryKey: ["redoLock"] });
     },
   });
 }

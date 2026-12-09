@@ -1,72 +1,144 @@
-"""Mastery: the stopping point for redos.
+"""Mastery: a weight from 0 to 100 per problem, and the stopping point for redos.
 
-A problem is not redone forever. How much help you needed sets how many
-*clean* redos (solved, Tier 0-1, i.e. without a hint) prove you own it:
+Every logged attempt moves the problem's weight. The whole history counts, in
+order, so a relapse after an earlier solve is not treated like a first failure.
 
-  - first try solved clean (T0/T1)         -> 1 confirming clean redo
-  - T2 (needed one hint sentence)          -> 2 clean redos
-  - T3 (watched the approach video)        -> 3 clean redos
-  - T4 (needed the full solution)          -> 3 clean redos
-  - unresolved / gave up                   -> 3 clean redos
+  new_weight = old_weight + r * n * gap_bonus
 
-The requirement is anchored on the most recent attempt that was *not* clean:
-if a redo needs help again, the count restarts from that attempt's tier.
-Once clean redos after the anchor reach the requirement, the problem is
-mastered: no new redo is scheduled and any pending one is closed.
+  r          the step for the help you needed (STEP_BY_TIER):
+               Unaided 60, Pattern only 45, One hint 30, Approach video 15,
+               Full solution 10. An attempt you did not solve earns no step.
+  n          the room left: 1 - old_weight / 100. Steps shrink as the weight
+             climbs, and the weight converges toward 100 without reaching it.
+  gap_bonus  only for a good solve (solved without the video or the solution)
+             that came after its redo was due: 1 + 0.03 per day late, at most
+             1.2 (so one late unaided solve after a full solution, 10 -> 74.8,
+             can't master a problem on its own). Waiting is never rewarded on a weak outcome.
+
+Relapse: needing the video or the full solution after an earlier solve uses
+the same formula. It adds only its small step, so progress is kept, not reset,
+and the problem is no longer mastered (see below). E.g. full, full, unaided
+gives 10, 19, 67.6; a full solution next gives 70.84. There is no extra
+percentage drop: the user's approved traces don't have one.
+
+Mastered: the weight is at least 80 AND the latest attempt was a good solve
+(Unaided, Pattern only or One hint). Needing the video or the full solution
+never triggers mastery, however high the weight. A mastered problem gets no
+new redo and any pending one is closed. Two unaided solves in a row reach it
+(60, then 84).
+
+Confidence is not used here. It only feeds the calibration insights.
 """
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Iterable, Optional
+from datetime import date, datetime, timezone
+from typing import Iterable, List, Optional
 
-REQUIRED_BY_TIER = {0: 1, 1: 1, 2: 2, 3: 3, 4: 3}
-REQUIRED_WHEN_UNSOLVED = 3
+STEP_BY_TIER = {
+    0: 60.0,  # Unaided
+    1: 45.0,  # Pattern only
+    2: 30.0,  # One hint
+    3: 15.0,  # Approach video
+    4: 10.0,  # Full solution
+}
+MASTERY_THRESHOLD = 80.0
+GAP_BONUS_PER_DAY = 0.03
+GAP_BONUS_MAX = 1.2
 
 
 def is_clean(outcome: Optional[str], tier: Optional[int]) -> bool:
+    """Solved at T0-T1 (Unaided or Pattern only). Used for redo spacing."""
     return outcome == "solved" and tier is not None and int(tier) <= 1
 
 
-def required_for(outcome: Optional[str], tier: Optional[int]) -> int:
+def is_good(outcome: Optional[str], tier: Optional[int]) -> bool:
+    """Solved without the video or the full solution (T0-T2)."""
+    return outcome == "solved" and tier is not None and int(tier) <= 2
+
+
+def step_for(outcome: Optional[str], tier: Optional[int]) -> float:
     if outcome != "solved":
-        return REQUIRED_WHEN_UNSOLVED
-    return REQUIRED_BY_TIER.get(int(tier or 0), 3)
+        return 0.0
+    return STEP_BY_TIER.get(int(tier if tier is not None else 4), STEP_BY_TIER[4])
+
+
+def gap_bonus(days_late: int) -> float:
+    if days_late <= 0:
+        return 1.0
+    return min(GAP_BONUS_MAX, 1.0 + GAP_BONUS_PER_DAY * days_late)
+
+
+def next_weight(
+    old: float,
+    outcome: Optional[str],
+    tier: Optional[int],
+    days_late: int = 0,
+) -> float:
+    """One attempt's effect on the weight (see the module docstring)."""
+    old = max(0.0, min(100.0, float(old)))
+    r = step_for(outcome, tier)
+    if is_good(outcome, tier):
+        r *= gap_bonus(days_late)
+    n = 1.0 - old / 100.0
+    return min(100.0, old + r * n)
 
 
 @dataclass
 class MasteryState:
     attempts: int
-    required: int        # clean redos needed after the anchor attempt
-    done: int            # clean redos completed after the anchor attempt
+    weight: float
     mastered: bool
+    weight_before: float = 0.0     # weight before the newest attempt
+    mastered_before: bool = False  # mastered before the newest attempt
 
     @property
-    def remaining(self) -> int:
-        return max(0, self.required - self.done)
+    def just_mastered(self) -> bool:
+        return self.mastered and not self.mastered_before
 
     def as_dict(self) -> dict:
         return {
             "attempts": self.attempts,
-            "required": self.required,
-            "done": self.done,
-            "remaining": self.remaining,
+            "weight": round(self.weight, 1),
+            "threshold": MASTERY_THRESHOLD,
             "mastered": self.mastered,
         }
 
 
+def _aware(t):
+    if t is not None and isinstance(t, datetime) and t.tzinfo is None:
+        return t.replace(tzinfo=timezone.utc)  # SQLite returns naive UTC
+    return t
+
+
 def _sort_key(a):
-    t = a.attempted_at
-    if t is not None and t.tzinfo is None:
-        t = t.replace(tzinfo=timezone.utc)  # SQLite returns naive UTC
+    t = _aware(a.attempted_at)
     return (t is None, t or datetime.min.replace(tzinfo=timezone.utc), a.id or 0)
 
 
-def clean_streak(attempts: Iterable) -> int:
-    """How many clean solves (solved at T0-T1) in a row end the whole history.
+def _day(a) -> Optional[date]:
+    t = _aware(a.attempted_at)
+    if isinstance(t, datetime):
+        return t.date()
+    return t
 
-    0 when the newest attempt was not clean. The redo scheduler uses it to
-    space reviews out further each time you solve a problem cleanly again.
-    """
+
+def _due_before(rows: List, i: int) -> Optional[date]:
+    """The redo that attempt i was answering: the earliest redo scheduled by an
+    earlier attempt that fell after the previous attempt's day."""
+    if i == 0:
+        return None
+    prev_day = _day(rows[i - 1])
+    dues = []
+    for a in rows[:i]:
+        for rs in getattr(a, "redo_schedules", None) or []:
+            d = getattr(rs, "due_date", None)
+            if d is not None and (prev_day is None or d > prev_day):
+                dues.append(d)
+    return min(dues) if dues else None
+
+
+def clean_streak(attempts: Iterable) -> int:
+    """How many clean solves (solved at T0-T1) in a row end the whole history."""
     streak = 0
     for a in reversed(sorted(attempts, key=_sort_key)):
         if not is_clean(a.outcome, a.tier_reached):
@@ -76,24 +148,27 @@ def clean_streak(attempts: Iterable) -> int:
 
 
 def compute_mastery(attempts: Iterable) -> MasteryState:
-    """attempts: objects with .outcome, .tier_reached, .attempted_at, .id (any order)."""
+    """attempts: objects with .outcome, .tier_reached, .attempted_at, .id, and
+    optionally .redo_schedules (for the gap bonus), in any order."""
     rows = sorted(attempts, key=_sort_key)
-    if not rows:
-        return MasteryState(attempts=0, required=0, done=0, mastered=False)
-
-    anchor_idx = None
-    for i in range(len(rows) - 1, -1, -1):
-        if not is_clean(rows[i].outcome, rows[i].tier_reached):
-            anchor_idx = i
-            break
-
-    if anchor_idx is None:
-        # Every attempt was clean: the first one is the anchor, the rest are redos.
-        required = REQUIRED_BY_TIER[0]
-        done = len(rows) - 1
-    else:
-        anchor = rows[anchor_idx]
-        required = required_for(anchor.outcome, anchor.tier_reached)
-        done = len(rows) - 1 - anchor_idx
-
-    return MasteryState(attempts=len(rows), required=required, done=done, mastered=done >= required)
+    weight = 0.0
+    before = 0.0
+    mastered = False
+    mastered_before = False
+    for i, a in enumerate(rows):
+        days_late = 0
+        due = _due_before(rows, i)
+        day = _day(a)
+        if due is not None and day is not None:
+            days_late = (day - due).days
+        before = weight
+        mastered_before = mastered
+        weight = next_weight(weight, a.outcome, a.tier_reached, days_late)
+        mastered = weight >= MASTERY_THRESHOLD and is_good(a.outcome, a.tier_reached)
+    return MasteryState(
+        attempts=len(rows),
+        weight=weight,
+        mastered=mastered,
+        weight_before=before,
+        mastered_before=mastered_before,
+    )

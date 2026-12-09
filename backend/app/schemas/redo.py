@@ -23,8 +23,8 @@ class RedoOut(BaseModel):
     problem_title: Optional[str] = None
     difficulty: Optional[str] = None
     patterns: Optional[List[str]] = None
-    mastery_required: Optional[int] = None
-    mastery_done: Optional[int] = None
+    # The problem's mastery weight (0-100); mastered at 80.
+    mastery_weight: Optional[float] = None
     # Snoozes still allowed on this problem (null for closed rows).
     snoozes_left: Optional[int] = None
     model_config = ConfigDict(from_attributes=True)

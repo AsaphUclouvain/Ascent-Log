@@ -4,13 +4,31 @@
  * what lets the httpOnly session cookie work without third-party cookies.
  * NEXT_PUBLIC_API_URL can still point straight at a backend for local setups.
  */
+import { localDateString } from "./dates";
+
 const API = process.env.NEXT_PUBLIC_API_URL || "/api";
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Machine-readable code when the backend sends one, e.g. "redo_locked". */
+  code?: string;
+  /** The rest of a structured error body (e.g. due_date for "redo_locked"). */
+  details?: Record<string, unknown>;
+  constructor(status: number, message: string, details?: Record<string, unknown>) {
     super(message);
     this.status = status;
+    this.details = details;
+    this.code = typeof details?.code === "string" ? details.code : undefined;
+  }
+}
+
+/** The `detail` object of a structured error body, or undefined. */
+function structuredDetail(text: string): Record<string, unknown> | undefined {
+  try {
+    const d = JSON.parse(text)?.detail;
+    return d && typeof d === "object" && !Array.isArray(d) ? d : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -18,6 +36,7 @@ function detailFrom(text: string): string {
   try {
     const body = JSON.parse(text);
     if (typeof body?.detail === "string") return body.detail;
+    if (typeof body?.detail?.message === "string") return body.detail.message;
     if (Array.isArray(body?.detail)) {
       return body.detail
         .map((d: { loc?: unknown[]; msg?: string }) => {
@@ -57,7 +76,7 @@ async function req<T>(path: string, opts?: RequestInit & { allowAnonymous?: bool
   if (!res.ok) {
     const text = await res.text();
     if (res.status === 401 && !allowAnonymous) goToLogin();
-    throw new ApiError(res.status, detailFrom(text) || `Request failed (${res.status})`);
+    throw new ApiError(res.status, detailFrom(text) || `Request failed (${res.status})`, structuredDetail(text));
   }
   if (res.status === 204) return null as T;
   return res.json();
@@ -73,11 +92,14 @@ export type User = {
 export type Mastery = {
   problem_id: number;
   attempts: number;
-  required: number;
-  done: number;
-  remaining: number;
+  /** 0-100; every logged attempt moves it. */
+  weight: number;
+  /** Mastered at this weight (80). */
+  threshold: number;
   mastered: boolean;
 };
+
+export type RedoLock = { problem_id: number; locked: boolean; due_date?: string | null };
 
 export type Problem = {
   id: number;
@@ -111,6 +133,11 @@ export type Attempt = {
   thinking_log: { timestamp: string; note: string }[];
   confidence_before?: number;
   code_submission?: string;
+  /** Set on the response to logging an attempt. */
+  mastery_weight_before?: number | null;
+  mastery_weight?: number | null;
+  mastered?: boolean | null;
+  just_mastered?: boolean | null;
 };
 
 export type RedoItem = {
@@ -129,8 +156,7 @@ export type RedoItem = {
   problem_title?: string;
   difficulty?: string;
   patterns?: string[];
-  mastery_required?: number | null;
-  mastery_done?: number | null;
+  mastery_weight?: number | null;
   snoozes_left?: number | null;
 };
 
@@ -243,7 +269,8 @@ export const api = {
   createProblem: (body: Partial<Problem>) => req<Problem>(`/problems/`, { method: "POST", body: JSON.stringify(body)}),
   
   listAttempts: (problem_id?: number) => req<Attempt[]>(`/attempts/${problem_id ? `?problem_id=${problem_id}` : ""}`),
-  createAttempt: (body: any) => req<Attempt>(`/attempts/`, { method: "POST", body: JSON.stringify(body)}),
+  createAttempt: (body: any) => req<Attempt>(`/attempts/`, { method: "POST", body: JSON.stringify({ client_date: localDateString(), ...body })}),
+  redoLock: (problem_id: number) => req<RedoLock>(`/attempts/lock?problem_id=${problem_id}&today=${localDateString()}`),
   debugAttempt: (id: number) => req<{debug_attempts_count:number, cap_reached:boolean, message:string, suggested_tier?:number}>(`/attempts/${id}/debug-attempt`, { method: "POST"}),
 
   redoQueue: (due_before?: string, list?: string, opts?: { include_completed?: boolean; include_superseded?: boolean; status?: string }) => {
@@ -256,7 +283,7 @@ export const api = {
     const qs = p.toString() ? `?${p.toString()}` : "";
     return req<RedoItem[]>(`/redo-queue/${qs}`);
   },
-  completeRedo: (id: number) => req<any>(`/redo-queue/${id}/complete`, { method: "POST"}),
+  completeRedo: (id: number) => req<any>(`/redo-queue/${id}/complete?today=${localDateString()}`, { method: "POST"}),
   snoozeRedo: (id: number, days=1, reason?: string) => {
     // Prefer JSON body for intentional snoozing with reason; fallback to query for legacy
     if (reason !== undefined) {

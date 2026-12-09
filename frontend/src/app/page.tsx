@@ -4,7 +4,7 @@ import { useRedoQueue, usePatternStats, useAttempts, useMastery } from "@/lib/qu
 import { localDateString } from "@/lib/dates";
 import { useAuth } from "@/components/layout/AuthProvider";
 import TierBadge from "@/components/ui/TierBadge";
-import MasteryDots from "@/components/ui/MasteryDots";
+import MasteryMeter from "@/components/ui/MasteryMeter";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import { SkeletonBox, SkeletonList, SkeletonLine } from "@/components/ui/Skeleton";
@@ -108,7 +108,7 @@ export default function Dashboard() {
                       <div className="text-[14px] font-medium truncate">{r.problem_title}</div>
                       <div className="text-[12px] text-ink-muted truncate">{(r.patterns || [])[0] || r.difficulty || ""}</div>
                     </div>
-                    {r.mastery_required ? <MasteryDots done={r.mastery_done ?? 0} required={r.mastery_required} /> : null}
+                    {r.mastery_weight != null ? <MasteryMeter weight={r.mastery_weight} /> : null}
                     <span className={`text-[12px] w-14 text-right ${r.due_date <= todayStr ? "text-accent font-medium" : "text-ink-muted"}`}>
                       {r.due_date <= todayStr ? "Today" : shortDate(r.due_date)}
                     </span>

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import TierBadge from "@/components/ui/TierBadge";
-import MasteryDots from "@/components/ui/MasteryDots";
+import MasteryMeter from "@/components/ui/MasteryMeter";
 import type { QueueTone, RedoItem } from "@/lib/redo/types";
 import { capLabelForTier } from "@/lib/redo/rules";
 import { localDateString } from "@/lib/dates";
@@ -25,7 +25,7 @@ function dueLabel(iso: string) {
 
 const iconBtn = "w-8 h-8 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-paper transition";
 
-/** One redo as a table row: title, tier, mastery dots, due date, and icon actions. */
+/** One redo as a table row: title, tier, mastery bar, due date, and icon actions. */
 export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta, isCompleted }: Props) {
   const tier = r.tier_at_creation ?? 0;
   const cap = capLabelForTier(tier);
@@ -33,6 +33,8 @@ export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta
   const due = dueLabel(r.due_date);
   const snoozesLeft = r.snoozes_left;
   const noSnoozesLeft = snoozesLeft === 0;
+  // A redo opens on its due date: it can't be marked done before then.
+  const notDueYet = r.due_date > localDateString();
 
   return (
     <div className="group grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_44px_80px_76px_104px] items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0 hover:bg-paper">
@@ -45,7 +47,7 @@ export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta
         </div>
       </Link>
       <span className="hidden sm:block"><TierBadge tier={tier} size="xs" /></span>
-      <span className="hidden sm:block">{r.mastery_required ? <MasteryDots done={r.mastery_done ?? 0} required={r.mastery_required} /> : null}</span>
+      <span className="hidden sm:block">{r.mastery_weight != null ? <MasteryMeter weight={r.mastery_weight} /> : null}</span>
       <span className={`hidden sm:block text-[13px] ${due === "Overdue" || due === "Today" ? "text-accent font-medium" : "text-ink-muted"}`}>
         {isCompleted ? (r.completed_at ? new Date(r.completed_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "") : due}
       </span>
@@ -56,7 +58,13 @@ export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta
           <Link href={href} className={iconBtn} title="Review (1–2 min)" aria-label="Review">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
           </Link>
-          <button onClick={() => onComplete(r.id)} className={iconBtn} title="Mark done" aria-label="Mark done">
+          <button
+            onClick={() => onComplete(r.id)}
+            disabled={notDueYet}
+            className={`${iconBtn} disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink-muted`}
+            title={notDueYet ? `Opens on ${due}. It can't be marked done before then.` : "Mark done"}
+            aria-label="Mark done"
+          >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
           <button

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Problem } from "@/lib/api";
 import { useAttempts, useInfiniteProblems, useMastery, useProblem, useProblemLists } from "@/lib/queries";
 import TierBadge from "@/components/ui/TierBadge";
-import MasteryDots from "@/components/ui/MasteryDots";
+import MasteryMeter from "@/components/ui/MasteryMeter";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import { SkeletonList } from "@/components/ui/Skeleton";
@@ -162,7 +162,7 @@ export default function ProblemsPage() {
 function ProblemDrawer({ problem, problemId, mastery, onClose }: {
   problem: Problem | null;
   problemId: number;
-  mastery?: { done: number; required: number; mastered: boolean };
+  mastery?: { weight: number; threshold: number; mastered: boolean };
   onClose: () => void;
 }) {
   const { data, isLoading, error, refetch } = useAttempts(problemId);
@@ -181,7 +181,7 @@ function ProblemDrawer({ problem, problemId, mastery, onClose }: {
                 {problem.leetcode_url && <a href={problem.leetcode_url} target="_blank" rel="noreferrer" className="hover:text-accent">· LeetCode ↗</a>}
               </div>
             )}
-            {mastery && <div className="mt-2"><MasteryDots done={mastery.done} required={mastery.required} showLabel /></div>}
+            {mastery && <div className="mt-2"><MasteryMeter weight={mastery.weight} threshold={mastery.threshold} mastered={mastery.mastered} showLabel /></div>}
           </div>
           <button onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-md hover:bg-paper inline-flex items-center justify-center text-ink-muted">✕</button>
         </div>

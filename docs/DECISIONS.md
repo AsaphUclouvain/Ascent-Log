@@ -1,0 +1,172 @@
+# Decisions
+
+This file is updated with every new decision. Each entry says what was decided, why, and which alternatives were rejected. The newest decisions are at the top of their section.
+
+---
+
+## Mastery
+
+### 1. Mastery weight formula and step values
+
+**What.** Each problem has a mastery weight from 0 to 100. Every logged attempt does:
+
+    new = old + r * (1 - old / 100)
+
+r depends on the help needed: unaided (T0) 60, pattern only (T1) 45, one hint (T2) 30, approach video (T3) 15, full solution (T4) 10. An unsolved attempt adds nothing. Code: `backend/app/services/mastery.py`.
+
+Reference traces, all covered by tests:
+- unaided, unaided: 60, 84 (mastered)
+- full, full, unaided, unaided: 10, 19, 67.6, 87.04 (mastered)
+- full, full, unaided, full: 10, 19, 67.6, 70.84 (not mastered)
+
+**Why.** The `(1 - old/100)` factor is the room left, so each step shrinks as the weight climbs and the weight approaches 100 without passing it. The whole history counts in order, so a setback after an earlier success costs less than needing the full solution on a first try. Two unaided solves in a row should be enough to master a problem; two full solutions should leave it far from mastery (19).
+
+**Rejected.**
+- **Unaided = 45** (what an earlier simulation of 288 combinations suggested): two unaided solves only reached about 70, which felt far too slow.
+- **A separate percentage drop on a relapse:** the user's own trace (67.6, then a full solution, gives about 70.8) uses the same additive formula, so a relapse keeps progress and only adds its small step.
+- **Pure arithmetic sequence (fixed +r each time):** this is where the idea started, but it overshoots 100 and treats the fifth solve like the first. The room-left factor keeps the steps-per-tier idea and bounds it.
+
+### 2. Small gap bonus, only on good outcomes
+
+**What.** A good solve (T0 to T2) done after its redo was due gets r multiplied by `1 + 0.03 * days_late`, at most 1.2. Weak outcomes (video, full solution, unsolved) never get it.
+
+**Why.** Recalling a solution after a longer gap is stronger evidence of learning. Capping it at 1.2 means one late unaided solve after a full solution (10 to 74.8) can't master a problem on its own.
+
+**Rejected.**
+- **Days as n (the number of days directly in the formula):** waiting would then move the weight by itself, and a long gap would dominate the outcome. Time should count only modestly, never more than the quality of the solve or the history.
+- **A bonus for any outcome:** waiting itself would be rewarded.
+
+### 3. Mastery rule: weight >= 80 and a qualifying latest attempt
+
+**What.** A problem is mastered when its weight is at least 80 **and** the latest attempt was unaided, pattern only or one hint. Mastery closes all pending redos.
+
+**Why.** The threshold measures accumulated learning; the latest-attempt condition makes sure the last thing you did was solve it yourself.
+
+**Rejected.**
+- **100 as the threshold:** the formula approaches 100 but can never reach it.
+- **Weight alone:** many full solutions could slowly push a problem over the line without you ever solving it yourself. Full solution and video never master a problem; it stays queued until a qualifying attempt.
+
+### 4. Confidence is not part of the weight
+
+**What.** The 1-to-5 confidence rating doesn't change the weight. It only feeds the Calibration insights.
+
+**Why.** Feeling confident is not the same as being able to solve the problem. Confidence is useful for self-awareness (are you over- or under-confident?), not as a skill measure.
+
+**Rejected.** Scaling r or the redo interval by confidence.
+
+### 5. The back end decides; the front end mirrors the formula
+
+**What.** The back end computes the weight and the mastery decision and stores the record. `frontend/src/lib/mastery.ts` repeats the same formula only to predict whether the next log would master the problem. When it would, the log button reads **Final submission**; otherwise it stays **Log ascent**.
+
+**Why.** One source of truth for the record, while the user still sees, before pressing, that this attempt would finish the problem.
+
+**Rejected.**
+- **Computing mastery only in the browser:** anyone could change it, and two devices could disagree.
+- **Asking the server for a preview on every tier change:** an extra request for something that is simple arithmetic. If the two copies ever disagree, the server's answer is what gets saved, and the popup only shows when the server says the problem was just mastered.
+
+### 6. Celebration popup with a humble note
+
+**What.** After an attempt that masters a problem, a popup (not a new page) appears over the done screen, in the flat grey and orange design. It says mastery is a progress metric, not a guarantee, and that more practice always helps. Escape, the close button, a click outside or "Nice, continue" closes it.
+
+**Why.** A small moment of reward without leaving the flow, and without claiming more than the number can prove.
+
+**Rejected.**
+- **A separate celebration page:** it breaks the flow and needs its own navigation.
+- **Green success colours:** the design uses one orange accent.
+
+### 7. Redo lock and toast
+
+**What.** While a problem has a pending redo that is not yet due, you can still open and practise it from the problem list, but it can't be logged. The session page shows a small toast ("Already in your redo queue", with the date it comes back) and the log button reads **Locked until** that date. The back end also refuses the log with HTTP 409 and the code `redo_locked`.
+
+**Why.** Logging early would reset the spacing the redo is built on and could inflate the weight. Practising freely is still useful, so it isn't blocked.
+
+**Rejected.**
+- **Blocking the problem completely:** it stops harmless practice.
+- **A front-end check only:** another client or a stale page could still log a duplicate.
+
+---
+
+## Redo scheduling
+
+### 8. Redo rules (commit 67b4296), kept alongside the weight
+
+**What.** These rules still apply; the weight model doesn't replace any of them, it only adds that mastery closes every pending redo.
+- Baseline: T0 to T1 in 14 days (so the first redo after an unaided solve is 14 days out), T2 in 7 days, T3 to T4 a pair at 3 and 10 days.
+- Logging the short redo of a T3 to T4 pair closes only that one; the 10-day follow-up stays if it is still in the future.
+- Clean solves (T0 to T1) in a row space the next redo further out: 1x, 2x, 3x, at most 4x, never more than 60 days.
+- Snoozes are capped by tier (7, 5 or 3 days) and at 3 per problem; logging an attempt starts the count over.
+
+**Why.** The follow-up after a weak attempt shouldn't disappear just because the quick check went well, and snoozing shouldn't let a problem drift forever.
+
+**Rejected.**
+- **A 40-day first redo after an unaided solve:** too long; 14 days was chosen.
+- **Wiping the 10-day follow-up on the next log:** the old behaviour, which lost the longer check.
+- **Unlimited snoozes.**
+
+---
+
+## Session page
+
+### 9. Link parameters override a saved draft; logging clears it
+
+**What.** When the session page opens with parameters in the link (for example `?problem=12`), they win over a draft saved in local storage. Logging an attempt clears the saved draft; "Log another" then also clears the problem from the link.
+
+**Why.** A link is a fresh, explicit choice; an old draft for another problem shouldn't override it. After logging, nothing from the finished attempt should come back.
+
+**Rejected.** Letting the saved draft win, or keeping it after the log.
+
+---
+
+## Front end
+
+### 10. Shared Markdown with marked and DOMPurify, plus code highlighting
+
+**What.** All Markdown goes through one `Markdown` component built on `marked`, cleaned by `isomorphic-dompurify`. Code uses shared `CodeBlock` and `InlineCode` components with `highlight.js`. The session code tab is `solution.py`, or `query.sql` in SQL practice.
+
+**Why.** One place to change how Markdown and code look everywhere, safe against scripts and unsafe links, and colours for the languages used most.
+
+**Rejected.**
+- **The old hand-written Markdown parser** (only bold, italic and images, and fragile).
+- **A heavy editor library:** more weight than needed, and a crowded toolbar.
+
+### 11. One shared Spinner
+
+**What.** Every loading state uses `frontend/src/components/ui/Spinner.tsx` instead of text ending in three dots.
+
+**Why.** One consistent look, changed in one file.
+
+**Rejected.** Loading text with dots, and a spinner copied into each page.
+
+---
+
+## Accounts and deployment
+
+### 12. Basic email and password accounts, no Google for now
+
+**What.** Each user has their own account and progress, with email and password sign-in.
+
+**Why.** Enough for individual accounts now, with nothing to configure at Google.
+
+**Rejected for now.** Google sign-in; it can be added later.
+
+### 13. Neon plus two Render services, with the web proxying /api
+
+**What.** The database is on Neon. Render runs two services: the API (`ascent-log-api`) and the web front end (`ascent-log-web`). The web service forwards `/api` requests to the API (`rewrites` in `frontend/next.config`), so the browser only talks to the web hostname.
+
+**Why.** The session cookie is first-party on the web hostname, so browsers don't block it as a third-party cookie, and the API needs no cross-origin setup. Both fit in the free tiers.
+
+**Rejected.**
+- **The browser calling the API hostname directly:** a cross-site cookie that browsers increasingly block, plus CORS setup.
+- **Render's Redis slot:** already used by Z Plan, and this app doesn't need one.
+
+---
+
+## Workflow
+
+### 14. One `ghost` branch, `main` untouched
+
+**What.** All work goes onto one long-lived branch, `ghost`. `main` is never changed by the assistant. The user reviews and merges `ghost` into `main` personally, then a new `ghost` is made from `main`. Extra branches are deleted.
+
+**Why.** Every change is in one place to review, and `main` only changes when the user decides.
+
+**Rejected.** A branch per feature, which scattered changes and made them hard to track.

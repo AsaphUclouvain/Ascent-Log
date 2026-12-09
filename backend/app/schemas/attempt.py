@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import List, Optional
 
@@ -35,6 +35,8 @@ class AttemptBase(BaseModel):
 
 class AttemptCreate(AttemptBase):
     attempted_at: Optional[datetime] = None
+    # The user's own date (YYYY-MM-DD) from the browser, for the redo lock.
+    client_date: Optional[date] = None
 
 
 class AttemptUpdate(BaseModel):
@@ -55,6 +57,11 @@ class AttemptOut(AttemptBase):
     id: int
     problem_title: Optional[str] = None
     attempted_at: Optional[datetime] = None
+    # Set only on the response to logging an attempt.
+    mastery_weight_before: Optional[float] = None
+    mastery_weight: Optional[float] = None
+    mastered: Optional[bool] = None
+    just_mastered: Optional[bool] = None
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -66,10 +73,15 @@ class ReviewResponse(BaseModel):
 
 
 class MasteryOut(BaseModel):
-    """Progress toward the redo stopping point for one problem."""
+    """A problem's mastery weight (0-100); mastered at the threshold."""
     problem_id: int
     attempts: int
-    required: int
-    done: int
-    remaining: int
+    weight: float
+    threshold: float
     mastered: bool
+
+
+class RedoLockOut(BaseModel):
+    problem_id: int
+    locked: bool
+    due_date: Optional[date] = None

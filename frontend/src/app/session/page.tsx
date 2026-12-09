@@ -1,8 +1,10 @@
 "use client";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import type { Problem } from "@/lib/api";
-import { useInfiniteProblems, useCreateAttempt } from "@/lib/queries";
+import { ApiError, type Problem } from "@/lib/api";
+import { useInfiniteProblems, useCreateAttempt, useRedoLock, useMastery } from "@/lib/queries";
+import { previewAttempt } from "@/lib/mastery";
+import { localDateString } from "@/lib/dates";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import TabbedMarkdownEditor from "@/components/problems/TabbedMarkdownEditor";
 import { ResizablePanelGroup, ResizablePanel } from "@/components/resizable";
@@ -11,6 +13,7 @@ import { ProblemPanel } from "@/components/session/ProblemPanel";
 import { ThinkingScratchpad } from "@/components/session/ThinkingScratchpad";
 import { TierOutcomePanel } from "@/components/session/TierOutcomePanel";
 import { DoneScreen } from "@/components/session/DoneScreen";
+import { RedoLockToast, longDate } from "@/components/session/RedoLockToast";
 import { useSessionDraft, readDraftUrlOverrides } from "@/hooks/useSessionDraft";
 import { useMarkdownImages } from "@/hooks/useMarkdownImages";
 import { useSessionTimer } from "@/hooks/useSessionTimer";
@@ -73,6 +76,30 @@ function SessionInner() {
     suspended: !!done,
   });
   const ready = draftHydrated && selectionHydrated;
+  // Redo lock: before its redo is due, the problem can be practised but not logged.
+  const { data: lock } = useRedoLock(selected?.id);
+  const lockedDue = lock?.locked && lock.problem_id === selected?.id ? lock.due_date ?? null : null;
+  const [lockedUntil, setLockedUntil] = useState<string | null>(null); // the toast
+  const closeToast = useCallback(() => setLockedUntil(null), []);
+  useEffect(() => {
+    if (lockedDue) setLockedUntil(lockedDue);
+    else setLockedUntil(null);
+  }, [lockedDue, selected?.id]);
+
+  // Mastery preview (same rules as the backend): does this attempt complete mastery?
+  const { data: masteryRows } = useMastery(selected?.id);
+  const completesMastery = useMemo(() => {
+    if (!selected || lockedDue) return false;
+    const m = (masteryRows ?? []).find((x) => x.problem_id === selected.id);
+    return previewAttempt({
+      before: m?.weight ?? 0,
+      wasMastered: !!m?.mastered,
+      outcome: draft.outcome,
+      tier: draft.tier,
+      dueDate: lock?.due_date ?? null,
+      today: localDateString(),
+    }).completesMastery;
+  }, [selected, lockedDue, masteryRows, draft.outcome, draft.tier, lock?.due_date]);
 
   useScrollRestoration(selected?.id ?? null, ready, !!done);
   useSessionTimer(draft.phase, (field) => patch((d) => ({ [field]: d[field] + 1 })));
@@ -103,6 +130,11 @@ function SessionInner() {
 
   const submit = async () => {
     if (!selected) return;
+    // Before its redo is due, the problem can be practised but not logged.
+    if (lockedDue) {
+      setLockedUntil(lockedDue);
+      return;
+    }
     setSubmitting(true);
     try {
       const notes = await markdownImages.uploadReferenced({
@@ -134,7 +166,9 @@ function SessionInner() {
       resetDraftAndScroll();
       window.scrollTo({ top: 0, behavior: "auto" });
     } catch (e: any) {
-      setSubmitError(e.message || String(e));
+      const due = e instanceof ApiError && e.code === "redo_locked" ? e.details?.due_date : undefined;
+      if (typeof due === "string") setLockedUntil(due);
+      else setSubmitError(e.message || String(e));
     } finally {
       setSubmitting(false);
     }
@@ -290,14 +324,43 @@ function SessionInner() {
         <span className="text-[13px] text-ink-muted truncate" title={selected ? "Draft saved on this device until you log it" : undefined}>
           {selected ? <><span className="text-ink font-medium">{selected.title}</span> · draft saved</> : ""}
         </span>
-        <button
-          onClick={submit}
-          disabled={!selected || submitting}
-          className="shrink-0 rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark disabled:opacity-40 transition"
-        >
-          {submitting ? <ButtonBusy text="Logging" /> : "Log ascent"}
-        </button>
+        {lockedDue ? (
+          <button
+            onClick={() => setLockedUntil(lockedDue)}
+            aria-disabled="true"
+            title="This problem is in your redo queue. Practise freely; the attempt won't be logged."
+            className="shrink-0 inline-flex items-center gap-2 rounded-md border border-line-strong bg-paper text-ink-muted px-4 py-2 text-sm font-medium cursor-not-allowed"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+            Locked until {longDate(lockedDue)}
+          </button>
+        ) : completesMastery ? (
+          <button
+            onClick={submit}
+            disabled={!selected || submitting}
+            title="Logging this solve brings the problem to mastery: it is your final submission for it."
+            className="shrink-0 inline-flex items-center gap-2 rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark ring-2 ring-accent/30 disabled:opacity-40 transition"
+          >
+            {submitting ? (
+              <ButtonBusy text="Logging" />
+            ) : (
+              <>
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M5 21V4M5 4h11l-2 4 2 4H5" /></svg>
+                Final submission
+              </>
+            )}
+          </button>
+        ) : (
+          <button
+            onClick={submit}
+            disabled={!selected || submitting}
+            className="shrink-0 rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark disabled:opacity-40 transition"
+          >
+            {submitting ? <ButtonBusy text="Logging" /> : "Log ascent"}
+          </button>
+        )}
       </div>
+      {lockedUntil && <RedoLockToast dueDate={lockedUntil} onClose={closeToast} />}
     </div>
   );
 }

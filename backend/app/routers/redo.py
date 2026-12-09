@@ -6,6 +6,7 @@ from datetime import date, datetime, timezone
 from ..core.dependencies import get_db
 from ..core.auth import get_current_user
 from ..services.mastery import compute_mastery
+from .attempts import effective_today
 from .. import models, schemas
 
 router = APIRouter(prefix="/redo-queue", tags=["redo"])
@@ -192,8 +193,7 @@ def get_redo_queue(
             problem_title=problem.title if problem else None,
             difficulty=problem.difficulty if problem else None,
             patterns=problem.patterns if problem else [],
-            mastery_required=m.required if m else None,
-            mastery_done=m.done if m else None,
+            mastery_weight=round(m.weight, 1) if m else None,
             snoozes_left=(
                 max(0, MAX_SNOOZES_PER_PROBLEM - snoozes_used.get(attempt.problem_id, 0))
                 if attempt and rs.completed_at is None and (rs.status or "active") in ("active", "snoozed")
@@ -203,12 +203,20 @@ def get_redo_queue(
     return result
 
 @router.post("/{redo_id}/complete")
-def complete_redo(redo_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+def complete_redo(
+    redo_id: int,
+    today: Optional[date] = Query(None, description="The user's own date, YYYY-MM-DD"),
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
     rs = _owned_redo(db, redo_id, user)
     if not rs:
         raise HTTPException(404, "Redo entry not found")
     if rs.completed_at is not None or rs.status == "completed":
         return {"status": "already_completed", "id": rs.id, "completed_at": rs.completed_at}
+    # A redo opens on its due date; it cannot be ticked off before then.
+    if rs.due_date > effective_today(today):
+        raise HTTPException(409, f"This redo opens on {rs.due_date.isoformat()}. It can't be marked done before then.")
     now = datetime.now(timezone.utc)
     rs.completed_at = now
     rs.status = "completed"

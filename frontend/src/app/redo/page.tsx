@@ -38,7 +38,7 @@ export default function RedoQueue() {
     tier_at_creation?: number; status?: string | null; snoozed_count?: number | null;
     reason?: string | null; problem_id?: number; problem_title?: string;
     difficulty?: string; patterns?: string[];
-    mastery_required?: number | null; mastery_done?: number | null;
+    mastery_weight?: number | null;
     snoozes_left?: number | null;
   }): RedoItem => ({
     id: r.id,
@@ -53,8 +53,7 @@ export default function RedoQueue() {
     problem_title: r.problem_title ?? "",
     difficulty: r.difficulty ?? "",
     patterns: r.patterns,
-    mastery_required: r.mastery_required,
-    mastery_done: r.mastery_done,
+    mastery_weight: r.mastery_weight,
     snoozes_left: r.snoozes_left,
   });
   const active = useMemo<RedoItem[]>(() => (activeData ?? []).map(toRedoItem), [activeData]);

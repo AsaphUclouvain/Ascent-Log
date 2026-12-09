@@ -39,26 +39,21 @@ def compute_redo_dates(
     tier: int,
     attempt_date: date,
     outcome: str = "solved",
-    confidence_before: Optional[int] = None,
     clean_streak: int = 1,
 ) -> List[date]:
     """
-    Returns list of due_dates per methodology, adaptively adjusted by review quality.
+    Returns the due dates for the next redo(s).
 
-    - Baseline tier intervals are preserved.
-    - Adaptive adjustments:
-        * unresolved / gave_up -> sooner (weak / needs return)
-        * solved + high confidence (4-5) -> extend interval (strong, push out)
-        * solved + low confidence (1-2) -> shorten (weak, bring forward)
-        * confidence 3 or missing -> baseline
-        * clean solve (solved, T0-T1) with a clean streak of N -> interval
-          multiplied by min(N, 4), capped at 60 days
-    Missed items shift forward without resetting progress — that is handled
-    at the queue/snooze level, not here; this function is pure calculation.
+    - Baseline tier intervals (above).
+    - unresolved / gave_up -> sooner (weak / needs return).
+    - clean solve (solved, T0-T1) with a clean streak of N -> interval
+      multiplied by min(N, 4), capped at 60 days.
+    Confidence is deliberately not used: feeling sure does not change whether
+    you can solve it. It only feeds the calibration insights.
     """
     intervals = _baseline_intervals(tier)
 
-    # Unresolved is a first-class outcome — always schedule sooner regardless of confidence.
+    # Unresolved is a first-class outcome: always schedule sooner.
     if outcome in ("unresolved", "gave_up"):
         if tier in (0, 1):
             intervals = [7]
@@ -68,29 +63,34 @@ def compute_redo_dates(
             intervals = [2, 7]
         return [attempt_date + timedelta(days=d) for d in intervals]
 
-    if confidence_before is not None:
-        if confidence_before >= 4 and outcome == "solved":
-            # strong confidence: extend
-            if tier in (0, 1):
-                intervals = [21]          # 14 + 7
-            elif tier == 2:
-                intervals = [10]          # 7 + 3
-            else:
-                intervals = [3, 14]       # keep first light touch, push second review
-        elif confidence_before <= 2:
-            # weak confidence: sooner
-            if tier in (0, 1):
-                intervals = [7]
-            elif tier == 2:
-                intervals = [4]           # slightly sooner than 7
-            else:
-                intervals = [2, 7]        # bring both forward
-
     if outcome == "solved" and tier in (0, 1):
         m = _streak_multiplier(clean_streak)
         intervals = [min(d * m, MAX_CLEAN_INTERVAL_DAYS) for d in intervals]
 
     return [attempt_date + timedelta(days=d) for d in intervals]
+
+
+def effective_today(client_date: Optional[date]) -> date:
+    """The user's own date when the browser sent it (within a day of the
+    server's UTC date, to cover time zones), else the server's date."""
+    server = datetime.now(timezone.utc).date()
+    if client_date is not None and abs((client_date - server).days) <= 1:
+        return client_date
+    return server
+
+
+def next_pending_due(db: Session, problem_id: int, user_id: int) -> Optional[date]:
+    """Due date of the problem's next pending redo, or None."""
+    row = (
+        db.query(models.RedoSchedule.due_date)
+        .join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id)
+        .filter(models.Attempt.problem_id == problem_id, models.Attempt.user_id == user_id)
+        .filter(models.RedoSchedule.status.in_(["active", "snoozed"]))
+        .filter(models.RedoSchedule.completed_at.is_(None))
+        .order_by(models.RedoSchedule.due_date.asc())
+        .first()
+    )
+    return row[0] if row else None
 
 
 def _pending_for_problem(db: Session, problem_id: int, user_id: int, exclude_attempt_id: int) -> List[models.RedoSchedule]:
@@ -182,6 +182,30 @@ def _mastery_for(db: Session, problem_id: int, user_id: int):
     return compute_mastery(rows)
 
 
+def _attempt_out(obj, before, mastery) -> schemas.AttemptOut:
+    """The new attempt, with how it moved the problem's mastery weight.
+    `before` is the problem's mastery state before this attempt."""
+    out = schemas.AttemptOut.model_validate(obj)
+    return out.model_copy(update={
+        "mastery_weight_before": round(before.weight, 1),
+        "mastery_weight": round(mastery.weight, 1),
+        "mastered": mastery.mastered,
+        "just_mastered": mastery.mastered and not before.mastered,
+    })
+
+
+@router.get("/lock", response_model=schemas.RedoLockOut)
+def redo_lock(problem_id: int, today: Optional[date] = None, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """Whether logging an attempt on this problem is blocked by a redo not due yet,
+    and the date of its next pending redo."""
+    due = next_pending_due(db, problem_id, user.id)
+    t = effective_today(today)
+    locked = due is not None and due > t
+    # due_date is the next pending redo even when it is already due: the
+    # frontend uses it to preview the late-solve bonus.
+    return schemas.RedoLockOut(problem_id=problem_id, locked=locked, due_date=due)
+
+
 @router.get("/mastery", response_model=List[schemas.MasteryOut])
 def list_mastery(problem_id: Optional[int] = None, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """Per-problem progress toward the redo stopping point (see services/mastery.py)."""
@@ -221,6 +245,7 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     data = payload.model_dump()
     # Extract attempted_at if client provided it (optional, for backfill/testing)
     attempted_at_override = data.pop("attempted_at", None)
+    client_date = data.pop("client_date", None)
 
     # handle thinking_log conversion
     if data.get("thinking_log"):
@@ -237,6 +262,28 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
                 attempted_at_override = None
         if attempted_at_override:
             data["attempted_at"] = attempted_at_override
+
+    # The redo queue decides when a problem comes back. Before its redo is due
+    # you can open the problem and practise all you like, but the attempt is
+    # not logged (the frontend shows a warning first).
+    if data.get("attempted_at"):
+        at = data["attempted_at"]
+        today = (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).date()
+    else:
+        today = effective_today(client_date)
+    due = next_pending_due(db, payload.problem_id, user.id)
+    if due is not None and due > today:
+        raise HTTPException(
+            409,
+            detail={
+                "code": "redo_locked",
+                "due_date": due.isoformat(),
+                "message": f"This problem is in your redo queue until {due.isoformat()}. "
+                           "You can practise it, but this attempt won't be logged.",
+            },
+        )
+
+    before = _mastery_for(db, payload.problem_id, user.id)
 
     obj = models.Attempt(**data, user_id=user.id)
     db.add(obj)
@@ -263,7 +310,7 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
         _deduplicate_active_for_problem(db, payload.problem_id, obj.id, user.id, reason=f"mastered at attempt {obj.id}")
         db.commit()
         db.refresh(obj)
-        return obj
+        return _attempt_out(obj, before, mastery)
     kept = _settle_pending_for_new_attempt(db, payload.problem_id, obj.id, user.id, attempt_date)
 
     outcome_val = payload.outcome.value if hasattr(payload.outcome, "value") else str(payload.outcome)
@@ -276,7 +323,6 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
         payload.tier_reached,
         attempt_date,
         outcome=outcome_val,
-        confidence_before=payload.confidence_before,
         clean_streak=clean_streak(history),
     )
     if kept:
@@ -300,7 +346,7 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
 
     db.commit()
     db.refresh(obj)
-    return obj
+    return _attempt_out(obj, before, mastery)
 
 @router.put("/{attempt_id}", response_model=schemas.AttemptOut)
 def update_attempt(attempt_id: int, payload: schemas.AttemptUpdate, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
