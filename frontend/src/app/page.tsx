@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import { API_URL } from "@/lib/api";
-import { useRedoQueue, usePatternStats, useAttempts } from "@/lib/queries";
+import { useRedoQueue, usePatternStats, useAttempts, useMastery } from "@/lib/queries";
+import { localDateString } from "@/lib/dates";
 import TierBadge from "@/components/ui/TierBadge";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import { SkeletonBox, SkeletonList, SkeletonLine } from "@/components/ui/Skeleton";
@@ -22,13 +22,16 @@ export default function Dashboard() {
   const redo = redoData ?? [];
   const patterns = patternsData ?? [];
   const attempts = (attemptsAll ?? []).slice(0, 6);
+  const { data: masteryData } = useMastery();
+  const masteredCount = (masteryData ?? []).filter((m) => m.mastered).length;
+  const inProgressCount = (masteryData ?? []).filter((m) => !m.mastered).length;
 
   const loading = redoLoading || patLoading || attLoading;
   const error = (redoError as any)?.message || (patError as any)?.message || (attError as any)?.message || null;
   const refetchAll = () => { refetchRedo(); refetchPat(); refetchAtt(); };
 
   const decaying = [...patterns].sort((a,b)=>(a.decay_score||0)-(b.decay_score||0)).slice(0,3).filter(p=>p.total_attempts>0);
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = localDateString();
   const dueToday = redo.filter(r => r.due_date <= todayStr);
 
   if (loading) return (
@@ -58,7 +61,6 @@ export default function Dashboard() {
   if (error) return (
     <div className="space-y-6">
       <ApiErrorBanner error={error} onRetry={refetchAll} />
-      <div className="mono text-xs text-ink-muted text-center">Tried API: {API_URL} • <a href="/session" className="underline">Session still works offline</a></div>
     </div>
   );
 
@@ -92,9 +94,9 @@ export default function Dashboard() {
             <div className="text-xs text-ink-muted mt-1">{dueToday.length} due today — sorted by tier, not shame.</div>
           </div>
           <div className="rounded-xl bg-paper border border-line p-4 animate-fade-in-up stagger-2 hover-lift">
-            <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Total ascents</div>
-            <div className="text-[24px] font-serif font-semibold leading-none mt-1">{attempts.length < 6 ? attempts.length : `${attempts.length}+`}</div>
-            <div className="text-xs text-ink-muted mt-1">Tier 0–1 rate across all patterns</div>
+            <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Mastered</div>
+            <div className="text-[24px] font-serif font-semibold leading-none mt-1">{masteredCount}</div>
+            <div className="text-xs text-ink-muted mt-1">{inProgressCount} in progress • {(attemptsAll ?? []).length} attempts logged</div>
           </div>
           <div className="rounded-xl bg-paper border border-line p-4 animate-fade-in-up stagger-3 hover-lift">
             <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Most faded pattern</div>
@@ -116,7 +118,7 @@ export default function Dashboard() {
               <div key={r.id} className="flex items-center gap-3 rounded-xl border border-line bg-paper px-3 py-3 hover-lift animate-fade-in-up" style={{animationDelay: `${idx*60}ms`}}>
                 <div className="flex-1 min-w-0">
                   <div className="text-sm font-medium truncate">{r.problem_title}</div>
-                  <div className="mono text-[11px] text-ink-muted">{r.difficulty} • {(r.patterns||[]).join(", ") || "—"} • due {r.due_date}</div>
+                  <div className="mono text-[11px] text-ink-muted truncate">{r.difficulty} • {(r.patterns||[]).join(", ") || "—"} • due {r.due_date}</div>
                 </div>
                 <TierBadge tier={r.tier_at_creation||0} size="xs" />
               </div>
@@ -132,8 +134,8 @@ export default function Dashboard() {
             {attempts.map((a, idx) => (
               <div key={a.id} className="rounded-xl border border-line px-3 py-3 flex items-center gap-3 hover-lift animate-fade-in-up" style={{animationDelay: `${idx*70}ms`}}>
                 <div className="flex-1 min-w-0">
-                  <div className="text-sm font-medium">Problem #{a.problem_id} • {a.mode.replace("_"," ")}</div>
-                  <div className="mono text-[11px] text-ink-muted">{new Date(a.attempted_at||"").toLocaleDateString()} • intake {formatSeconds(a.intake_seconds)} • solve {formatSeconds(a.solve_seconds)}</div>
+                  <div className="text-sm font-medium truncate">{a.problem_title || `Problem #${a.problem_id}`}</div>
+                  <div className="mono text-[11px] text-ink-muted">{a.attempted_at ? new Date(a.attempted_at).toLocaleDateString() : "—"} • intake {formatSeconds(a.intake_seconds)} • solve {formatSeconds(a.solve_seconds)}</div>
                 </div>
                 <TierBadge tier={a.tier_reached} size="xs" />
               </div>
@@ -148,11 +150,11 @@ export default function Dashboard() {
         <div className="mono text-[11px] tracking-[0.16em] uppercase text-ink-muted">The ladder — how we grade</div>
         <div className="grid sm:grid-cols-5 gap-3 mt-3">
           {[
-            ["T0", "From understanding alone, no hint. Redo 14d."],
-            ["T1", "Pattern tag only (e.g. 'Sliding Window'). 14d."],
-            ["T2", "One hint sentence / key insight. 7d."],
-            ["T3", "Watched approach, then coded alone. 3d + 7d."],
-            ["T4", "Full solution, transcribed with narration. 3d + 7d."],
+            ["T0", "From understanding alone, no hint. Redo in 14d. Mastered after 1 clean redo."],
+            ["T1", "Pattern tag only (e.g. 'Sliding Window'). Redo in 14d. Mastered after 1 clean redo."],
+            ["T2", "One hint sentence / key insight. Redo in 7d. Mastered after 2 clean redos."],
+            ["T3", "Watched the approach video, then coded alone. Redo in 3d, then 10d. Mastered after 3 clean redos."],
+            ["T4", "Full solution, transcribed with narration. Redo in 3d, then 10d. Mastered after 3 clean redos."],
           ].map(([t,d],i)=> (
             <div key={t} className="rounded-xl bg-white border border-line p-3 hover-lift animate-fade-in-up" style={{animationDelay: `${i*80}ms`}}>
               <div className={`inline-flex rounded-full border px-2 py-0.5 mono text-[10px] tier-${i}`}>{t}</div>
@@ -161,7 +163,7 @@ export default function Dashboard() {
           ))}
         </div>
         <div className="mono text-[11px] text-ink-muted mt-4 leading-relaxed">
-          Two clocks: <b className="text-ink">Intake</b> (reading + I/O/Constraints/Examples) and <b className="text-ink">Solve</b> run independently. Wrong/TLE allows exactly 2 self-debugs (~5 min tracked) before Tier 4. Tier 4 has a 20-minute soft cap — “unresolved — revisit tomorrow” is a first-class, non-failure status.
+          Two clocks: <b className="text-ink">Intake</b> (reading + I/O/Constraints/Examples) and <b className="text-ink">Solve</b> run independently. Wrong/TLE allows exactly 2 self-debugs (~5 min tracked) before Tier 4. Tier 4 has a 20-minute soft cap — “unresolved — revisit tomorrow” is a first-class, non-failure status. A clean redo is a solve at T0–T1; if a redo needs help again, the count restarts from that tier. Once mastered, the problem leaves the redo queue for good.
         </div>
       </div>
     </div>

@@ -13,6 +13,10 @@ export interface RedoItem {
   tier_at_creation?: number;
   reason?: string;
   completed_at?: string | null;
+  /** Clean redos (solved at T0–T1) needed before the problem is mastered. */
+  mastery_required?: number | null;
+  /** Clean redos already done toward that. */
+  mastery_done?: number | null;
 }
 
 export type QueueTone = "ready" | "upcoming" | "snoozed" | "completed";

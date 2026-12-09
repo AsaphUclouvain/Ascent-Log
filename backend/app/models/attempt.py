@@ -41,6 +41,10 @@ class Attempt(Base):
     code_submission = Column(Text, nullable=True)
 
     problem = relationship("Problem", back_populates="attempts")
+
+    @property
+    def problem_title(self):
+        return self.problem.title if self.problem else None
     redo_schedules = relationship(
         "RedoSchedule", back_populates="attempt", cascade="all, delete-orphan"
     )

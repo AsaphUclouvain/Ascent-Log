@@ -20,6 +20,24 @@ interface Props {
   isCompleted?: boolean;
 }
 
+function MasteryDots({ done, required }: { done: number; required: number }) {
+  const shown = Math.min(done, required);
+  const left = Math.max(0, required - done);
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2 py-0.5"
+      title={`${shown} of ${required} clean redos done. A clean redo is a solve at Tier 0–1. ${left ? `${left} more to master it.` : "Mastered."}`}
+    >
+      {Array.from({ length: required }, (_, i) => (
+        <span key={i} className={`h-1.5 w-1.5 rounded-full ${i < shown ? "bg-emerald-500" : "bg-stone-300"}`} aria-hidden />
+      ))}
+      <span className="mono text-[10px] text-ink-muted ml-0.5">
+        {left ? `${left} to master` : "mastered"}
+      </span>
+    </span>
+  );
+}
+
 export function QueueCard({ item: r, tone, index, onComplete, onSnooze, showSnoozedMeta, isCompleted }: Props) {
   const tier = r.tier_at_creation ?? 0;
   const cap = capLabelForTier(tier);
@@ -41,6 +59,7 @@ export function QueueCard({ item: r, tone, index, onComplete, onSnooze, showSnoo
             </span>
           )}
           {isCompleted && <span className="mono text-[10px] border border-line bg-paper rounded-full px-2 py-0.5">completed</span>}
+          {r.mastery_required ? <MasteryDots done={r.mastery_done ?? 0} required={r.mastery_required} /> : null}
           {!isCompleted && <span className="mono text-[11px] text-ink-muted hidden sm:inline">→ Review</span>}
         </div>
         <div className="mono text-[11px] text-ink-muted mt-1">

@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useAuth } from "@/components/layout/AuthProvider";
 
 const links = [
   { href: "/", label: "Logbook" },
@@ -17,6 +18,8 @@ const links = [
 export default function Nav() {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const { user, logout } = useAuth();
+  const who = user?.display_name || user?.email || "";
 
   // lock body scroll when drawer open + close on Escape + close on resize to desktop
   useEffect(() => {
@@ -37,7 +40,7 @@ export default function Nav() {
 
   useEffect(() => {
     const onResize = () => {
-      if (window.innerWidth >= 768) setOpen(false);
+      if (window.innerWidth >= 1024) setOpen(false);
     };
     window.addEventListener("resize", onResize);
     return () => window.removeEventListener("resize", onResize);
@@ -58,8 +61,16 @@ export default function Nav() {
             <div className="sm:hidden font-serif font-semibold">Ascent</div>
           </Link>
 
+          {!user && (
+            <div className="flex items-center gap-2">
+              <Link href="/login" className="px-3 py-1.5 rounded-full text-[13px] text-ink-muted hover:text-ink">Sign in</Link>
+              <Link href="/register" className="px-3 py-1.5 rounded-full text-[13px] bg-ink text-white hover:bg-black">Create account</Link>
+            </div>
+          )}
+
           {/* desktop — no horizontal scroll */}
-          <nav className="hidden md:flex items-center gap-1">
+          {user && (
+          <nav className="hidden lg:flex items-center gap-1">
             {links.map((l) => {
               const active = path === l.href || (l.href !== "/" && path.startsWith(l.href));
               return (
@@ -74,15 +85,24 @@ export default function Nav() {
                 </Link>
               );
             })}
+            <button
+              onClick={() => void logout()}
+              title={`Signed in as ${user.email}`}
+              className="ml-1 px-3 py-1.5 rounded-full text-[13px] whitespace-nowrap text-ink-muted border border-line bg-white hover:text-ink hover:bg-paper transition"
+            >
+              Sign out
+            </button>
           </nav>
+          )}
 
           {/* hamburger — visible only on small screens */}
+          {user && (
           <button
             aria-label={open ? "Close menu" : "Open menu"}
             aria-expanded={open}
             aria-controls="mobile-sidebar"
             onClick={() => setOpen((v) => !v)}
-            className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-line bg-white hover:bg-paper transition"
+            className="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-line bg-white hover:bg-paper transition"
           >
             <span className="sr-only">{open ? "Close" : "Menu"}</span>
             <div className="relative w-[16px] h-[12px]">
@@ -97,12 +117,13 @@ export default function Nav() {
               />
             </div>
           </button>
+          )}
         </div>
       </header>
 
       {/* mobile sidebar + backdrop */}
-      {open && (
-        <div className="fixed inset-0 z-50 md:hidden">
+      {open && user && (
+        <div className="fixed inset-0 z-50 lg:hidden">
           {/* backdrop */}
           <button
             aria-label="Close menu"
@@ -149,11 +170,14 @@ export default function Nav() {
               })}
             </nav>
 
-            <div className="p-4 border-t border-line bg-[#FDFBF7]">
-              <div className="mono text-[11px] leading-relaxed text-ink-muted">
-                Field journal, not leaderboard.<br />
-                <span className="text-ink">No streaks. No guilt.</span>
-              </div>
+            <div className="p-4 border-t border-line bg-[#FDFBF7] space-y-3">
+              <div className="mono text-[11px] text-ink-muted truncate">Signed in as <span className="text-ink">{who}</span></div>
+              <button
+                onClick={() => { setOpen(false); void logout(); }}
+                className="w-full rounded-full border border-line bg-white px-4 py-2 text-sm hover:bg-paper transition"
+              >
+                Sign out
+              </button>
             </div>
           </div>
         </div>

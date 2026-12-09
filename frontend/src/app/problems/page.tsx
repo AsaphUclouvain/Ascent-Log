@@ -1,7 +1,7 @@
 "use client";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { Problem } from "@/lib/api";
-import { useAttempts, useInfiniteProblems } from "@/lib/queries";
+import { useAttempts, useInfiniteProblems, useMastery } from "@/lib/queries";
 import TierBadge from "@/components/ui/TierBadge";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import { SkeletonBox, SkeletonList } from "@/components/ui/Skeleton";
@@ -55,6 +55,8 @@ export default function ProblemsPage() {
   }, []);
 
   // Attempts for selected problem
+  const { data: masteryData } = useMastery(selected?.id);
+  const selectedMastery = selected ? (masteryData ?? []).find((m) => m.problem_id === selected.id) : undefined;
   const { data: attemptsData, isLoading: loadingAttempts, error: attemptsErr, isFetching: attemptsFetching, refetch: refetchAttempts } = useAttempts(selected?.id);
   const attempts = attemptsData ?? [];
   const attemptsError = (attemptsErr as any)?.message ?? null;
@@ -153,7 +155,19 @@ export default function ProblemsPage() {
                     <h2 className="text-[18px] font-semibold">{selected.title}</h2>
                     <div className="mono text-xs text-ink-muted mt-1">{selected.difficulty} • {(selected.patterns ?? []).join(", ") || "—"} • <a href={selected.leetcode_url} target="_blank" className="underline decoration-dotted">{selected.leetcode_url}</a></div>
                   </div>
-                  <span className="mono text-xs border border-line rounded-full px-2.5 py-1 bg-paper">{selected.attempts_count ?? 0} attempt{(selected.attempts_count ?? 0) !== 1 ? "s" : ""}</span>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <span className="mono text-xs border border-line rounded-full px-2.5 py-1 bg-paper">{attempts.length} attempt{attempts.length !== 1 ? "s" : ""}</span>
+                    {selectedMastery && (
+                      <span
+                        className={`mono text-[11px] rounded-full px-2.5 py-1 border ${selectedMastery.mastered ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-line bg-white text-ink-muted"}`}
+                        title="A clean redo is a solve at Tier 0–1. How much help you needed sets how many it takes."
+                      >
+                        {selectedMastery.mastered
+                          ? "Mastered — no more redos"
+                          : `${Math.min(selectedMastery.done, selectedMastery.required)}/${selectedMastery.required} clean redos to master`}
+                      </span>
+                    )}
+                  </div>
                 </div>
                 {selected.constraints_text && <pre className="mt-3 mono text-xs bg-paper border border-line rounded-xl p-3 whitespace-pre-wrap">{selected.constraints_text}</pre>}
               </div>
@@ -170,7 +184,7 @@ export default function ProblemsPage() {
                  <>
                    <div className="rounded-[14px] border border-line bg-white p-5 animate-fade-in-up stagger-3 hover-lift">
                      <h3 className="text-[15px] font-semibold">Approach diff — reasoning over time</h3>
-                     <p className="mono text-xs text-ink-muted mt-1">Brute-force and optimized notes side-by-side per attempt. This is the "how my thinking improved" view.</p>
+                     <p className="mono text-xs text-ink-muted mt-1">Brute-force and optimized notes side-by-side per attempt. This is the &ldquo;how my thinking improved&rdquo; view.</p>
                      <div className="mt-4 space-y-4">
                        {attempts.map((a, idx) => (
                          <div key={a.id} className="rounded-xl border border-line overflow-hidden hover-lift animate-fade-in-up" style={{ animationDelay: `${idx * 80}ms` }}>

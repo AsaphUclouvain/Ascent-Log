@@ -90,19 +90,35 @@ export function useProblemSelection({
 
   // ---- One-time resolution: URL wins, draft is the fallback. ----
   useEffect(() => {
-    if (resolved || draftHydrated === false || problems.length === 0) return;
-
+    if (resolved || draftHydrated === false) return;
     const qp = readProblemParam(searchParams);
+    // Wait for the list unless there is an id/slug we can fetch directly.
+    if (problems.length === 0 && !qp && !draftSelectedId) return;
+
     if (qp) {
       const fromUrl = findInList(problems, qp);
       if (fromUrl) {
         setSelectedState(fromUrl);
+        onSelectedChange(fromUrl.id);
         setResolved(true);
         return;
       }
       const pid = Number(qp);
       if (!Number.isNaN(pid)) {
-        api.getProblem(pid).then((p) => p && setSelectedState(p)).catch(() => {});
+        api.getProblem(pid).then((p) => {
+          if (!p) return;
+          setSelectedState(p);
+          onSelectedChange(p.id);
+        }).catch(() => {});
+      } else {
+        // A slug that is not on the first page of the list: ask the API.
+        api.listProblems({ search: qp, limit: "20" }).then((list: Problem[]) => {
+          const p = findInList(list ?? [], qp);
+          if (p) {
+            setSelectedState(p);
+            onSelectedChange(p.id);
+          }
+        }).catch(() => {});
       }
       setResolved(true);
       return;
@@ -114,6 +130,7 @@ export function useProblemSelection({
       else api.getProblem(draftSelectedId).then((p) => p && setSelectedState(p)).catch(() => {});
     }
     setResolved(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resolved, draftHydrated, draftSelectedId, problems, searchParams]);
 
   // ---- selected -> URL (shareable links) ----

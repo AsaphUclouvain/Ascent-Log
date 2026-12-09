@@ -1,9 +1,10 @@
 "use client";
 import { useMemo } from "react";
 import type { RedoItem } from "@/lib/redo/types";
+import { localDateString } from "@/lib/dates";
 
 function todayIso() {
-  return new Date().toISOString().split("T")[0];
+  return localDateString();
 }
 
 /**

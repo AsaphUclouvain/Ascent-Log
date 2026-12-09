@@ -53,6 +53,7 @@ class AttemptUpdate(BaseModel):
 
 class AttemptOut(AttemptBase):
     id: int
+    problem_title: Optional[str] = None
     attempted_at: Optional[datetime] = None
     model_config = ConfigDict(from_attributes=True)
 

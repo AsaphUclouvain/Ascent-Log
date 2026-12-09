@@ -10,9 +10,8 @@ import { TimerBar } from "@/components/session/TimerBar";
 import { ProblemPanel } from "@/components/session/ProblemPanel";
 import { ThinkingScratchpad } from "@/components/session/ThinkingScratchpad";
 import { TierOutcomePanel } from "@/components/session/TierOutcomePanel";
-import { DraftBar } from "@/components/session/DraftBar";
 import { DoneScreen } from "@/components/session/DoneScreen";
-import { useSessionDraft } from "@/hooks/useSessionDraft";
+import { useSessionDraft, readDraftUrlOverrides } from "@/hooks/useSessionDraft";
 import { useMarkdownImages } from "@/hooks/useMarkdownImages";
 import { useSessionTimer } from "@/hooks/useSessionTimer";
 import { useProblemSelection } from "@/hooks/useProblemSelection";
@@ -35,7 +34,9 @@ function SessionInner() {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const { draft, patch, hydrated: draftHydrated, clearDraft } = useSessionDraft();
+  // Read once: query parameters take priority over the stored draft.
+  const [urlOverrides] = useState(() => readDraftUrlOverrides(searchParams));
+  const { draft, patch, hydrated: draftHydrated, clearDraft } = useSessionDraft(urlOverrides);
   const markdownImages = useMarkdownImages();
   const [done, setDone] = useState<any>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -150,27 +151,32 @@ function SessionInner() {
   }
 
   return (
-    <div className="space-y-6">
-      {problemsError && <ApiErrorBanner error={(problemsError as any)?.message ?? null} onRetry={() => refetchProblems()} />}
-      {submitError && <ApiErrorBanner error={submitError} onRetry={() => setSubmitError(null)} />}
-
-      {ready && (
-        <DraftBar
-          selected={selected}
-          onDiscard={() => {
-            resetDraftAndScroll();
-          }}
-        />
+    <div
+      className={
+        isDesktop
+          ? "flex h-[calc(100dvh-57px)] flex-col overflow-hidden"
+          : "flex flex-col gap-2 px-2 pt-2 pb-24"
+      }
+    >
+      {(problemsError || submitError) && (
+        <div className="px-2 pt-2 space-y-2">
+          {problemsError && <ApiErrorBanner error={(problemsError as any)?.message ?? null} onRetry={() => refetchProblems()} />}
+          {submitError && <ApiErrorBanner error={submitError} onRetry={() => setSubmitError(null)} />}
+        </div>
       )}
 
+
       {/*
-        A resizable split needs a real height to divide up — this is the one
-        place a fixed height replaces the old page's per-card min/max-height
-        guesswork (520px here, 720px there, 260px over there). Panels below
-        keep their own overflow-y-auto, so content that outgrows its slot
-        scrolls instead of being clipped.
+        Desktop: a full-viewport workspace like LeetCode — the split fills the
+        space under the nav edge to edge, and each pane scrolls on its own.
+        Phones: the panes stack in a tall scrolling column instead (a 100dvh
+        split would leave each pane a few pixels high).
       */}
-      <ResizablePanelGroup direction={isDesktop ? "horizontal" : "vertical"} persistId="session.columns" className="h-[1000px]">
+      <ResizablePanelGroup
+        direction={isDesktop ? "horizontal" : "vertical"}
+        persistId="session.columns"
+        className={isDesktop ? "min-h-0 flex-1 p-1.5" : "h-[1900px]"}
+      >
         {/* ============================= LEFT COLUMN ============================= */}
         <ResizablePanel id="left" defaultSize={50} minSize={320}>
           <div className="flex h-full min-h-0 flex-col gap-1">
@@ -183,11 +189,13 @@ function SessionInner() {
               outcome={draft.outcome}
               onStart={() => {
                 if (!selected) return;
-                patch({ phase: "intake", intakeSec: 0, solveSec: 0 });
+                // Resume where the session was paused; a fresh start begins with intake.
+                if (draft.solveSec > 0) patch({ phase: "solve" });
+                else patch({ phase: "intake" });
               }}
               onSolve={() => intakeGateOk && patch({ phase: "solve" })}
               onPause={() => patch({ phase: "idle" })}
-              onReset={() => patch({ phase: "idle" })}
+              onReset={() => patch({ phase: "idle", intakeSec: 0, solveSec: 0, outcome: draft.outcome === "unresolved" ? "solved" : draft.outcome })}
               onMarkUnresolved={() => patch({ outcome: "unresolved" })}
             />
 
@@ -272,13 +280,22 @@ function SessionInner() {
         </ResizablePanel>
       </ResizablePanelGroup>
 
-      <div className="flex justify-end animate-fade-in-up stagger-5">
+      <div
+        className={
+          isDesktop
+            ? "flex shrink-0 items-center justify-between gap-3 border-t border-line bg-white/80 px-4 py-2"
+            : "fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-line bg-paper/95 px-3 py-2.5 backdrop-blur"
+        }
+      >
+        <span className="mono text-[11px] text-ink-muted truncate">
+          {selected ? `${selected.title} • your draft is saved on this device until you log it` : "Pick a problem to start"}
+        </span>
         <button
           onClick={submit}
           disabled={!selected || submitting}
-          className="rounded-full bg-ink text-white px-7 py-3 text-sm font-medium hover:bg-black disabled:opacity-40 hover-lift transition"
+          className="shrink-0 rounded-full bg-ink text-white px-5 py-2 text-sm font-medium hover:bg-black disabled:opacity-40 transition"
         >
-          {submitting ? "Logging ascent…" : "Log ascent → schedule redo by tier"}
+          {submitting ? "Logging…" : isDesktop ? "Log ascent → schedule redo by tier" : "Log ascent"}
         </button>
       </div>
     </div>

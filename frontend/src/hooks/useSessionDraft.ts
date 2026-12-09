@@ -66,8 +66,72 @@ function readDraft(): SessionDraft | null {
   }
 }
 
+const MODES: SessionMode[] = ["neetcode_learning", "daily_recognition", "sql_practice"];
+const MODE_ALIASES: Record<string, SessionMode> = {
+  neetcode: "neetcode_learning",
+  "neetcode-150": "neetcode_learning",
+  learning: "neetcode_learning",
+  daily: "daily_recognition",
+  "leetcode-practice": "daily_recognition",
+  sql: "sql_practice",
+  "sql-practice": "sql_practice",
+};
+
+/** What a link to /session can preset. Read once, on mount. */
+export interface DraftUrlOverrides {
+  /** Raw ?problem= / ?problem_id= / ?slug= / ?id= value. */
+  problem?: string;
+  mode?: SessionMode;
+  confidence?: number;
+}
+
+export function readDraftUrlOverrides(params: URLSearchParams | { get(name: string): string | null }): DraftUrlOverrides {
+  const problem = (params.get("problem") || params.get("problem_id") || params.get("slug") || params.get("id") || "").trim();
+  const rawMode = (params.get("mode") || "").trim().toLowerCase();
+  const mode = (MODES as string[]).includes(rawMode) ? (rawMode as SessionMode) : MODE_ALIASES[rawMode];
+  const conf = Number(params.get("confidence"));
+  return {
+    problem: problem || undefined,
+    mode,
+    confidence: Number.isInteger(conf) && conf >= 1 && conf <= 5 ? conf : undefined,
+  };
+}
+
+/**
+ * Query parameters win over the stored draft. A stored draft that belongs to
+ * another problem is erased (its notes and timers would otherwise load under
+ * the wrong problem). A stored draft for the same problem is kept, with the
+ * URL's mode/confidence applied on top.
+ */
+export function mergeDraftWithUrl(stored: SessionDraft | null, url: DraftUrlOverrides): { draft: SessionDraft; discarded: boolean } {
+  const hasUrl = Boolean(url.problem || url.mode || url.confidence);
+  if (!hasUrl) return { draft: stored ?? DEFAULT_DRAFT, discarded: false };
+
+  const urlId = url.problem && /^\d+$/.test(url.problem) ? Number(url.problem) : null;
+  const sameProblem = Boolean(stored && urlId !== null && stored.selectedId === urlId);
+  const conflicts = Boolean(stored) && (url.problem ? !sameProblem : Boolean(url.mode && url.mode !== stored!.mode));
+
+  const base = stored && !conflicts ? stored : { ...DEFAULT_DRAFT };
+  return {
+    draft: {
+      ...base,
+      selectedId: url.problem ? urlId : base.selectedId,
+      mode: url.mode ?? base.mode,
+      confidence: url.confidence ?? base.confidence,
+    },
+    discarded: conflicts,
+  };
+}
+
+const PRISTINE = JSON.stringify(DEFAULT_DRAFT);
+
 function writeDraft(draft: SessionDraft) {
   try {
+    // An empty draft is not saved: after a submit (or reset) storage stays clean.
+    if (JSON.stringify(draft) === PRISTINE) {
+      window.localStorage.removeItem(DRAFT_KEY);
+      return;
+    }
     window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ v: DRAFT_VERSION, updatedAt: Date.now(), ...draft }));
   } catch {}
 }
@@ -85,16 +149,24 @@ function writeDraft(draft: SessionDraft) {
  * five different field lists kept in sync by copy-paste) collapses into
  * one `patch()` call site per field.
  */
-export function useSessionDraft() {
+export function useSessionDraft(urlOverrides?: DraftUrlOverrides) {
   const [draft, setDraft] = useState<SessionDraft>(DEFAULT_DRAFT);
   const [hydrated, setHydrated] = useState(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draftRef = useRef(draft);
   draftRef.current = draft;
 
+  const urlRef = useRef(urlOverrides);
+
   useEffect(() => {
-    const existing = readDraft();
-    if (existing) setDraft(existing);
+    const { draft: initial, discarded } = mergeDraftWithUrl(readDraft(), urlRef.current ?? {});
+    if (discarded) {
+      try {
+        window.localStorage.removeItem(DRAFT_KEY);
+      } catch {}
+    }
+    setDraft(initial);
+    if (discarded) writeDraft(initial);
     setHydrated(true);
   }, []);
 

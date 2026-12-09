@@ -1,14 +1,21 @@
+import DOMPurify from "isomorphic-dompurify";
+import { Marked, type Tokens } from "marked";
 import { imageUrl } from "./api";
 
-export type ImageSrcResolver = (src: string) => string | null | undefined;
+/**
+ * Markdown -> safe HTML.
+ *
+ * Parsing is done by `marked` (CommonMark + GFM: tables, task lists,
+ * strikethrough, nested lists, fenced code). The HTML is then sanitized with
+ * DOMPurify, so raw HTML or `javascript:` links in notes can never run.
+ *
+ * App-specific bits:
+ *   - `![alt](image:12)` and `![alt](/images/12)` point at uploaded images.
+ *   - `![alt](src =300x200)`, `=300` or `=x200` set an image's size.
+ *   - A resolver lets the editor show not-yet-uploaded local images.
+ */
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+export type ImageSrcResolver = (src: string) => string | null | undefined;
 
 function resolveImageSrc(src: string, resolver?: ImageSrcResolver): string {
   const value = src.trim();
@@ -20,133 +27,73 @@ function resolveImageSrc(src: string, resolver?: ImageSrcResolver): string {
   return value;
 }
 
-interface ImageTarget {
-  src: string;
-  width?: number;
-  height?: number;
+function escapeAttr(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function parseImageTarget(raw: string): ImageTarget {
-  const value = raw.trim();
-  const match = /^(.*?)\s+=(?:(\d+)(?:x(\d+))?|x(\d+))$/.exec(value);
-  if (!match) return { src: value };
-
-  const width = match[2] ? Number(match[2]) : undefined;
-  const height = match[3] ? Number(match[3]) : match[4] ? Number(match[4]) : undefined;
-  return {
-    src: match[1].trim(),
-    width: width && width > 0 ? width : undefined,
-    height: height && height > 0 ? height : undefined,
-  };
+function imageHtml(alt: string, src: string, resolver?: ImageSrcResolver, width?: number, height?: number): string {
+  const size = [width ? `width="${width}"` : "", height ? `height="${height}"` : ""].filter(Boolean).join(" ");
+  const style = width ? ` style="max-width:100%;height:auto${height ? `;aspect-ratio:${width}/${height}` : ""}"` : "";
+  return `<img alt="${escapeAttr(alt)}" src="${escapeAttr(resolveImageSrc(src, resolver))}"${size ? ` ${size}` : ""}${style} loading="lazy" />`;
 }
 
-function inlineMarkdown(text: string, resolver?: ImageSrcResolver): string {
-  let html = escapeHtml(text);
+// `![alt](src =WxH)` is not CommonMark, so it gets its own small inline rule.
+const SIZED_IMAGE_RE = /^!\[([^\]]*)\]\(\s*(\S+?)\s+=(?:(\d+)(?:x(\d+))?|x(\d+))\s*\)/;
 
-  html = html.replace(
-    /!\[([^\]]*)\]\(([^)]+)\)/g,
-    (_, alt: string, target: string) => {
-      const { src, width, height } = parseImageTarget(target);
-      const size = [
-        width ? `width="${width}"` : "",
-        height ? `height="${height}"` : "",
-      ].filter(Boolean).join(" ");
-      const style = width
-        ? ` style="max-width:100%;height:auto${height ? `;aspect-ratio:${width}/${height}` : ""}"`
-        : "";
-      return `<img alt="${alt}" src="${resolveImageSrc(src, resolver)}"${size ? ` ${size}` : ""}${style} loading="lazy" />`;
+function buildParser(resolver?: ImageSrcResolver): Marked {
+  const parser = new Marked({ gfm: true, breaks: true });
+  parser.use({
+    extensions: [
+      {
+        name: "sizedImage",
+        level: "inline",
+        start(src: string) {
+          const i = src.indexOf("![");
+          return i < 0 ? undefined : i;
+        },
+        tokenizer(src: string) {
+          const m = SIZED_IMAGE_RE.exec(src);
+          if (!m) return undefined;
+          const width = m[3] ? Number(m[3]) : undefined;
+          const height = m[4] ? Number(m[4]) : m[5] ? Number(m[5]) : undefined;
+          return { type: "sizedImage", raw: m[0], alt: m[1], src: m[2], width, height };
+        },
+        renderer(token) {
+          const t = token as unknown as { alt: string; src: string; width?: number; height?: number };
+          return imageHtml(t.alt, t.src, resolver, t.width || undefined, t.height || undefined);
+        },
+      },
+    ],
+    renderer: {
+      image({ href, text }: Tokens.Image) {
+        return imageHtml(text, href, resolver);
+      },
+      link({ href, title, tokens }: Tokens.Link) {
+        const label = this.parser.parseInline(tokens);
+        const t = title ? ` title="${escapeAttr(title)}"` : "";
+        return `<a href="${escapeAttr(href)}"${t} target="_blank" rel="noopener noreferrer">${label}</a>`;
+      },
     },
-  );
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/__([^_]+)__/g, "<strong>$1</strong>");
-  html = html.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-  html = html.replace(/_([^_]+)_/g, "<em>$1</em>");
-  html = html.replace(/~~([^~]+)~~/g, "<del>$1</del>");
-  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+  });
+  return parser;
+}
 
-  return html;
+const defaultParser = buildParser();
+
+// Allow blob: for local image previews in the editor, plus the usual safe schemes.
+const ALLOWED_URI = /^(?:(?:https?|mailto|tel|blob):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i;
+
+export function sanitizeHtml(html: string): string {
+  return DOMPurify.sanitize(html, {
+    USE_PROFILES: { html: true },
+    ADD_ATTR: ["target"],
+    ALLOWED_URI_REGEXP: ALLOWED_URI,
+  });
 }
 
 export function parseMarkdown(src: string, resolveImage?: ImageSrcResolver): string {
-  const inline = (text: string) => inlineMarkdown(text, resolveImage);
-  const lines = src.split("\n");
-  const out: string[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-
-    if (/^######\s/.test(line)) { out.push(`<h6>${inline(line.slice(7))}</h6>`); i++; continue; }
-    if (/^#####\s/.test(line))  { out.push(`<h5>${inline(line.slice(6))}</h5>`); i++; continue; }
-    if (/^####\s/.test(line))   { out.push(`<h4>${inline(line.slice(5))}</h4>`); i++; continue; }
-    if (/^###\s/.test(line))    { out.push(`<h3>${inline(line.slice(4))}</h3>`); i++; continue; }
-    if (/^##\s/.test(line))     { out.push(`<h2>${inline(line.slice(3))}</h2>`); i++; continue; }
-    if (/^#\s/.test(line))      { out.push(`<h1>${inline(line.slice(2))}</h1>`); i++; continue; }
-
-    if (/^---+\s*$/.test(line) || /^===+\s*$/.test(line)) { out.push("<hr />"); i++; continue; }
-
-    if (/^>\s?/.test(line)) {
-      const buf: string[] = [];
-      while (i < lines.length && /^>\s?/.test(lines[i])) {
-        buf.push(lines[i].replace(/^>\s?/, ""));
-        i++;
-      }
-      out.push(`<blockquote>${buf.map(inline).join("<br />")}</blockquote>`);
-      continue;
-    }
-
-    if (/^[-*]\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^[-*]\s+/.test(lines[i])) {
-        items.push(`<li>${inline(lines[i].replace(/^[-*]\s+/, ""))}</li>`);
-        i++;
-      }
-      out.push(`<ul>${items.join("")}</ul>`);
-      continue;
-    }
-
-    if (/^\d+\.\s+/.test(line)) {
-      const items: string[] = [];
-      while (i < lines.length && /^\d+\.\s+/.test(lines[i])) {
-        items.push(`<li>${inline(lines[i].replace(/^\d+\.\s+/, ""))}</li>`);
-        i++;
-      }
-      out.push(`<ol>${items.join("")}</ol>`);
-      continue;
-    }
-
-    if (/^```/.test(line)) {
-      const buf: string[] = [];
-      i++;
-      while (i < lines.length && !/^```/.test(lines[i])) {
-        buf.push(escapeHtml(lines[i]));
-        i++;
-      }
-      i++;
-      out.push(`<pre><code>${buf.join("\n")}</code></pre>`);
-      continue;
-    }
-
-    if (line.trim() === "") { i++; continue; }
-
-    const buf: string[] = [line];
-    i++;
-    while (
-      i < lines.length &&
-      lines[i].trim() !== "" &&
-      !/^#{1,6}\s/.test(lines[i]) &&
-      !/^[-*]\s+/.test(lines[i]) &&
-      !/^\d+\.\s+/.test(lines[i]) &&
-      !/^>\s?/.test(lines[i]) &&
-      !/^```/.test(lines[i]) &&
-      !/^---+\s*$/.test(lines[i])
-    ) {
-      buf.push(lines[i]);
-      i++;
-    }
-    out.push(`<p>${buf.map(inline).join("<br />")}</p>`);
-  }
-
-  return out.join("\n");
+  if (!src) return "";
+  const parser = resolveImage ? buildParser(resolveImage) : defaultParser;
+  const html = parser.parse(src, { async: false }) as string;
+  return sanitizeHtml(html);
 }

@@ -87,6 +87,13 @@ export function useAttempts(problemId?: number) {
     staleTime: 30_000,
   });
 }
+export function useMastery(problemId?: number) {
+  return useQuery({
+    queryKey: ["mastery", problemId ?? "all"],
+    queryFn: () => api.mastery(problemId),
+    staleTime: 30_000,
+  });
+}
 export function useCreateAttempt() {
   const qc = useQueryClient();
   return useMutation({
@@ -99,6 +106,7 @@ export function useCreateAttempt() {
       qc.invalidateQueries({ queryKey: ["redoQueue"] });
       qc.invalidateQueries({ queryKey: qk.patternStats() });
       qc.invalidateQueries({ queryKey: qk.calibration() });
+      qc.invalidateQueries({ queryKey: ["mastery"] });
     },
   });
 }

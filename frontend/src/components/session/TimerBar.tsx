@@ -2,6 +2,26 @@
 import { fmt } from "@/lib/sessionKeys";
 import type { SessionPhase, SessionOutcome } from "@/hooks/useSessionDraft";
 
+/** Time budgets from the protocol: intake should be short, solve has a 20-min soft cap. */
+export const INTAKE_BUDGET_SEC = 5 * 60;
+export const SOLVE_CAP_SEC = 20 * 60;
+/** Warn (blink) this long before a budget runs out. */
+const WARN_BEFORE_SEC = 2 * 60;
+
+export type TimeLevel = "calm" | "warn" | "over";
+
+export function timeLevel(seconds: number, budget: number): TimeLevel {
+  if (seconds >= budget) return "over";
+  if (seconds >= budget - WARN_BEFORE_SEC) return "warn";
+  return "calm";
+}
+
+const LEVEL_STYLE: Record<TimeLevel, { pill: string; text: string; dot: string }> = {
+  calm: { pill: "bg-emerald-50 border-emerald-200", text: "text-emerald-800", dot: "bg-emerald-500" },
+  warn: { pill: "bg-amber-50 border-amber-300", text: "text-amber-800", dot: "bg-amber-500" },
+  over: { pill: "bg-red-50 border-red-300", text: "text-red-700", dot: "bg-red-500" },
+};
+
 interface Props {
   phase: SessionPhase;
   intakeSec: number;
@@ -9,6 +29,7 @@ interface Props {
   intakeGateOk: boolean;
   canStart: boolean;
   outcome: SessionOutcome;
+  /** Start fresh, or resume a paused session (time already on the clock). */
   onStart: () => void;
   onSolve: () => void;
   onPause: () => void;
@@ -29,16 +50,40 @@ export function TimerBar({
   onReset,
   onMarkUnresolved,
 }: Props) {
-  return (
-    <div className="flex items-center gap-2 rounded-full border border-line bg-white px-3 py-1.5 animate-fade-in-up hover-lift">
-      <TimerPill label="In" active={phase === "intake"} dim={phase === "solve"} seconds={intakeSec} dotClass="bg-amber-500" activeClass="bg-[#F7F3EA] border-amber-200" />
-      <TimerPill label="Sv" active={phase === "solve"} dim={phase === "idle"} seconds={solveSec} dotClass="bg-ink" activeClass="bg-white border-ink" />
+  const paused = phase === "idle" && intakeSec + solveSec > 0;
+  const intakeLevel = timeLevel(intakeSec, INTAKE_BUDGET_SEC);
+  const solveLevel = timeLevel(solveSec, SOLVE_CAP_SEC);
+  const solveLeft = Math.max(0, SOLVE_CAP_SEC - solveSec);
 
-      <div className="w-px h-4 bg-line mx-0.5" />
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl sm:rounded-full border border-line bg-white px-3 py-1.5 animate-fade-in-up">
+      <TimerPill
+        label="Intake"
+        title={`Reading and planning. Budget ${INTAKE_BUDGET_SEC / 60} min.`}
+        seconds={intakeSec}
+        active={phase === "intake"}
+        dim={phase === "solve"}
+        level={intakeLevel}
+      />
+      <TimerPill
+        label="Solve"
+        title={`From finished intake to working code. Soft cap ${SOLVE_CAP_SEC / 60} min.`}
+        seconds={solveSec}
+        active={phase === "solve"}
+        dim={phase === "idle" && solveSec === 0}
+        level={solveLevel}
+      />
+
+      <div className="w-px h-4 bg-line mx-0.5 hidden sm:block" />
 
       {phase === "idle" && (
-        <button onClick={onStart} disabled={!canStart} className="rounded-full bg-ink text-white px-3 py-1 text-xs font-medium disabled:opacity-40 hover:bg-black">
-          Start
+        <button
+          onClick={onStart}
+          disabled={!canStart}
+          title={!canStart ? "Pick a problem first" : undefined}
+          className="rounded-full bg-ink text-white px-3 py-1 text-xs font-medium disabled:opacity-40 hover:bg-black"
+        >
+          {paused ? "Resume" : "Start"}
         </button>
       )}
       {phase === "intake" && (
@@ -51,66 +96,81 @@ export function TimerBar({
           Solve →
         </button>
       )}
-      {phase === "solve" && (
+      {(phase === "intake" || phase === "solve") && (
         <button onClick={onPause} className="rounded-full border border-line bg-paper px-3 py-1 text-xs font-medium hover:bg-white">
           Pause
         </button>
       )}
-      {(phase === "intake" || phase === "solve") && (
-        <button onClick={onReset} title="Reset" className="rounded-full border border-line w-6 h-6 flex items-center justify-center text-xs hover:bg-white">
+      {(phase !== "idle" || paused) && (
+        <button
+          onClick={onReset}
+          title="Reset both timers to 0:00"
+          aria-label="Reset timers"
+          className="rounded-full border border-line w-6 h-6 flex items-center justify-center text-xs hover:bg-white"
+        >
           ↺
         </button>
       )}
 
+      {phase === "idle" && !paused && canStart && (
+        <span className="mono text-[11px] text-ink-muted">Plan something: press Start, then fill the intake.</span>
+      )}
+      {phase === "idle" && !canStart && <span className="mono text-[11px] text-ink-muted">Pick a problem to plan your session.</span>}
       {phase === "intake" && !intakeGateOk && (
-        <span
-          title="Fill all four intake fields to unlock Solve — this gate operationalizes the protocol."
-          className="w-2 h-2 rounded-full bg-amber-500 animate-pulse cursor-help"
-        />
+        <span className="mono text-[11px] text-amber-800">Plan first: fill Input, Output, Constraints and Examples to unlock Solve.</span>
+      )}
+      {phase === "solve" && solveLevel === "warn" && (
+        <span className="mono text-[11px] text-amber-800 timer-blink" role="status">
+          {fmt(solveLeft)} left before the 20-min cap
+        </span>
       )}
 
-      {phase === "solve" && solveSec >= 1200 && (
+      {(phase === "solve" || paused) && solveSec >= SOLVE_CAP_SEC && (
         <button
           onClick={onMarkUnresolved}
           title="20-min mark — okay to leave unresolved and revisit tomorrow."
           className={`rounded-full px-2 py-1 text-[11px] font-medium border transition ${
-            outcome === "unresolved" ? "bg-ink text-white border-ink" : "bg-[#F7F3EA] border-amber-200 hover:bg-white"
+            outcome === "unresolved" ? "bg-ink text-white border-ink" : "bg-red-50 border-red-300 text-red-800 hover:bg-white"
           }`}
         >
           {outcome === "unresolved" ? "✓ unresolved" : "20m · mark unresolved"}
         </button>
       )}
-
-      <span
-        title="Intake and Solve are tracked independently. Switching is manual. Timer motion is subtle — no confetti, no streaks."
-        className="mono text-[10px] text-ink-muted cursor-help ml-auto"
-      >
-        ⓘ
-      </span>
     </div>
   );
 }
 
 function TimerPill({
   label,
+  title,
   seconds,
   active,
   dim,
-  dotClass,
-  activeClass,
+  level,
 }: {
   label: string;
+  title: string;
   seconds: number;
   active: boolean;
   dim: boolean;
-  dotClass: string;
-  activeClass: string;
+  level: TimeLevel;
 }) {
+  const style = LEVEL_STYLE[level];
+  const blink = active && level !== "calm";
   return (
-    <div className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 border ${active ? activeClass : "bg-paper border-line"} ${dim ? "opacity-50" : ""}`}>
-      {active && <span className={`w-1.5 h-1.5 rounded-full animate-pulse ${dotClass}`} />}
+    <div
+      title={title}
+      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 border transition-colors ${
+        active ? style.pill : "bg-paper border-line"
+      } ${dim ? "opacity-50" : ""}`}
+    >
+      {active && <span className={`w-1.5 h-1.5 rounded-full ${style.dot} ${blink ? "timer-blink" : "animate-pulse"}`} />}
       <span className="mono text-[10px] tracking-widest uppercase text-ink-muted">{label}</span>
-      <span className="mono text-[13px] font-medium tabular-nums">{fmt(seconds)}</span>
+      <span
+        className={`mono text-[13px] font-medium tabular-nums ${active || seconds > 0 ? style.text : ""} ${blink ? "timer-blink" : ""}`}
+      >
+        {fmt(seconds)}
+      </span>
     </div>
   );
 }

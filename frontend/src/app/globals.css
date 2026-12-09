@@ -225,3 +225,8 @@ h1,h2,h3 { font-family: Georgia, serif; letter-spacing: -0.02em; }
 }
 .markdown-preview a { color: #3B6E8F; text-decoration: underline; text-underline-offset: 2px; }
 .markdown-preview img { max-width: 100%; border-radius: 8px; }
+
+/* Session timer: blinks when a time budget is nearly up or exceeded. */
+@keyframes timer-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
+.timer-blink { animation: timer-blink 1s steps(2, jump-none) infinite; }
+@media (prefers-reduced-motion: reduce) { .timer-blink { animation: none; text-decoration: underline; } }

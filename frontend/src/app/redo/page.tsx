@@ -202,7 +202,7 @@ export default function RedoQueue() {
               {completed.length === 0 ? (
                 <EmptyState className="bg-white py-6 text-xs">
                   No completed revisits yet. Marking Done keeps history without polluting the active queue.
-                  <div className="mt-2 mono text-[11px] text-ink-muted">Use "All active" to stay in the calm active view.</div>
+                  <div className="mt-2 mono text-[11px] text-ink-muted">Use &ldquo;All active&rdquo; to stay in the calm active view.</div>
                 </EmptyState>
               ) : (
                 <div className="space-y-2 opacity-95">

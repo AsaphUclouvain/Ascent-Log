@@ -60,7 +60,7 @@ function pickFallback(): { quote: string; author: string } {
 async function fetchDailyMotivation(): Promise<{ quote: string; author: string }> {
   // Primary: backend quotes DB populated via backfill_quotes.py (hf.co/datasets/asuender/motivational-quotes)
   // Endpoint is deterministic per day (cached) — see backend/app/routers/motivation.py
-  const res = await fetch(`${API_URL}/motivation/today`);
+  const res = await fetch(`${API_URL}/motivation/today`, { credentials: "include" });
   if (!res.ok) throw new Error(`motivation fetch failed: ${res.status}`);
   const data = await res.json();
   // backend returns {quote, author, id}; quotable.io returned {content, author} — normalize both

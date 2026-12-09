@@ -1,37 +1,83 @@
-const API = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-const QUOTABLE_API_URL_LEGACY = "https://api.quotable.io"; // legacy external — now unused, use API_URL
+/**
+ * Browser calls go to same-origin `/api/*`, which Next.js rewrites to the
+ * backend (see next.config.mjs). Keeping the API on the app's own origin is
+ * what lets the httpOnly session cookie work without third-party cookies.
+ * NEXT_PUBLIC_API_URL can still point straight at a backend for local setups.
+ */
+const API = process.env.NEXT_PUBLIC_API_URL || "/api";
 
-// Log the API URL once for debugging
-if (typeof window !== "undefined") {
-  console.log(`[api] NEXT_PUBLIC_API_URL=${API}`);
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
 }
 
-async function req<T>(path: string, opts?: RequestInit): Promise<T> {
+function detailFrom(text: string): string {
+  try {
+    const body = JSON.parse(text);
+    if (typeof body?.detail === "string") return body.detail;
+    if (Array.isArray(body?.detail)) {
+      return body.detail
+        .map((d: { loc?: unknown[]; msg?: string }) => {
+          const field = Array.isArray(d.loc) ? d.loc[d.loc.length - 1] : "";
+          const msg = (d.msg || "").replace(/^Value error, /, "");
+          return field && field !== "body" ? `${field}: ${msg}` : msg;
+        })
+        .join(". ");
+    }
+  } catch {
+    /* not JSON */
+  }
+  return text;
+}
+
+function goToLogin() {
+  if (typeof window === "undefined") return;
+  const { pathname, search } = window.location;
+  if (pathname.startsWith("/login") || pathname.startsWith("/register")) return;
+  const next = encodeURIComponent(pathname + search);
+  window.location.assign(`/login?next=${next}`);
+}
+
+async function req<T>(path: string, opts?: RequestInit & { allowAnonymous?: boolean }): Promise<T> {
   const url = `${API}${path}`;
+  const { allowAnonymous, ...init } = opts || {};
   let res: Response;
   try {
     res = await fetch(url, {
-      headers: { "Content-Type": "application/json" },
-      ...opts,
+      credentials: "include",
+      ...init,
+      headers: { "Content-Type": "application/json", ...(init.headers || {}) },
     });
   } catch (e: any) {
-    // Network error — backend not reachable, CORS blocked, wrong port, etc.
-    const msg =
-      `Failed to fetch ${url}\n` +
-      `Backend at ${API} is not reachable.\n` +
-      `• Is the backend running? Try: curl ${API}/health\n` +
-      `• If you ran ./dev.sh, use http://localhost:3001 (local dev uses 8001), not http://localhost:3000\n` +
-      `• If you use Docker, run: docker compose up --build -d && docker compose exec backend python seed.py\n` +
-      `Original error: ${e?.message || e}`;
-    throw new Error(msg);
+    throw new Error(`Can't reach the server. Check your connection and try again. (${e?.message || e})`);
   }
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`${res.status} ${text} (GET ${url})`);
+    if (res.status === 401 && !allowAnonymous) goToLogin();
+    throw new ApiError(res.status, detailFrom(text) || `Request failed (${res.status})`);
   }
   if (res.status === 204) return null as T;
   return res.json();
 }
+
+export type User = {
+  id: number;
+  email: string;
+  display_name?: string | null;
+  created_at?: string | null;
+};
+
+export type Mastery = {
+  problem_id: number;
+  attempts: number;
+  required: number;
+  done: number;
+  remaining: number;
+  mastered: boolean;
+};
 
 export type Problem = {
   id: number;
@@ -52,6 +98,7 @@ export type Problem = {
 export type Attempt = {
   id: number;
   problem_id: number;
+  problem_title?: string | null;
   attempted_at?: string;
   mode: "neetcode_learning" | "daily_recognition" | "sql_practice";
   intake_seconds: number;
@@ -82,6 +129,8 @@ export type RedoItem = {
   problem_title?: string;
   difficulty?: string;
   patterns?: string[];
+  mastery_required?: number | null;
+  mastery_done?: number | null;
 };
 
 export type PatternStat = {
@@ -143,6 +192,13 @@ export function imageUrl(id: number): string {
 }
 
 export const api = {
+  me: () => req<User>(`/auth/me`, { allowAnonymous: true }),
+  login: (body: { email: string; password: string }) =>
+    req<User>(`/auth/login`, { method: "POST", body: JSON.stringify(body), allowAnonymous: true }),
+  register: (body: { email: string; password: string; display_name?: string }) =>
+    req<User>(`/auth/register`, { method: "POST", body: JSON.stringify(body), allowAnonymous: true }),
+  logout: () => req<null>(`/auth/logout`, { method: "POST", allowAnonymous: true }),
+  mastery: (problem_id?: number) => req<Mastery[]>(`/attempts/mastery${problem_id ? `?problem_id=${problem_id}` : ""}`),
   listProblems: (params?: Record<string,string>) => {
     const qs = params ? "?" + new URLSearchParams(params).toString() : "";
     return req<Problem[]>(`/problems/${qs}`);
@@ -223,6 +279,7 @@ export const api = {
     try {
       res = await fetch(`${API}/images/`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": file.type || "application/octet-stream",
           "X-Filename": encodeURIComponent(file.name),
@@ -230,11 +287,12 @@ export const api = {
         body: file,
       });
     } catch (e: any) {
-      throw new Error(`Failed to upload image to ${API}/images/: ${e?.message || e}`);
+      throw new Error(`Image upload failed: can't reach the server. (${e?.message || e})`);
     }
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(`${res.status} ${text} (POST ${API}/images/)`);
+      if (res.status === 401) goToLogin();
+      throw new ApiError(res.status, detailFrom(text) || `Image upload failed (${res.status})`);
     }
     return res.json();
   },
@@ -261,7 +319,6 @@ export const api = {
 
 export const API_URL = API;
 // Quotes DB — populated via backend/backfill_quotes.py from huggingface.co/datasets/asuender/motivational-quotes/viewer
-export const QUOTABLE_API_URL = API; // legacy alias — now points to our backend, not api.quotable.io (avoids CORS, uses local DB)
 
 export type Quote = {
   id: number;

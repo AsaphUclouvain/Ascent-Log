@@ -95,6 +95,8 @@ export default function ReviewPage() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
+    // goNext only reads nextInQueue, so this dependency list is complete.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nextInQueue]);
 
   if (Number.isNaN(problemId)) {
@@ -155,7 +157,7 @@ export default function ReviewPage() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Link href={`/problems/${problem.id}`} className="rounded-full border border-line bg-white px-4 py-1.5 text-xs mono hover:bg-paper transition">
+          <Link href="/problems" className="rounded-full border border-line bg-white px-4 py-1.5 text-xs mono hover:bg-paper transition">
             ← Back
           </Link>
           <Link href={`/session?problem=${problem.id}`} className="rounded-full bg-ink text-white px-4 py-1.5 text-xs font-medium hover:bg-black transition hover-lift">
