@@ -22,6 +22,11 @@ Follows the existing backfill pattern (retry/allowlist conventions from kaggle b
   - --force re-upserts everything
   - Dry-run mode for eyeballing without DB writes
 """
+import os as _os
+import sys as _sys
+
+# Runnable as `python scripts/x.py` or `python -m scripts.x` from backend/.
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 import json
 import time
 import requests

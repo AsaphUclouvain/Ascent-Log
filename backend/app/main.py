@@ -14,6 +14,20 @@ toward seeding if needed, but never mutates schema.
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+
+def _hide_process_environ() -> None:
+    """Defense in depth for the toolbox runner: mark this process non-dumpable so
+    a child process cannot read /proc/<api pid>/environ (DATABASE_URL etc.)."""
+    try:
+        import ctypes
+        PR_SET_DUMPABLE = 4
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0)
+    except Exception:
+        pass
+
+
+_hide_process_environ()
 import os
 from contextlib import asynccontextmanager
 
@@ -68,7 +82,6 @@ app = FastAPI(
 )
 
 origins = [o.strip() for o in CORS_ORIGINS.split(",") if o.strip()]
-print(f"CORS origins: {origins}")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,

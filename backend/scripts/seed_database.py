@@ -14,6 +14,11 @@ Usage:
   python seed_database.py --skip-quotes   # only seed problems
   python seed_database.py --skip-problems # only seed quotes
 """
+import os as _os
+import sys as _sys
+
+# Runnable as `python scripts/x.py` or `python -m scripts.x` from backend/.
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 from app.core.database import SessionLocal, Base, engine, wait_for_db
 from app.models import Problem, ProblemList, ProblemListMembership
 

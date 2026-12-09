@@ -28,6 +28,11 @@ DATABASE_URL handling (fixes Docker vs dev.db confusion):
         docker compose exec backend python backfill_kaggle_leetcode_problems.py --force
         or: make migrate-exec / make migrate-exec-force
 """
+import os as _os
+import sys as _sys
+
+# Runnable as `python scripts/x.py` or `python -m scripts.x` from backend/.
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 import ast
 import os
 from datetime import datetime, timezone
@@ -275,14 +280,44 @@ def migrate(force: bool = False):
 
         created = updated = skipped = no_description = 0
 
+        # Preload once instead of 2-3 queries per row: on a remote DB (Neon) the
+        # old per-row query + commit loop took well over 10 minutes for ~3k rows.
+        by_slug = {p.leetcode_slug: p for p in db.query(Problem).filter(Problem.leetcode_slug.isnot(None))}
+        no_slug = db.query(Problem).filter(Problem.leetcode_slug.is_(None)).all()
+        members = {(m.problem_id, m.list_id) for m in db.query(ProblemListMembership)}
+        BATCH = 200
+        pending = []  # (problem, list_id, is_update)
+
+        def flush():
+            nonlocal created, updated
+            if not pending:
+                return
+            try:
+                db.commit()  # assigns ids to new problems
+                for prob, list_id, _ in pending:
+                    if (prob.id, list_id) not in members:
+                        db.add(ProblemListMembership(problem_id=prob.id, list_id=list_id, added_at=datetime.now(timezone.utc)))
+                        members.add((prob.id, list_id))
+                db.commit()
+                for _, _, is_update in pending:
+                    if is_update:
+                        updated += 1
+                    else:
+                        created += 1
+                print(f"  committed {len(pending)} rows (created {created}, updated {updated})", flush=True)
+            except Exception as e:
+                db.rollback()
+                print(f"  ERROR committing batch of {len(pending)}: {e}", flush=True)
+            pending.clear()
+
         for rec in records:
             slug = rec["titleSlug"]
             if not slug:
                 continue
-            existing = db.query(Problem).filter_by(leetcode_slug=slug).first()
+            existing = by_slug.get(slug)
             if not existing:
                 # fallback for pre-migration rows where leetcode_slug is still NULL
-                existing = db.query(Problem).filter(Problem.leetcode_url.contains(f"/{slug}/")).first()
+                existing = next((p for p in no_slug if p.leetcode_url and f"/{slug}/" in p.leetcode_url), None)
                 if existing and not existing.leetcode_slug:
                     existing.leetcode_slug = slug
             if existing and not force:
@@ -296,38 +331,19 @@ def migrate(force: bool = False):
             p.is_premium = bool(rec["paidOnly"]) if rec["paidOnly"] is not None else False
             p.description_html = rec["description"]  # None for some premium rows
             p.fetched_tags = rec["topics"]
-            p.patterns = NEETCODE_150_PATTERNS.get(slug) or rec["topics"]  # always an array — never null (prevents frontend join crash)
+            p.patterns = NEETCODE_150_PATTERNS.get(slug) or rec["topics"] or []  # always an array — never null
             p.fetch_source = "kaggle_dataset"
             p.source_fetched_at = datetime.now(timezone.utc)
-
-            # Only log first few and every 500th to avoid spam, but show something useful
-            # (previously printed bare object repr)
-            if created + updated < 3 or (created + updated) % 500 == 0:
-                print(f"  upsert {slug}: {p.title[:50]}")
             if not rec["description"]:
                 no_description += 1
 
             db.add(p)
-            try:
-                db.commit()  # per-row commit — interruption loses no prior progress
-            except Exception as e:
-                db.rollback()
-                print(f"  ERROR upsert {slug}: {e}")
-                continue
-
+            by_slug[slug] = p
             target_list = neetcode_list if slug in NEETCODE_150_PATTERNS else practice_list
-            ensure_membership(db, p.id, target_list.id)
-            try:
-                db.commit()
-            except Exception as e:
-                db.rollback()
-                print(f"  ERROR membership {slug}: {e}")
-                continue
-
-            if existing:
-                updated += 1
-            else:
-                created += 1
+            pending.append((p, target_list.id, existing is not None))
+            if len(pending) >= BATCH:
+                flush()
+        flush()
 
         print(f"\nDone. created={created} updated={updated} skipped_existing={skipped} no_description={no_description}")
         print(f"NeetCode 150 membership: {len(NEETCODE_150_PATTERNS)} slugs matched")

@@ -1,0 +1,41 @@
+# Render Blueprint: free web service for the API + free web service for the app.
+# Database: Neon (set DATABASE_URL). No Redis is needed.
+services:
+  - type: web
+    name: ascent-log-api
+    runtime: python
+    plan: free
+    region: frankfurt
+    branch: ghost
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # Migrations are idempotent; the base revision creates every table on an empty DB.
+    startCommand: alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port $PORT --proxy-headers --forwarded-allow-ips='*'
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: DATABASE_URL
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+
+  - type: web
+    name: ascent-log-web
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: ghost
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npm run start -- -p $PORT
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      # Public URL of the API service. Read at build time by next.config.mjs.
+      - key: BACKEND_URL
+        sync: false
