@@ -206,7 +206,8 @@ Reference traces, all covered by tests:
 ### 18. Per-pattern milestone rings with ceilings and zoom controls
 
 **What.**
-- Each concentric ring represents a milestone ratio (5, 10, 15, ...). A pattern's score on its current ring is `mean(peak weights) / current ring target`, with untried slots counting as 0.
+- Each concentric ring represents a non-linear milestone target, doubling each step: **5, 10, 20, 40, 80** (and continuing as needed up to the pattern's ceiling). A pattern's score on its current ring is `mean(peak weights) / current ring target`, with untried slots counting as 0.
+- All rings are drawn as solid lines (not dotted). Patterns that have reached their ceiling are marked in green.
 - Each pattern has a **ceiling** equal to its total problem count.
 - The map starts with a bounded set of rings (e.g., 7). When a pattern nears its outer ring and has not reached its ceiling, new outer rings are added for it; patterns already at their ceiling stay pinned in place while new rings pass behind them.
 - The mastery map box is larger on desktop and includes `+` / `-` zoom controls in the top-left corner.
@@ -217,3 +218,5 @@ Reference traces, all covered by tests:
 - **Global average over all problems in a pattern:** unfair to large patterns.
 - **Fixed core set of 5–6 problems per pattern:** punishes users who practice different problems.
 - **Sliding ring window:** hides earlier milestones instead of letting rings grow for uncapped patterns.
+- **Linear ring spacing (5, 10, 15, 20, ...):** keeps early and later rings at the same spacing instead of keeping early milestones close and spreading later ones out.
+- **Dotted lines for new rings:** solid rings are cleaner; ceiling-reached patterns are distinguished in green.
