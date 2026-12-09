@@ -6,7 +6,7 @@ import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 import InsightsTabs from "@/components/insights/InsightsTabs";
 import { SkeletonList, SkeletonRadar } from "@/components/ui/Skeleton";
-import MasteryMap, { dotColor, ringCount, ringProgress } from "@/components/insights/MasteryMap";
+import MasteryMap, { MasteryLegend, dotColor, masteryPercent } from "@/components/insights/MasteryMap";
 
 type ListSlug = "neetcode-150" | "leetcode-practice" | "sql-practice" | "all";
 
@@ -48,44 +48,34 @@ export default function PatternsPage() {
         <div className="grid xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)] gap-4 items-start">
           <section className="rounded-lg border border-line bg-white p-4">
             <MasteryMap data={mapData} active={active} onActive={setActive} />
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-muted">
-              <span>Rings: 5, 10, 20, 40, 80, 100% of each pattern&apos;s problems (at most 100)</span>
-              <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#2DA44E]" />outer ring reached</span>
-            </div>
+            <MasteryLegend className="mt-3" />
           </section>
 
           <section className="rounded-lg border border-line bg-white overflow-hidden">
-            <div
-              className="flex items-center px-4 h-10 border-b border-line bg-[#FBFBFC]"
-              title="A problem counts once you master it. The curve moves in even steps inside the ring you are on, and passed rings stay passed."
-            >
+            <div className="flex items-center px-4 h-10 border-b border-line bg-[#FBFBFC]">
               <h2 className="text-[13px] font-semibold">Patterns</h2>
-              <span className="ml-auto text-[12px] text-ink-muted">least progress first</span>
             </div>
             <ul>
               {rows.map((s) => {
-                const v = Math.max(0, Math.min(1, (s.map_level ?? 0) / ringCount(s)));
+                const pct = masteryPercent(s);
                 const on = s.pattern === active;
                 return (
                   <li
                     key={s.pattern}
                     onMouseEnter={() => setActive(s.pattern)}
                     onMouseLeave={() => setActive(null)}
-                    title={`${ringProgress(s)} · raw mastery ${Math.round(s.avg_peak_weight ?? 0)}/100 (average of best weights)`}
-                    className={`grid grid-cols-[minmax(0,1fr)_minmax(80px,160px)_64px] items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0 ${on ? "bg-paper" : ""}`}
+                    className={`grid grid-cols-[minmax(0,1fr)_minmax(96px,180px)] items-center gap-4 px-4 py-3 border-b border-line/70 last:border-0 ${on ? "bg-paper" : ""}`}
                   >
-                    <span className="min-w-0">
-                      <span className={`block text-[14px] truncate ${s.map_level ? "font-medium" : "text-ink-muted"}`}>{s.pattern}</span>
-                      <span className="block text-[12px] text-ink-muted truncate">{ringProgress(s)}</span>
-                    </span>
-                    <span className="relative h-2 rounded-full bg-[#EFF1F3] overflow-hidden" aria-hidden>
-                      <span className="block h-full rounded-full" style={{ width: `${v * 100}%`, background: dotColor(s) }} />
-                      {Array.from({ length: ringCount(s) - 1 }, (_, k) => (
-                        <span key={k} className="absolute inset-y-0 w-px bg-white" style={{ left: `${((k + 1) / ringCount(s)) * 100}%` }} />
-                      ))}
-                    </span>
-                    <span className="text-[12px] text-right tabular-nums text-ink-muted">
-                      <span className="text-[13px] text-ink">{s.mastered_count ?? 0}</span>/{s.map_count ?? 0}
+                    <span className={`min-w-0 text-[14px] truncate ${s.map_level ? "font-medium" : "text-ink-muted"}`}>{s.pattern}</span>
+                    <span
+                      className="h-2 rounded-full bg-[#EFF1F3] overflow-hidden"
+                      role="progressbar"
+                      aria-label={`${s.pattern} progress`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={pct}
+                    >
+                      <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: dotColor(s) }} />
                     </span>
                   </li>
                 );

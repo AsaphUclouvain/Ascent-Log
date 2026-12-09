@@ -1,38 +1,47 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Minus, Plus, RotateCcw } from "lucide-react";
 import { PatternStat } from "@/lib/api";
 
 /**
  * The mastery map: six fixed rings, one axis per pattern.
  * The backend sends each pattern's rings and its level (0..6); this only draws.
  * Rings are 5, 10, 20, 40, 80 and 100% of min(problems, cap); see
- * backend/app/services/mastery_map.py for the rules.
+ * backend/app/services/mastery_map.py for the rules. The rings are drawn
+ * but never labelled: the user sees a shape, a percentage per pattern and,
+ * on hover, the pattern's average weight (docs/DECISIONS.md, 26 to 29).
  */
 
-export const RING_LABELS = ["5%", "10%", "20%", "40%", "80%", "100%"];
-const GREEN = "#2DA44E";
-const ORANGE = "#E8590C";
-const GREY = "#C4CCD4";
+export const GREEN = "#2DA44E";
+export const ORANGE = "#E8590C";
+export const GREY = "#C4CCD4";
 
 export function ringCount(s: PatternStat) {
   return s.ring_count || 6;
 }
 
-/** Mastered problems the last passed ring needed. */
-function baseNeed(s: PatternStat) {
+/** Mastered problems the last passed ring needed (passed rings stay passed). */
+function lockedMastered(s: PatternStat) {
   const passed = s.ring_index ?? 0;
   return Math.max(0, ...(s.rings ?? []).filter((r) => r.index <= passed).map((r) => r.problems));
 }
 
-/** "Ring 2 → 3 · 2 of 5", "Outer ring reached", or "First ring · 0 of 5". */
-export function ringProgress(s: PatternStat): string {
-  if (s.at_ceiling) return "Outer ring reached";
-  const next = s.next_ring;
-  if (!next) return "No problems in this list";
-  const base = baseNeed(s);
-  const done = Math.max(0, Math.min((s.mastered_count ?? 0) - base, next.problems - base));
-  const from = s.ring_index ? `Ring ${s.ring_index} → ${next.index}` : `Toward ring ${next.index}`;
-  return `${from} · ${done} of ${next.problems - base}`;
+/**
+ * The one progress number: mastered problems as a share of the pattern's
+ * (capped) count, rounded down, never below the last passed ring.
+ * Only a pattern on the outer ring shows 100.
+ */
+export function masteryPercent(s: PatternStat): number {
+  if (s.at_ceiling) return 100;
+  const count = s.map_count ?? 0;
+  if (!count) return 0;
+  const mastered = Math.max(s.mastered_count ?? 0, lockedMastered(s));
+  return Math.min(99, Math.floor((mastered * 100) / count));
+}
+
+/** What the hover shows: the average of best weights, untried problems as 0. */
+export function averageWeight(s: PatternStat): number {
+  return Math.round(Math.max(0, Math.min(100, s.avg_peak_weight ?? 0)));
 }
 
 export function dotColor(s: PatternStat) {
@@ -41,7 +50,26 @@ export function dotColor(s: PatternStat) {
   return ORANGE;
 }
 
-function ZoomButton({ label, onClick, disabled, children }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode }) {
+/** The colour key, the only legend the map has. */
+export function MasteryLegend({ className = "" }: { className?: string }) {
+  const items = [
+    { color: GREY, label: "Not started" },
+    { color: ORANGE, label: "In progress" },
+    { color: GREEN, label: "Mastered" },
+  ];
+  return (
+    <ul className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-muted ${className}`}>
+      {items.map((i) => (
+        <li key={i.label} className="inline-flex items-center gap-1.5">
+          <span className="h-2.5 w-2.5 rounded-full" style={{ background: i.color }} />
+          {i.label}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ZoomButton({ label, onClick, disabled, children, wide }: { label: string; onClick: () => void; disabled?: boolean; children: React.ReactNode; wide?: boolean }) {
   return (
     <button
       type="button"
@@ -49,7 +77,7 @@ function ZoomButton({ label, onClick, disabled, children }: { label: string; onC
       title={label}
       onClick={onClick}
       disabled={disabled}
-      className="h-7 w-7 grid place-items-center text-[15px] text-ink-muted hover:text-ink hover:bg-paper disabled:opacity-40 disabled:hover:bg-transparent"
+      className={`h-10 ${wide ? "px-3 gap-1.5" : "w-10"} inline-flex items-center justify-center text-[14px] font-medium text-ink hover:bg-paper active:bg-line/60 disabled:text-ink-muted disabled:opacity-50 disabled:hover:bg-transparent`}
     >
       {children}
     </button>
@@ -57,6 +85,22 @@ function ZoomButton({ label, onClick, disabled, children }: { label: string; onC
 }
 
 const ZOOMS = [0.75, 1, 1.25, 1.5, 2];
+const START_ZOOM = 1;
+const LINE = 18; // label line height, in map units
+const LABEL_GAP = 34; // space between the outer ring and the labels, in map units
+
+/** Long pattern names break at the space nearest the middle, so they never get cut off. */
+function splitName(name: string): string[] {
+  if (name.length <= 14 || !name.includes(" ")) return [name];
+  const mid = name.length / 2;
+  let best = -1;
+  for (let i = 0; i < name.length; i++) {
+    if (name[i] === " " && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
+  }
+  return [name.slice(0, best), name.slice(best + 1)];
+}
+
+type Tip = { x: number; y: number };
 
 export default function MasteryMap({
   data,
@@ -67,72 +111,104 @@ export default function MasteryMap({
   active: string | null;
   onActive: (pattern: string | null) => void;
 }) {
-  const [zoomIdx, setZoomIdx] = useState(1);
+  const startIdx = ZOOMS.indexOf(START_ZOOM);
+  const [zoomIdx, setZoomIdx] = useState(startIdx);
   const zoom = ZOOMS[zoomIdx];
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const dotRefs = useRef<Record<string, SVGCircleElement | null>>({});
+  // where the pointer is, inside the map box; null when it is not over the map
+  const [pointer, setPointer] = useState<Tip | null>(null);
+  const [dotTip, setDotTip] = useState<Tip | null>(null);
 
   const size = 560;
-  const pad = 120; // room for the labels
   const c = size / 2;
   const R = 230;
+  const padX = 150; // room for the labels left and right
+  const padY = 70; // and above and below
   const N = Math.max(1, data.length);
   const rings = ringCount(data[0] ?? ({} as PatternStat));
   const angle = (i: number) => (Math.PI * 2 * i) / N - Math.PI / 2;
-  const at = (i: number, level: number) => {
-    const r = (R * Math.max(0, Math.min(rings, level))) / rings;
-    return [c + r * Math.cos(angle(i)), c + r * Math.sin(angle(i))] as const;
-  };
-  const labelAngle = angle(0) + Math.PI / N;
+  const polar = (i: number, r: number) => [c + r * Math.cos(angle(i)), c + r * Math.sin(angle(i))] as const;
+  const at = (i: number, level: number) => polar(i, (R * Math.max(0, Math.min(rings, level))) / rings);
   const points = data.map((d, i) => at(i, d.map_level ?? 0));
   const activeStat = data.find((d) => d.pattern === active) ?? null;
 
+  // With no pointer on the map (a list row hovered, or keyboard focus), the tip sits on the pattern's dot.
+  useEffect(() => {
+    if (!active || pointer) return setDotTip(null);
+    const dot = dotRefs.current[active];
+    const wrap = wrapRef.current;
+    if (!dot || !wrap) return setDotTip(null);
+    const d = dot.getBoundingClientRect();
+    const w = wrap.getBoundingClientRect();
+    setDotTip({ x: d.left + d.width / 2 - w.left, y: d.top + d.height / 2 - w.top });
+  }, [active, pointer, zoom]);
+
+  const track = (e: React.PointerEvent) => {
+    const w = wrapRef.current?.getBoundingClientRect();
+    if (w) setPointer({ x: e.clientX - w.left, y: e.clientY - w.top });
+  };
+
+  const reset = () => {
+    setZoomIdx(startIdx);
+    scrollRef.current?.scrollTo({ left: 0, top: 0 });
+  };
+
+  // Each pattern owns the wedge around its axis, so hovering anywhere on the graph picks one.
+  const wedge = (i: number) => {
+    const half = Math.PI / N;
+    const r = R + LABEL_GAP + 20;
+    const a0 = angle(i) - half;
+    const a1 = angle(i) + half;
+    if (N === 1) return `M ${c - r} ${c} a ${r} ${r} 0 1 0 ${2 * r} 0 a ${r} ${r} 0 1 0 ${-2 * r} 0`;
+    return `M ${c} ${c} L ${c + r * Math.cos(a0)} ${c + r * Math.sin(a0)} A ${r} ${r} 0 0 1 ${c + r * Math.cos(a1)} ${c + r * Math.sin(a1)} Z`;
+  };
+
+  const tip = pointer ?? dotTip;
+
   return (
-    <div className="relative">
-      <div className="absolute left-0 top-0 z-10 flex items-center rounded-md border border-line bg-white divide-x divide-line overflow-hidden">
-        <ZoomButton label="Zoom out" onClick={() => setZoomIdx((z) => Math.max(0, z - 1))} disabled={zoomIdx === 0}>−</ZoomButton>
-        <ZoomButton label="Reset zoom" onClick={() => setZoomIdx(1)} disabled={zoomIdx === 1}>
-          <span className="text-[11px] tabular-nums">{Math.round(zoom * 100)}%</span>
+    <div ref={wrapRef} className="relative">
+      <div className="absolute left-0 top-0 z-10 flex items-center rounded-lg border border-line-strong bg-white shadow-sm divide-x divide-line overflow-hidden">
+        <ZoomButton label="Zoom out" onClick={() => setZoomIdx((z) => Math.max(0, z - 1))} disabled={zoomIdx === 0}>
+          <Minus size={18} strokeWidth={2.25} />
         </ZoomButton>
-        <ZoomButton label="Zoom in" onClick={() => setZoomIdx((z) => Math.min(ZOOMS.length - 1, z + 1))} disabled={zoomIdx === ZOOMS.length - 1}>+</ZoomButton>
+        <ZoomButton label="Reset to the starting size" onClick={reset} disabled={zoomIdx === startIdx} wide>
+          <RotateCcw size={15} strokeWidth={2.25} />
+          <span>Reset</span>
+        </ZoomButton>
+        <ZoomButton label="Zoom in" onClick={() => setZoomIdx((z) => Math.min(ZOOMS.length - 1, z + 1))} disabled={zoomIdx === ZOOMS.length - 1}>
+          <Plus size={18} strokeWidth={2.25} />
+        </ZoomButton>
       </div>
 
-      <div className="overflow-auto pt-9" style={{ maxHeight: zoom > 1 ? 760 : undefined }}>
+      <div ref={scrollRef} className="overflow-auto pt-12" style={{ maxHeight: zoom > 1 ? 780 : undefined }}>
         <svg
-          viewBox={`${-pad} -24 ${size + pad * 2} ${size + 48}`}
+          viewBox={`${-padX} ${-padY} ${size + padX * 2} ${size + padY * 2}`}
           style={{ width: `${zoom * 100}%`, minWidth: zoom * 520 }}
           className="block mx-auto"
           role="img"
           aria-label="Mastery map"
-          onMouseLeave={() => onActive(null)}
+          onPointerMove={track}
+          onPointerLeave={() => {
+            setPointer(null);
+            onActive(null);
+          }}
         >
           {Array.from({ length: rings }, (_, k) => k + 1).map((k) => (
-            <g key={k}>
-              <circle cx={c} cy={c} r={(R * k) / rings} fill="none" stroke={k === rings ? "#D0D7DE" : "#E5E7EB"} strokeWidth={k === rings ? 1.5 : 1} />
-              {/* ring labels sit between the first two axes, clear of the pattern names */}
-              <text
-                x={c + ((R * k) / rings - 3) * Math.cos(labelAngle)}
-                y={c + ((R * k) / rings - 3) * Math.sin(labelAngle)}
-                fontSize={10}
-                fill="#8C959F"
-                textAnchor="end"
-              >
-                {RING_LABELS[k - 1] ?? k}
-              </text>
-            </g>
+            <circle key={k} cx={c} cy={c} r={(R * k) / rings} fill="none" stroke={k === rings ? "#D0D7DE" : "#E5E7EB"} strokeWidth={k === rings ? 1.5 : 1} />
           ))}
           {data.map((d, i) => {
             const [x, y] = at(i, rings);
             return <line key={d.pattern} x1={c} y1={c} x2={x} y2={y} stroke={d.pattern === active ? "#D0D7DE" : "#EEF0F2"} />;
           })}
-          {/* the rings each pattern actually has (skipped ones get no tick) */}
-          {data.map((d, i) =>
-            (d.rings ?? []).map((r) => {
-              const [x, y] = at(i, r.index);
-              return <circle key={`${d.pattern}-${r.index}`} cx={x} cy={y} r={1.6} fill="#C4CCD4" />;
-            })
-          )}
           {data.length > 2 && (
             <polygon points={points.map((p) => p.join(",")).join(" ")} fill="rgba(232,89,12,0.13)" stroke={ORANGE} strokeWidth={2} strokeLinejoin="round" />
           )}
+          {/* invisible hover wedges, under the dots so the dots stay focusable */}
+          {data.map((d, i) => (
+            <path key={d.pattern} d={wedge(i)} fill="transparent" onPointerEnter={() => onActive(d.pattern)} />
+          ))}
           {data.map((d, i) => {
             const [x, y] = points[i];
             const on = d.pattern === active;
@@ -141,68 +217,81 @@ export default function MasteryMap({
                 key={d.pattern}
                 tabIndex={0}
                 role="button"
-                aria-label={`${d.pattern}: ${ringProgress(d)}`}
-                onMouseEnter={() => onActive(d.pattern)}
+                aria-label={`${d.pattern}: ${masteryPercent(d)}% progress, average weight ${averageWeight(d)}%`}
+                onPointerEnter={() => onActive(d.pattern)}
                 onFocus={() => onActive(d.pattern)}
                 onBlur={() => onActive(null)}
                 className="cursor-default outline-none"
               >
                 <circle cx={x} cy={y} r={14} fill="transparent" />
-                <circle cx={x} cy={y} r={on ? 6 : 4} fill={dotColor(d)} stroke="#fff" strokeWidth={on ? 2 : 1} />
+                <circle
+                  ref={(el) => {
+                    dotRefs.current[d.pattern] = el;
+                  }}
+                  cx={x}
+                  cy={y}
+                  r={on ? 6 : 4}
+                  fill={dotColor(d)}
+                  stroke="#fff"
+                  strokeWidth={on ? 2 : 1}
+                />
               </g>
             );
           })}
           {data.map((d, i) => {
             const a = angle(i);
-            const [x, y] = at(i, rings + 0.35);
-            const anchor = Math.abs(Math.cos(a)) < 0.2 ? "middle" : Math.cos(a) > 0 ? "start" : "end";
+            const cos = Math.cos(a);
+            const sin = Math.sin(a);
+            const [x, y] = polar(i, R + LABEL_GAP);
+            const anchor = Math.abs(cos) < 0.25 ? "middle" : cos > 0 ? "start" : "end";
+            const lines = [...splitName(d.pattern), `${masteryPercent(d)}%`];
+            // top labels grow upward, bottom ones downward, side ones stay centred
+            const shift = sin < -0.4 ? -(lines.length - 1) : sin > 0.4 ? 0 : -(lines.length - 1) / 2;
             const on = d.pattern === active;
+            const nameFill = d.at_ceiling ? GREEN : on ? "#1F2328" : d.map_level ? "#424A53" : "#8C959F";
             return (
               <text
                 key={d.pattern}
                 x={x}
-                y={y}
+                y={y + shift * LINE}
                 textAnchor={anchor}
                 dominantBaseline="middle"
-                fontSize={15}
-                fontWeight={on ? 600 : 400}
-                fill={d.at_ceiling ? GREEN : on ? "#1F2328" : d.map_level ? "#59636E" : "#8C959F"}
-                onMouseEnter={() => onActive(d.pattern)}
+                onPointerEnter={() => onActive(d.pattern)}
+                className="select-none"
               >
-                {d.pattern.length > 22 ? d.pattern.slice(0, 21) + "…" : d.pattern}
+                {lines.map((t, j) => {
+                  const pct = j === lines.length - 1;
+                  return (
+                    <tspan
+                      key={j}
+                      x={x}
+                      dy={j === 0 ? 0 : LINE}
+                      fontSize={pct ? 14 : 15}
+                      fontWeight={pct ? 600 : on ? 600 : 500}
+                      fill={pct ? (d.at_ceiling ? GREEN : d.map_level ? ORANGE : "#8C959F") : nameFill}
+                      className="tabular-nums"
+                    >
+                      {t}
+                    </tspan>
+                  );
+                })}
               </text>
             );
           })}
         </svg>
       </div>
 
-      {/* hover details: a fixed strip under the map, so nothing covers the labels */}
-      <div className="mt-2 min-h-[72px] rounded-md border border-line bg-[#FBFBFC] px-3 py-2.5" role="status" aria-live="polite">
-        {activeStat ? (
-          <div className="flex flex-wrap items-start gap-x-6 gap-y-1">
-            <div className="min-w-[180px]">
-              <div className="text-[14px] font-semibold">{activeStat.pattern}</div>
-              <div className="text-[13px]">{ringProgress(activeStat)}</div>
-              <div className="text-[12px] text-ink-muted">
-                {activeStat.mastered_count ?? 0} of {activeStat.map_count ?? 0} mastered
-                {(activeStat.problem_count ?? 0) > (activeStat.map_count ?? 0) ? ` (capped from ${activeStat.problem_count})` : ""}
-              </div>
-            </div>
-            <div className="flex-1 min-w-[200px]">
-              <div className="text-[12px] text-ink-muted">
-                Raw mastery{" "}
-                <span className="text-[15px] font-semibold text-ink tabular-nums">{Math.round(activeStat.avg_peak_weight ?? 0)}</span>
-                <span className="text-[12px]"> / 100</span>
-              </div>
-              <p className="text-[11px] leading-snug text-ink-muted">
-                The average of your best weight on each of the {activeStat.problem_count ?? 0} problems, untried ones as 0. It does not move the curve.
-              </p>
-            </div>
-          </div>
-        ) : (
-          <p className="text-[12px] text-ink-muted py-2">Hover or tab to a pattern to see its rings and raw mastery.</p>
-        )}
-      </div>
+      {/* the hover tip: only the pattern's average weight, right where the pointer is */}
+      {activeStat && tip && (
+        <div
+          role="status"
+          className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-md bg-[#1F2328] px-2.5 py-1.5 text-white shadow-lg whitespace-nowrap"
+          style={{ left: tip.x, top: tip.y - 14 }}
+        >
+          <span className="text-[11px] text-white/70">Avg weight </span>
+          <span className="text-[15px] font-semibold tabular-nums">{averageWeight(activeStat)}%</span>
+        </div>
+      )}
     </div>
   );
 }

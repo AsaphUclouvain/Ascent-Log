@@ -203,7 +203,43 @@ Reference traces, all covered by tests:
 
 ## Mastery Map
 
-The newest decisions come first. 17 still holds; 18 is kept for its reasoning but replaced by 19 to 21.
+The newest decisions come first. 17 still holds; 18 is kept for its reasoning but replaced by 19 to 21. 22 is replaced by 27 for what the hover shows.
+
+### 29. Bigger zoom buttons and a Reset button
+
+**What.** The zoom controls are 40 px square buttons (−, Reset, +) with icons, in the top-left corner of the map. Reset puts the map back to its starting size and scrolls it back to the top-left. It is greyed out when the map is already at that size.
+
+**Why.** The old 28 px buttons were hard to see and to tap, and the only way back was to tap the small percentage in the middle, which did not look like a button.
+
+**Rejected.** Showing the zoom percentage as the reset control (unclear), and pinch-to-zoom only (no way back to the start on a computer).
+
+### 28. More room between the labels and the outer ring
+
+**What.** Pattern names and their percentage sit 34 map units outside the outer ring, and the map has more padding around it. Top labels grow upward, bottom labels grow downward, and side labels stay centred, so even a two-line name with "100%" under it does not reach the ring.
+
+**Why.** The labels were placed on the outer ring itself, so names and three-digit percentages touched or crossed it.
+
+**Rejected.** Making the font smaller (harder to read), and cutting long names short with "…" (the user loses the name).
+
+### 27. Hover shows only the average weight, right at the pointer (replaces 22's panel)
+
+**What.** Hovering anywhere on the map picks the nearest pattern: each pattern owns the slice of the circle around its axis. A small dark tip next to the pointer shows that pattern's average weight as a percentage (the mean of peak weights, untried problems as 0) and nothing else. With a list row hovered or a dot focused by keyboard, the tip sits on the pattern's dot. The panel under the map is gone.
+
+**Why.** The user only wants the one number that says how well they master the pattern, and wants to see it where they are looking, not at the bottom of the page.
+
+**Rejected.** The panel under the map with ring progress, counts and an explanation (decision 22): too much text. A popup over the labels was also rejected earlier because it covered pattern names; the small tip next to the pointer covers far less and moves with it.
+
+### 26. No ring text anywhere; the list is a name and a bar
+
+**What.**
+- The rings are still drawn but have no labels. Ring names ("Ring 2 → 3", "toward ring 1"), ranges ("0 to 1"), counts ("0/9", "X of Y mastered") and the text explaining how the rings work are removed from the map, the legend and the pattern list. The small dots marking each pattern's rings on its axis are removed too.
+- The legend only explains the colours: grey not started, orange in progress, green mastered.
+- Each row of the pattern list shows only the pattern name and a progress bar. The bar is the share of the pattern's (capped) problems mastered, never below the last passed ring, so it never moves backward.
+- On the map, each pattern's label shows its name and that same progress percentage. Only a pattern on the outer ring shows 100%.
+
+**Why.** The rings are how the app computes the shape; the user does not need their mechanics to read it. The extra text made the page cluttered.
+
+**Rejected.** Keeping a percentage column in the list next to the bar (the user asked for name and bar only), and keeping ring ticks inside the bars (ring information again).
 
 ### 24. The toolbox stays out of the mastery map and the weights
 
