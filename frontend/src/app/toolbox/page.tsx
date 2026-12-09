@@ -4,20 +4,20 @@ import Link from "next/link";
 import { useToolboxTopics } from "@/lib/queries";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import { SkeletonList } from "@/components/ui/Skeleton";
+import EmptyIcon from "@/components/ui/EmptyIcon";
 
-const STATUS_CLASS: Record<string, string> = {
-  "New": "bg-paper text-ink-muted border-line",
-  "Needs review": "tier-4",
-  "Practiced": "tier-2",
-  "Reliable": "tier-0",
+const STATUS_TEXT: Record<string, string> = {
+  "Needs review": "text-accent",
+  "Practiced": "text-[#9A6700]",
+  "Reliable": "text-[#1A7F37]",
 };
 
 function fmtDate(iso?: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "";
   try {
-    return new Date(iso).toLocaleDateString();
+    return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
   } catch {
-    return "—";
+    return "";
   }
 }
 
@@ -51,93 +51,81 @@ export default function ToolboxPage() {
     );
   }
 
+  const header = (
+    <div className="flex flex-wrap items-center gap-3">
+      <h1 className="text-[24px] font-bold" title="Small implementations, repeated until automatic">Toolbox</h1>
+      <span className="text-[13px] text-ink-muted">{topics.length} drills</span>
+      <div className="flex-1" />
+      <label className="inline-flex items-center gap-2 text-[13px] text-ink-muted cursor-pointer select-none">
+        <input type="checkbox" checked={dueOnly} onChange={(e) => setDueOnly(e.target.checked)} className="accent-[#E8590C]" />
+        Due only
+      </label>
+      <input
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search"
+        aria-label="Search topics"
+        className="w-full sm:w-[220px] rounded-md border border-line-strong bg-white px-3 py-1.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+      />
+    </div>
+  );
+
   if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <div>
-          <div className="mono text-[11px] tracking-[0.18em] uppercase text-ink-muted">Python fundamentals toolbox</div>
-          <h1 className="text-[26px] font-serif font-semibold leading-none mt-1">Practice Shelf</h1>
-        </div>
-        <SkeletonList rows={8} />
-      </div>
-    );
+    return <div className="space-y-4">{header}<SkeletonList rows={8} /></div>;
   }
 
   return (
-    <div className="space-y-6">
-      <div className="animate-fade-in-up">
-        <div className="mono text-[11px] tracking-[0.18em] uppercase text-ink-muted">
-          Python fundamentals toolbox — {topics.length} topics
-        </div>
-        <h1 className="text-[26px] font-serif font-semibold leading-none mt-1">Practice Shelf</h1>
-        <p className="text-sm text-ink-muted mt-2 max-w-[60ch]">
-          Small implementation exercises, repeated until automatic. Pick a topic, write it from memory, run the tests.
-        </p>
+    <div className="space-y-4">
+      {header}
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by category">
+        {categories.map((c) => (
+          <button
+            key={c}
+            onClick={() => setCategory(c)}
+            className={`rounded-full px-3 py-1 text-[13px] border transition ${
+              category === c ? "bg-ink text-white border-ink" : "bg-white border-line-strong text-ink-muted hover:text-ink"
+            }`}
+          >
+            {c}
+          </button>
+        ))}
       </div>
 
-      <div className="rounded-[14px] border border-line bg-white p-4 animate-fade-in-up stagger-1">
-        <div className="flex flex-col sm:flex-row gap-2">
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search topics…"
-            aria-label="Search topics"
-            className="flex-1 rounded-xl border border-line bg-paper px-3 py-2 text-sm outline-none focus:bg-white focus:border-ink"
-          />
-          <label className="inline-flex items-center gap-2 text-sm text-ink-muted px-1 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={dueOnly}
-              onChange={(e) => setDueOnly(e.target.checked)}
-              className="accent-[#1A1A18]"
-            />
-            Due for review only
-          </label>
-        </div>
-        <div className="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="Filter by category">
-          {categories.map((c) => (
-            <button
-              key={c}
-              onClick={() => setCategory(c)}
-              className={`rounded-full px-3 py-1 text-xs mono border transition hover-lift ${
-                category === c ? "bg-ink text-white border-ink" : "bg-paper border-line hover:bg-white"
-              }`}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
+      <div className="rounded-lg border border-line bg-white overflow-hidden">
+        {filtered.length === 0 ? (
+          <EmptyIcon kind="search" label={topics.length === 0 ? undefined : "No matches"} />
+        ) : (
+          <ul>
+            {filtered.map((t, i) => (
+              <li key={t.slug}>
+                <Link
+                  href={`/toolbox/${t.slug}`}
+                  title={t.description}
+                  className={`grid grid-cols-[20px_1fr_auto] sm:grid-cols-[20px_1fr_150px_110px_90px] items-center gap-3 px-4 py-2.5 hover:bg-paper ${i % 2 ? "bg-[#FBFBFC]" : ""}`}
+                >
+                  <StatusDot status={t.status ?? "New"} />
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-medium truncate">{t.name}</div>
+                    <div className="text-[12px] text-ink-muted truncate sm:hidden">{t.category}</div>
+                  </div>
+                  <span className="hidden sm:block text-[13px] text-ink-muted truncate">{t.category}</span>
+                  <span className={`hidden sm:block text-[12px] ${t.due_for_review && t.status !== "New" ? "text-accent font-medium" : "text-ink-muted"}`}>
+                    {t.due_for_review && t.status !== "New" ? "Due" : t.last_practiced_at ? fmtDate(t.last_practiced_at) : ""}
+                  </span>
+                  <span className={`text-[12px] text-right ${STATUS_TEXT[t.status ?? "New"] ?? "text-ink-muted"}`}>{t.status && t.status !== "New" ? t.status : ""}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-
-      {filtered.length === 0 ? (
-        <div className="rounded-[14px] border border-dashed border-line bg-paper py-16 text-center mono text-sm text-ink-muted animate-fade-in">
-          {topics.length === 0 ? "No topics available." : "No topics match — clear the search or filters."}
-        </div>
-      ) : (
-        <div className="grid sm:grid-cols-2 gap-3">
-          {filtered.map((t, idx) => (
-            <Link
-              key={t.slug}
-              href={`/toolbox/${t.slug}`}
-              className="rounded-[14px] border border-line bg-white p-4 transition hover-lift animate-fade-in block"
-              style={{ animationDelay: `${Math.min(idx * 30, 300)}ms` }}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">{t.category}</div>
-                <span className={`mono text-[11px] border rounded-full px-2 py-0.5 whitespace-nowrap ${STATUS_CLASS[t.status ?? "New"] ?? STATUS_CLASS["New"]}`}>
-                  {t.status ?? "New"}
-                </span>
-              </div>
-              <div className="font-serif font-semibold text-[17px] mt-1">{t.name}</div>
-              <div className="text-sm text-ink-muted leading-relaxed mt-1">{t.description}</div>
-              <div className="mono text-[11px] text-ink-muted mt-2">
-                {t.attempts_count ?? 0} attempt{(t.attempts_count ?? 0) !== 1 ? "s" : ""} • last {fmtDate(t.last_practiced_at)}
-                {t.due_for_review ? " • due" : ""}
-              </div>
-            </Link>
-          ))}
-        </div>
-      )}
     </div>
   );
+}
+
+function StatusDot({ status }: { status: string }) {
+  if (status === "Reliable") return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A7F37" strokeWidth="2.2" aria-label="Reliable"><path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+  if (status === "Needs review") return <span className="w-2 h-2 rounded-full bg-accent mx-auto" aria-label="Needs review" />;
+  if (status === "Practiced") return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#BF8700" strokeWidth="2" aria-label="Practiced"><circle cx="12" cy="12" r="7" /></svg>;
+  return <span aria-hidden />;
 }

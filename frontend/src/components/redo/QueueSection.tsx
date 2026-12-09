@@ -8,13 +8,13 @@ interface Props {
   children: ReactNode;
 }
 
-export function QueueSection({ title, hint, countLabel, className = "animate-fade-in-up", children }: Props) {
+export function QueueSection({ title, hint, countLabel, className = "", children }: Props) {
   return (
-    <section className={className}>
-      <div className="flex items-baseline gap-2 mb-2">
-        <h2 className="mono text-[11px] tracking-widest uppercase text-ink-muted">{title}</h2>
+    <section className={`rounded-lg border border-line bg-white overflow-hidden ${className}`}>
+      <div className="flex items-center gap-2 px-4 h-10 border-b border-line bg-[#FBFBFC]">
+        <h2 className="text-[13px] font-semibold">{title}</h2>
         {hint}
-        <span className="ml-auto mono text-[11px] text-ink-muted">{countLabel}</span>
+        <span className="ml-auto text-[12px] text-ink-muted">{countLabel}</span>
       </div>
       {children}
     </section>

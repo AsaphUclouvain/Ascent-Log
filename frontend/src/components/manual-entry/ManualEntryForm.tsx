@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
@@ -266,40 +267,34 @@ export default function ManualEntryForm({
   }
 
   return (
-    <div className="max-w-3xl mx-auto p-6 md:p-8">
-      <div className="border border-stone-300 border-b-0 rounded-t-sm bg-stone-100 px-6 py-4 flex items-baseline justify-between">
-        <div>
-          <p className="font-mono text-[11px] tracking-[0.2em] text-stone-500 uppercase">Manual Entry</p>
-          <h2 className="font-serif text-2xl text-stone-900 mt-0.5">Add a problem by hand</h2>
-        </div>
-        <p className="font-mono text-xs text-stone-400 hidden sm:block">
-          {slug ? `#${slug}` : "#—"}
-        </p>
+    <div className="max-w-3xl mx-auto space-y-4">
+      <div className="flex items-center gap-3">
+        <Link href="/problems" className="text-[13px] text-ink-muted hover:text-ink">Problems</Link>
+        <span className="text-ink-muted">/</span>
+        <h1 className="text-[22px] font-bold">Add a problem</h1>
+        {slug && <span className="ml-auto mono text-[12px] text-ink-muted">{slug}</span>}
       </div>
-      <p className="font-mono text-[11px] text-stone-400 border-x border-stone-300 bg-stone-50 px-6 py-2 border-b border-dashed border-stone-300">
-        for problems the automated fetch couldn&apos;t find
-      </p>
 
-      <form onSubmit={handleSubmit} className="border border-t-0 border-stone-300 rounded-b-sm bg-white px-6 py-6 space-y-6">
+      <form onSubmit={handleSubmit} className="rounded-lg border border-line bg-white px-5 py-5 space-y-5">
         {status === "conflict" && (
-          <div className="border border-amber-300 bg-amber-50 rounded-sm p-4 flex items-start gap-3">
+          <div className="border border-amber-300 bg-amber-50 rounded-md p-4 flex items-start gap-3">
             <TriangleAlert className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
             <div className="flex-1">
-              <p className="text-sm text-stone-800">
+              <p className="text-sm text-ink">
                 This problem already has auto-fetched data. Overwrite it with your manual entry?
               </p>
               <div className="mt-3 flex gap-3">
                 <button
                   type="button"
                   onClick={() => handleSubmit(undefined, true)}
-                  className="text-sm font-medium px-3 py-1.5 bg-stone-900 text-stone-50 rounded-sm hover:bg-stone-800"
+                  className="text-sm font-medium px-3 py-1.5 bg-accent text-white rounded-md hover:bg-accent-dark"
                 >
                   Overwrite
                 </button>
                 <button
                   type="button"
                   onClick={() => setStatus("idle")}
-                  className="text-sm font-medium px-3 py-1.5 text-stone-600 hover:text-stone-900"
+                  className="text-sm font-medium px-3 py-1.5 text-ink-muted hover:text-ink"
                 >
                   Cancel
                 </button>
@@ -309,7 +304,7 @@ export default function ManualEntryForm({
         )}
 
         {status === "error" && (
-          <div className="border border-red-300 bg-red-50 rounded-sm p-3 text-sm text-red-800">
+          <div className="border border-red-300 bg-red-50 rounded-md p-3 text-sm text-red-800">
             {errorMsg}
           </div>
         )}
@@ -340,11 +335,11 @@ export default function ManualEntryForm({
           }}
         />
 
-        <div className="flex items-center justify-end gap-3 pt-2 border-t border-stone-200">
+        <div className="flex items-center justify-end gap-3 pt-2 border-t border-line">
           <button
             type="submit"
             disabled={status === "submitting"}
-            className="px-5 py-2 text-sm font-medium bg-stone-900 text-stone-50 rounded-sm hover:bg-stone-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            className="px-5 py-2 text-sm font-medium bg-accent text-white rounded-md hover:bg-accent-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
             {status === "submitting" ? "Logging…" : "Log entry"}
           </button>

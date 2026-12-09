@@ -3,17 +3,22 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/layout/AuthProvider";
+import Logo, { LogoMark } from "@/components/ui/Logo";
 
+// Manual entry lives under Problems ("+ Add problem"); Mastery map and
+// Calibration share the Insights tab.
 const links = [
-  { href: "/", label: "Logbook" },
-  { href: "/session", label: "Session" },
-  { href: "/toolbox", label: "Toolbox" },
-  { href: "/redo", label: "Redo Queue" },
-  { href: "/problems", label: "Problems" },
-  { href: "/manual-entry", label: "Manual Entry" },
-  { href: "/patterns", label: "Mastery Map" },
-  { href: "/calibration", label: "Calibration" },
+  { href: "/", label: "Logbook", match: ["/"] },
+  { href: "/session", label: "Session", match: ["/session"] },
+  { href: "/redo", label: "Redo", match: ["/redo"] },
+  { href: "/problems", label: "Problems", match: ["/problems", "/manual-entry"] },
+  { href: "/toolbox", label: "Toolbox", match: ["/toolbox"] },
+  { href: "/patterns", label: "Insights", match: ["/patterns", "/calibration"] },
 ];
+
+function isActive(path: string, match: string[]) {
+  return match.some((m) => (m === "/" ? path === "/" : path === m || path.startsWith(m + "/")));
+}
 
 export default function Nav() {
   const path = usePathname();
@@ -48,37 +53,31 @@ export default function Nav() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 backdrop-blur-md bg-paper/85 border-b border-line animate-slide-down">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 h-[56px] flex items-center justify-between gap-4">
-          <Link href="/" className="flex items-center gap-3 hover-lift" onClick={() => setOpen(false)}>
-            <div className="w-7 h-7 rounded-[6px] border border-line-strong bg-white flex items-center justify-center transition-transform">
-              <span className="font-serif font-semibold text-[13px] tracking-tight">A</span>
-            </div>
-            <div className="hidden sm:block">
-              <div className="font-serif font-semibold text-[17px] leading-none tracking-tight">Ascent Log</div>
-              <div className="mono text-[10px] leading-none tracking-widest text-ink-muted uppercase">Field Journal — NC150</div>
-            </div>
-            <div className="sm:hidden font-serif font-semibold">Ascent</div>
+      <header className="sticky top-0 z-40 bg-white border-b border-line">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 h-[52px] flex items-center justify-between gap-4">
+          <Link href="/" className="flex items-center gap-3 shrink-0" onClick={() => setOpen(false)}>
+            <span className="hidden sm:inline-flex"><Logo size={26} /></span>
+            <span className="sm:hidden"><LogoMark size={26} /></span>
           </Link>
 
           {!user && (
             <div className="flex items-center gap-2">
               <Link href="/login" className="px-3 py-1.5 rounded-full text-[13px] text-ink-muted hover:text-ink">Sign in</Link>
-              <Link href="/register" className="px-3 py-1.5 rounded-full text-[13px] bg-ink text-white hover:bg-black">Create account</Link>
+              <Link href="/register" className="px-3 py-1.5 rounded-md text-[13px] bg-accent text-white hover:bg-accent-dark">Create account</Link>
             </div>
           )}
 
           {/* desktop — no horizontal scroll */}
           {user && (
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav className="hidden lg:flex items-center gap-0.5 flex-1 ml-4">
             {links.map((l) => {
-              const active = path === l.href || (l.href !== "/" && path.startsWith(l.href));
+              const active = isActive(path, l.match);
               return (
                 <Link
                   key={l.href}
                   href={l.href}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-full text-[13px] whitespace-nowrap transition ${
-                    active ? "bg-ink text-white" : "text-ink-muted hover:text-ink hover:bg-white border border-transparent hover:border-line"
+                  className={`relative px-3 h-[52px] inline-flex items-center text-[14px] whitespace-nowrap transition ${
+                    active ? "text-ink font-semibold after:absolute after:left-3 after:right-3 after:bottom-0 after:h-[2px] after:bg-accent" : "text-ink-muted hover:text-ink"
                   }`}
                 >
                   {l.label}
@@ -88,8 +87,9 @@ export default function Nav() {
             <button
               onClick={() => void logout()}
               title={`Signed in as ${user.email}`}
-              className="ml-1 px-3 py-1.5 rounded-full text-[13px] whitespace-nowrap text-ink-muted border border-line bg-white hover:text-ink hover:bg-paper transition"
+              className="ml-auto inline-flex items-center gap-2 pl-1 pr-3 py-1 rounded-full text-[13px] whitespace-nowrap text-ink-muted hover:text-ink hover:bg-paper transition"
             >
+              <span className="w-7 h-7 rounded-full bg-paper border border-line text-ink font-semibold text-[12px] inline-flex items-center justify-center">{(who || "?").slice(0, 1).toUpperCase()}</span>
               Sign out
             </button>
           </nav>
@@ -135,10 +135,10 @@ export default function Nav() {
             id="mobile-sidebar"
             role="dialog"
             aria-modal="true"
-            className="absolute right-0 top-0 h-full w-[300px] max-w-[82vw] bg-paper border-l border-line shadow-xl animate-slide-in-right flex flex-col"
+            className="absolute right-0 top-0 h-full w-[300px] max-w-[82vw] bg-white border-l border-line shadow-xl animate-slide-in-right flex flex-col"
           >
-            <div className="h-[56px] flex items-center justify-between px-4 border-b border-line shrink-0">
-              <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Navigate</div>
+            <div className="h-[52px] flex items-center justify-between px-4 border-b border-line shrink-0">
+              <LogoMark size={24} />
               <button
                 aria-label="Close menu"
                 onClick={() => setOpen(false)}
@@ -152,29 +152,29 @@ export default function Nav() {
 
             <nav className="flex-1 overflow-y-auto p-3 space-y-1">
               {links.map((l, i) => {
-                const active = path === l.href || (l.href !== "/" && path.startsWith(l.href));
+                const active = isActive(path, l.match);
                 return (
                   <Link
                     key={l.href}
                     href={l.href}
                     onClick={() => setOpen(false)}
-                    className={`flex items-center justify-between rounded-xl px-3 py-3 text-[14px] transition animate-fade-in-up hover-lift ${
-                      active ? "bg-ink text-white border border-ink" : "bg-white border border-line hover:bg-paper text-ink"
+                    className={`flex items-center justify-between rounded-lg px-3 py-2.5 text-[14px] transition ${
+                      active ? "bg-paper text-ink font-semibold" : "hover:bg-paper text-ink-muted"
                     }`}
                     style={{ animationDelay: `${i * 40}ms` }}
                   >
                     <span className="font-medium">{l.label}</span>
-                    <span className={`mono text-[11px] ${active ? "text-white/60" : "text-ink-muted"}`}>{active ? "●" : "→"}</span>
+                    {active && <span className="w-1.5 h-1.5 rounded-full bg-accent" />}
                   </Link>
                 );
               })}
             </nav>
 
-            <div className="p-4 border-t border-line bg-[#FDFBF7] space-y-3">
+            <div className="p-4 border-t border-line space-y-3">
               <div className="mono text-[11px] text-ink-muted truncate">Signed in as <span className="text-ink">{who}</span></div>
               <button
                 onClick={() => { setOpen(false); void logout(); }}
-                className="w-full rounded-full border border-line bg-white px-4 py-2 text-sm hover:bg-paper transition"
+                className="w-full rounded-md border border-line bg-white px-4 py-2 text-sm hover:bg-paper transition"
               >
                 Sign out
               </button>

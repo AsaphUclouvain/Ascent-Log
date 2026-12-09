@@ -56,7 +56,7 @@ export function TimerBar({
   const solveLeft = Math.max(0, SOLVE_CAP_SEC - solveSec);
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-2xl sm:rounded-full border border-line bg-white px-3 py-1.5 animate-fade-in-up">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white px-3 py-1.5">
       <TimerPill
         label="Intake"
         title={`Reading and planning. Budget ${INTAKE_BUDGET_SEC / 60} min.`}
@@ -81,7 +81,7 @@ export function TimerBar({
           onClick={onStart}
           disabled={!canStart}
           title={!canStart ? "Pick a problem first" : undefined}
-          className="rounded-full bg-ink text-white px-3 py-1 text-xs font-medium disabled:opacity-40 hover:bg-black"
+          className="rounded-md bg-accent text-white px-3 py-1 text-xs font-semibold disabled:opacity-40 hover:bg-accent-dark"
         >
           {paused ? "Resume" : "Start"}
         </button>
@@ -91,13 +91,13 @@ export function TimerBar({
           onClick={onSolve}
           disabled={!intakeGateOk}
           title={!intakeGateOk ? "Fill all four intake fields to unlock Solve" : undefined}
-          className="rounded-full bg-ink text-white px-3 py-1 text-xs font-medium disabled:opacity-40 hover:bg-black disabled:hover:bg-ink"
+          className="rounded-md bg-accent text-white px-3 py-1 text-xs font-semibold disabled:opacity-40 hover:bg-accent-dark"
         >
           Solve →
         </button>
       )}
       {(phase === "intake" || phase === "solve") && (
-        <button onClick={onPause} className="rounded-full border border-line bg-paper px-3 py-1 text-xs font-medium hover:bg-white">
+        <button onClick={onPause} className="rounded-md border border-line-strong bg-white px-3 py-1 text-xs font-medium hover:bg-paper">
           Pause
         </button>
       )}
@@ -106,18 +106,14 @@ export function TimerBar({
           onClick={onReset}
           title="Reset both timers to 0:00"
           aria-label="Reset timers"
-          className="rounded-full border border-line w-6 h-6 flex items-center justify-center text-xs hover:bg-white"
+          className="rounded-md border border-line-strong w-6 h-6 flex items-center justify-center text-xs hover:bg-white"
         >
           ↺
         </button>
       )}
 
-      {phase === "idle" && !paused && canStart && (
-        <span className="mono text-[11px] text-ink-muted">Plan something: press Start, then fill the intake.</span>
-      )}
-      {phase === "idle" && !canStart && <span className="mono text-[11px] text-ink-muted">Pick a problem to plan your session.</span>}
       {phase === "intake" && !intakeGateOk && (
-        <span className="mono text-[11px] text-amber-800">Plan first: fill Input, Output, Constraints and Examples to unlock Solve.</span>
+        <span className="mono text-[11px] text-amber-800">Fill the 4 plan tabs to unlock Solve</span>
       )}
       {phase === "solve" && solveLevel === "warn" && (
         <span className="mono text-[11px] text-amber-800 timer-blink" role="status">
@@ -160,12 +156,12 @@ function TimerPill({
   return (
     <div
       title={title}
-      className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 border transition-colors ${
-        active ? style.pill : "bg-paper border-line"
+      className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 border transition-colors ${
+        active ? style.pill : "bg-white border-line"
       } ${dim ? "opacity-50" : ""}`}
     >
       {active && <span className={`w-1.5 h-1.5 rounded-full ${style.dot} ${blink ? "timer-blink" : "animate-pulse"}`} />}
-      <span className="mono text-[10px] tracking-widest uppercase text-ink-muted">{label}</span>
+      <span className="text-[11px] text-ink-muted">{label}</span>
       <span
         className={`mono text-[13px] font-medium tabular-nums ${active || seconds > 0 ? style.text : ""} ${blink ? "timer-blink" : ""}`}
       >

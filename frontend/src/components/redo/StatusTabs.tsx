@@ -14,19 +14,22 @@ interface Props {
 
 export function StatusTabs({ tabs, active, onChange }: Props) {
   return (
-    <div className="flex flex-wrap items-center gap-2 animate-fade-in-up stagger-1">
+    <div className="flex items-center gap-1 border-b border-line overflow-x-auto" role="tablist">
       {tabs.map(({ id, label, count }) => (
         <button
           key={id}
+          role="tab"
+          aria-selected={active === id}
           onClick={() => onChange(id)}
-          className={`rounded-full px-3.5 py-1.5 text-xs mono border transition hover-lift ${
-            active === id ? "bg-ink text-white border-ink" : "bg-white border-line hover:bg-paper text-ink-muted"
+          className={`relative px-3 py-2 text-[14px] whitespace-nowrap transition ${
+            active === id ? "text-ink font-semibold" : "text-ink-muted hover:text-ink"
           }`}
         >
-          {label} {count > 0 && <span className={`ml-1 ${active === id ? "opacity-70" : "opacity-60"}`}>· {count}</span>}
+          {label}
+          <span className={`ml-1.5 rounded-full px-1.5 text-[11px] ${active === id ? "bg-ink text-white" : "bg-[#EFF1F3] text-ink-muted"}`}>{count}</span>
+          {active === id && <span className="absolute left-2 right-2 -bottom-px h-[2px] bg-accent" />}
         </button>
       ))}
-      <span className="mono text-[11px] text-ink-muted ml-2 hidden sm:inline">Tier 4 surfaces first · Due items first</span>
     </div>
   );
 }

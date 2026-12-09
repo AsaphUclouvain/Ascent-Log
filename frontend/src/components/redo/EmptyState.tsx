@@ -1,14 +1,10 @@
-import type { ReactNode } from "react";
+import EmptyIcon, { type EmptyKind } from "@/components/ui/EmptyIcon";
 
 interface Props {
-  className?: string;
-  children: ReactNode;
+  kind?: EmptyKind;
+  label?: string;
 }
 
-export function EmptyState({ className = "bg-paper py-6 text-xs", children }: Props) {
-  return (
-    <div className={`rounded-xl border border-dashed border-line text-center mono text-ink-muted ${className}`}>
-      {children}
-    </div>
-  );
+export function EmptyState({ kind = "queue", label }: Props) {
+  return <EmptyIcon kind={kind} label={label} size={36} className="py-8" />;
 }

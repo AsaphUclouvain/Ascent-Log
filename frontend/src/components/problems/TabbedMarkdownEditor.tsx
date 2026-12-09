@@ -41,25 +41,25 @@ export default function TabbedMarkdownEditor({
   if (!active) return null;
 
   return (
-    <div className={`flex min-h-0 flex-1 flex-col rounded-[14px] border bg-white overflow-hidden animate-fade-in-up stagger-1 hover-lift ${warn ? "border-amber-200" : "border-line"} ${className}`}>
-      <div className="mt-4 flex items-end gap-0 px-3 overflow-scroll">
+    <div className={`flex min-h-0 flex-1 flex-col rounded-lg border bg-white overflow-hidden ${warn ? "border-[#EAD48A]" : "border-line"} ${className}`}>
+      <div className="flex items-end gap-1 px-3 border-b border-line overflow-x-auto bg-[#FBFBFC]">
         {tabs.map(t => {
           const isActive = t.id === active.id;
           return (
             <button
               key={t.id}
               onClick={() => setActiveTabId(t.id)}
-              className={`group relative flex items-center gap-2 px-3.5 py-2.5 text-[12.5px] border mono whitespace-nowrap transition-colors
-                ${isActive ? "border-b-0 bg-white text-ink" : "bg-paper text-ink-muted hover:bg-white/60 hover:text-ink"}`}
+              className={`group relative flex items-center gap-2 px-2.5 py-2 text-[13px] whitespace-nowrap transition-colors
+                ${isActive ? "text-ink font-semibold" : "text-ink-muted hover:text-ink"}`}
             >
-              {isActive && <span className="absolute top-0 left-0 right-0 h-[2px] bg-ink" />}
+              {isActive && <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-accent" />}
               <span>{t.label}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col p-4">
+      <div className="flex min-h-0 flex-1 flex-col p-3">
         {
           active.code ? <CodeEditor
             key={active.id}

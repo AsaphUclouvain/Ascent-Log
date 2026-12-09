@@ -2,99 +2,118 @@
 import type { Calibration } from "@/lib/api";
 import { useCalibration } from "@/lib/queries";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
-import { SkeletonBox, SkeletonList, SkeletonScatter } from "@/components/ui/Skeleton";
+import EmptyIcon from "@/components/ui/EmptyIcon";
+import TierBadge from "@/components/ui/TierBadge";
+import InsightsTabs from "@/components/insights/InsightsTabs";
+import { SkeletonBox, SkeletonList } from "@/components/ui/Skeleton";
 
-function Scatter({ data }: { data: Calibration["points"] }) {
-  const W = 520, H = 340, pad = 36;
-  const xScale = (c:number) => pad + ((c-1)/4)*(W - pad*2);
-  const yScaleInv = (t:number) => pad + ((4-t)/4)*(H - pad*2);
+/**
+ * Confidence (across) against tier reached (down). Well calibrated = the
+ * darker cells run from bottom-left (low confidence, needed help) to
+ * top-right (high confidence, clean solve).
+ */
+function Grid({ points }: { points: Calibration["points"] }) {
+  const counts = Array.from({ length: 5 }, () => Array(5).fill(0) as number[]);
+  for (const p of points) {
+    const c = Math.min(5, Math.max(1, p.confidence_before)) - 1;
+    const t = Math.min(4, Math.max(0, p.tier_reached));
+    counts[t][c] += 1;
+  }
+  const max = Math.max(1, ...counts.flat());
   return (
-    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="w-full h-auto">
-      <rect x={0} y={0} width={W} height={H} rx={12} fill="#F7F3EA" stroke="#E8E2D6" />
-      {[0,1,2,3,4].map(t=>{
-        const y = yScaleInv(t);
-        return <g key={t}><line x1={pad} x2={W-pad} y1={y} y2={y} stroke="#E8E2D6" strokeDasharray="3 4"/><text x={8} y={y+3} fontSize={9} fontFamily="IBM Plex Mono" fill="#6B6B63">T{t}</text></g>
-      })}
-      {[1,2,3,4,5].map(c=>{
-        const x = xScale(c);
-        return <g key={c}><line x1={x} x2={x} y1={pad} y2={H-pad} stroke="#E8E2D6" strokeDasharray="3 4"/><text x={x} y={H-10} textAnchor="middle" fontSize={9} fontFamily="IBM Plex Mono" fill="#6B6B63">{c}</text></g>
-      })}
-      <text x={W/2} y={H-2} textAnchor="middle" fontSize={9} fontFamily="IBM Plex Mono" fill="#6B6B63">confidence_before (1–5)</text>
-      <text transform={`rotate(-90)`} x={-H/2} y={12} textAnchor="middle" fontSize={9} fontFamily="IBM Plex Mono" fill="#6B6B63">tier_reached (0 at top = good)</text>
-      <line x1={xScale(1)} y1={yScaleInv(4)} x2={xScale(5)} y2={yScaleInv(0)} stroke="#D6CFBC" strokeWidth={1} strokeDasharray="5 5" />
-      {data.map((p,i)=>{
-        const x = xScale(p.confidence_before) + (Math.random()-0.5)*10;
-        const y = yScaleInv(p.tier_reached) + (Math.random()-0.5)*8;
-        const color = p.tier_reached<=1 ? "#7C9A7A" : p.tier_reached===2 ? "#C2B28A" : "#B8A0A0";
-        return <circle key={p.attempt_id + "-" + i} cx={x} cy={y} r={5} fill={color} stroke="white" strokeWidth={1.2} opacity={0.9} style={{animation: `scatter-pop 420ms cubic-bezier(0.16,1,0.3,1) both`, animationDelay: `${i*35}ms`}} />
-      })}
-    </svg>
+    <div className="grid grid-cols-[36px_repeat(5,minmax(0,1fr))] gap-1.5">
+      <span />
+      {[1, 2, 3, 4, 5].map((c) => (
+        <span key={c} className="text-center text-[12px] text-ink-muted">{c}</span>
+      ))}
+      {counts.map((row, t) => (
+        <div key={t} className="contents">
+          <span className="flex items-center"><TierBadge tier={t} size="xs" /></span>
+          {row.map((n, c) => {
+            const diag = c === 4 - t;
+            return (
+              <div
+                key={c}
+                title={`Confidence ${c + 1}, T${t}: ${n} ${n === 1 ? "ascent" : "ascents"}`}
+                className={`h-11 rounded-md flex items-center justify-center text-[13px] tabular-nums ${diag ? "ring-1 ring-inset ring-[#D0D7DE]" : ""}`}
+                style={{ background: n ? `rgba(232,89,12,${0.12 + 0.75 * (n / max)})` : "#F6F8FA", color: n / max > 0.55 ? "#fff" : "#1F2328" }}
+              >
+                {n || ""}
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      <span />
+      <span className="col-span-5 text-center text-[12px] text-ink-muted mt-1">Confidence before starting</span>
+    </div>
   );
 }
 
-export default function CalibrationPage(){
-  const { data, isLoading: loading, error, refetch } = useCalibration();
-  if(loading) return (
-    <div className="space-y-6 max-w-[900px]">
-      <div className="h-6 w-64 bg-line/60 rounded-full animate-pulse" />
-      <div className="grid lg:grid-cols-[1.4fr_0.7fr] gap-6">
-        <SkeletonScatter />
-        <div className="space-y-4">
-          <div className="rounded-[14px] border border-line bg-white p-5">
-            <SkeletonBox className="h-5 w-32" />
-            <SkeletonList rows={3} />
-          </div>
-          <SkeletonList rows={4} />
-        </div>
-      </div>
+function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
+  return (
+    <div className="rounded-lg border border-line bg-white px-4 py-3">
+      <div className="text-[12px] text-ink-muted">{label}</div>
+      <div className="text-[22px] font-bold leading-tight mt-0.5 tabular-nums">{value}</div>
+      <div className="text-[12px] text-ink-muted">{hint}</div>
     </div>
   );
-  if(error) return <div className="space-y-4 max-w-[900px]"><ApiErrorBanner error={(error as any).message || String(error)} onRetry={()=>refetch()} /></div>;
-  if(!data) return <div className="mono text-sm text-ink-muted py-12 text-center">No data</div>;
+}
+
+export default function CalibrationPage() {
+  const { data, isLoading, error, refetch } = useCalibration();
+
   return (
-    <div className="space-y-6 max-w-[900px]">
-      <div className="animate-fade-in-up">
-        <div className="mono text-[11px] tracking-[0.18em] uppercase text-ink-muted">Calibration tracker — knowing what you don&apos;t know</div>
-        <h1 className="text-[26px] font-serif font-semibold leading-none mt-1">Confidence vs. Tier</h1>
-        <p className="text-sm text-ink-muted mt-2 max-w-[70ch]">Scatter: <b className="text-ink">confidence_before (1–5)</b> vs. actual <b className="text-ink">tier_reached</b>. Over time this shows whether self-assessment is improving — a distinctly interview-relevant skill that no other tracker measures.</p>
-      </div>
-      <div className="grid lg:grid-cols-[1.4fr_0.7fr] gap-6">
-        <div className="rounded-[14px] border border-line bg-white p-4 animate-fade-in-up stagger-1 hover-lift">
-          <div className="mono text-[11px] tracking-widest uppercase text-ink-muted text-center">Each dot = one ascent</div>
-          {data.points.length===0 ? <div className="mono text-xs text-ink-muted py-12 text-center border border-dashed border-line rounded-xl mt-3">No calibration data yet — log ascents with confidence 1–5.</div> : <div className="mt-3 animate-scale-in stagger-2" style={{animation: 'scale-in 500ms cubic-bezier(0.16,1,0.3,1) both'}}><Scatter data={data.points} /></div>}
-          <div className="mt-3 flex gap-2 justify-center mono text-[11px]">
-            <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#7C9A7A]"/> T0–1</span>
-            <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#C2B28A]"/> T2</span>
-            <span className="inline-flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-[#B8A0A0]"/> T3–4</span>
-          </div>
-        </div>
+    <div className="space-y-4">
+      <InsightsTabs />
+      {isLoading ? (
         <div className="space-y-4">
-          <div className="rounded-[14px] border border-line bg-white p-5 animate-fade-in-up stagger-2 hover-lift">
-            <h3 className="text-sm font-semibold">Calibration signal</h3>
-            <div className="mt-3 space-y-3 mono text-sm">
-              <div className="flex justify-between border-b border-line pb-2"><span className="text-ink-muted">Correlation (confidence ↔ tier)</span><span className="font-medium">{data.correlation!=null ? data.correlation.toFixed(2) : "—"}</span></div>
-              <div className="text-xs text-ink-muted leading-relaxed">Negative is good: higher confidence → lower tier. Ideal ≈ –0.4 to –0.7.</div>
-              <div className="flex justify-between"><span className="text-ink-muted">Avg conf when T0–1</span><span className="font-medium">{data.avg_confidence_when_tier01 ?? "—"}</span></div>
-              <div className="flex justify-between"><span className="text-ink-muted">Avg conf when T3–4</span><span className="font-medium">{data.avg_confidence_when_tier34 ?? "—"}</span></div>
-            </div>
-          </div>
-          <div className="rounded-[14px] border border-line bg-white p-5 animate-fade-in-up stagger-3 hover-lift">
-            <h3 className="text-sm font-semibold">Recent points</h3>
-            <div className="mt-3 space-y-1.5 max-h-[300px] overflow-auto pr-1">
-              {data.points.slice(0,12).map((p, idx)=>(
-                <div key={p.attempt_id} className="flex items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2 text-sm hover-lift animate-fade-in-up" style={{animationDelay: `${idx*40}ms`}}>
-                  <span className="mono text-xs">C{p.confidence_before}</span>
-                  <span className="text-ink-muted">→</span>
-                  <span className={`mono text-xs px-2 py-0.5 rounded-full border tier-${p.tier_reached}`}>T{p.tier_reached}</span>
-                  <span className="flex-1 truncate text-xs text-ink-muted">{p.problem_title}</span>
-                  <span className="mono text-[11px] text-ink-muted">{p.outcome}</span>
-                </div>
-              ))}
-              {data.points.length===0 && <div className="mono text-xs text-ink-muted text-center py-4">—</div>}
-            </div>
-          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{[0, 1, 2].map((i) => <SkeletonBox key={i} className="h-[84px]" />)}</div>
+          <div className="rounded-lg border border-line bg-white p-4"><SkeletonList rows={5} /></div>
         </div>
-      </div>
+      ) : error ? (
+        <ApiErrorBanner error={(error as any).message || String(error)} onRetry={() => refetch()} />
+      ) : !data || data.points.length === 0 ? (
+        <div className="rounded-lg border border-line bg-white"><EmptyIcon kind="chart" label="No data yet" className="py-16" /></div>
+      ) : (
+        <>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Stat
+              label="Calibration"
+              value={data.correlation != null ? data.correlation.toFixed(2) : "—"}
+              hint="aim for −0.4 to −0.7"
+            />
+            <Stat label="Confidence when clean" value={data.avg_confidence_when_tier01 != null ? String(data.avg_confidence_when_tier01) : "—"} hint="T0–T1, higher is better" />
+            <Stat label="Confidence when stuck" value={data.avg_confidence_when_tier34 != null ? String(data.avg_confidence_when_tier34) : "—"} hint="T3–T4, lower is better" />
+          </div>
+
+          <div className="grid lg:grid-cols-[1.3fr_1fr] gap-4 items-start">
+            <section className="rounded-lg border border-line bg-white overflow-hidden">
+              <div className="flex items-center px-4 h-10 border-b border-line bg-[#FBFBFC]" title="Each cell counts ascents. Outlined cells are where a well-calibrated guess lands.">
+                <h2 className="text-[13px] font-semibold">Confidence vs tier</h2>
+                <span className="ml-auto text-[12px] text-ink-muted">{data.points.length} ascents</span>
+              </div>
+              <div className="p-4"><Grid points={data.points} /></div>
+            </section>
+
+            <section className="rounded-lg border border-line bg-white overflow-hidden">
+              <div className="flex items-center px-4 h-10 border-b border-line bg-[#FBFBFC]">
+                <h2 className="text-[13px] font-semibold">Recent</h2>
+              </div>
+              <ul className="max-h-[340px] overflow-auto">
+                {data.points.slice(0, 12).map((p) => (
+                  <li key={p.attempt_id} className="flex items-center gap-3 px-4 py-2 border-b border-line/70 last:border-0 text-[14px]">
+                    <span className="mono text-[12px] text-ink-muted w-6" title="Confidence before">{p.confidence_before}</span>
+                    <span className="text-ink-muted">→</span>
+                    <TierBadge tier={p.tier_reached} size="xs" />
+                    <span className="flex-1 truncate">{p.problem_title}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </div>
+        </>
+      )}
     </div>
   );
 }

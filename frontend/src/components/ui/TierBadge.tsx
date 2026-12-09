@@ -13,11 +13,18 @@ export function tierDesc(t: number) {
   return descs[t] ?? "";
 }
 
+/** Tier pill. `xs` shows just "T2" with the meaning as a tooltip; `sm` shows the label. */
 export default function TierBadge({ tier, size="sm" }: { tier: number; size?: "sm" | "xs" }) {
   const cls = `tier-${tier}`;
+  if (size === "xs") {
+    return (
+      <span title={`${tierLabel(tier)}: ${tierDesc(tier)}`} className={`inline-flex items-center justify-center rounded-md border px-1.5 py-[1px] font-semibold mono text-[11px] leading-[18px] min-w-[28px] ${cls}`}>
+        T{tier}
+      </span>
+    );
+  }
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium mono text-[11px] tracking-wide ${cls} ${size==="xs" ? "text-[10px] px-2 py-0.5" : ""} animate-scale-in`} style={{animationDuration: '300ms'}}>
-      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-70" />
+    <span title={tierDesc(tier)} className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-medium text-[12px] ${cls}`}>
       {tierLabel(tier)}
     </span>
   );

@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { safeNext, useAuth } from "@/components/layout/AuthProvider";
+import { LogoMark } from "@/components/ui/Logo";
 
 export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const params = useSearchParams();
@@ -14,6 +15,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [showPw, setShowPw] = useState(false);
   const isLogin = mode === "login";
 
   // Already signed in: skip the form.
@@ -47,29 +49,26 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
 
   return (
     <div className="min-h-[70vh] flex items-center justify-center py-6">
-      <div className="w-full max-w-[400px] rounded-[14px] border border-line bg-white p-6 sm:p-8 animate-fade-in-up">
-        <div className="mono text-[11px] tracking-[0.18em] text-ink-muted uppercase">Ascent Log</div>
-        <h1 className="text-[26px] font-semibold leading-tight mt-2">{isLogin ? "Sign in" : "Create your account"}</h1>
-        <p className="text-sm text-ink-muted mt-1">
-          {isLogin ? "Pick up your redo queue where you left it." : "Your attempts, redo queue and stats are saved to your account."}
-        </p>
+      <div className="w-full max-w-[380px] rounded-xl border border-line bg-white p-6 sm:p-8 shadow-sm animate-fade-in-up">
+        <div className="flex justify-center"><LogoMark size={40} /></div>
+        <h1 className="text-[22px] font-bold leading-tight mt-4 text-center">{isLogin ? "Sign in to Ascent Log" : "Create your account"}</h1>
 
         <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
           {!isLogin && (
             <label className="block">
-              <span className="mono text-[11px] uppercase tracking-widest text-ink-muted">Name (optional)</span>
+              <span className="text-[13px] font-medium text-ink">Name <span className="text-ink-muted font-normal">(optional)</span></span>
               <input
                 type="text"
                 autoComplete="name"
                 value={name}
                 maxLength={80}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm outline-none focus:border-ink focus:bg-white"
+                className="mt-1 w-full rounded-md border border-line-strong bg-white px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
             </label>
           )}
           <label className="block">
-            <span className="mono text-[11px] uppercase tracking-widest text-ink-muted">Email</span>
+            <span className="text-[13px] font-medium text-ink">Email</span>
             <input
               type="email"
               required
@@ -77,21 +76,34 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
               inputMode="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm outline-none focus:border-ink focus:bg-white"
+              className="mt-1 w-full rounded-md border border-line-strong bg-white px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
           </label>
           <label className="block">
-            <span className="mono text-[11px] uppercase tracking-widest text-ink-muted">Password</span>
+            <span className="text-[13px] font-medium text-ink">Password</span>
+            <div className="relative">
             <input
-              type="password"
+              type={showPw ? "text" : "password"}
               required
               minLength={isLogin ? 1 : 8}
               autoComplete={isLogin ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2.5 text-sm outline-none focus:border-ink focus:bg-white"
+              className="mt-1 w-full rounded-md border border-line-strong bg-white pl-3 pr-10 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
-            {!isLogin && <span className="mono text-[11px] text-ink-muted mt-1 block">At least 8 characters.</span>}
+            <button
+              type="button"
+              onClick={() => setShowPw((v) => !v)}
+              aria-label={showPw ? "Hide password" : "Show password"}
+              className="absolute right-2 top-1/2 -translate-y-1/2 mt-0.5 w-7 h-7 inline-flex items-center justify-center text-ink-muted hover:text-ink"
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" />
+                {showPw && <path d="M4 4l16 16" />}
+              </svg>
+            </button>
+            </div>
+            {!isLogin && <span className="text-[12px] text-ink-muted mt-1 block">8+ characters</span>}
           </label>
 
           {error && (
@@ -103,7 +115,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
           <button
             type="submit"
             disabled={busy || !email || !password}
-            className="w-full rounded-full bg-ink text-white px-5 py-2.5 text-sm font-medium hover:bg-black disabled:opacity-40 transition"
+            className="w-full rounded-md bg-accent text-white px-5 py-2.5 text-sm font-semibold hover:bg-accent-dark disabled:opacity-40 transition"
           >
             {busy ? (isLogin ? "Signing in…" : "Creating account…") : isLogin ? "Sign in" : "Create account"}
           </button>
@@ -111,7 +123,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
 
         <div className="mt-5 text-sm text-ink-muted text-center">
           {isLogin ? "New here? " : "Already have an account? "}
-          <Link href={otherHref} className="text-ink underline decoration-dotted">
+          <Link href={otherHref} className="text-accent font-medium hover:underline">
             {isLogin ? "Create an account" : "Sign in"}
           </Link>
         </div>

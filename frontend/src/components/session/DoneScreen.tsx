@@ -3,6 +3,8 @@ import Link from "next/link";
 import type { Attempt } from "@/lib/api";
 import { useMastery } from "@/lib/queries";
 import { fmt } from "@/lib/sessionKeys";
+import TierBadge from "@/components/ui/TierBadge";
+import MasteryDots from "@/components/ui/MasteryDots";
 
 interface Props {
   result: Attempt;
@@ -14,30 +16,21 @@ export function DoneScreen({ result, onLogAnother }: Props) {
   const m = (data ?? []).find((x) => x.problem_id === result.problem_id);
   const clean = result.outcome === "solved" && (result.tier_reached ?? 4) <= 1;
 
-  let headline = "Redo scheduled by tier.";
-  if (m?.mastered) headline = "Mastered. This problem leaves your redo queue for good.";
-  else if (m) {
-    const left = m.remaining;
-    headline = clean
-      ? `Clean redo counted. ${left} more clean redo${left === 1 ? "" : "s"} to master it.`
-      : `Redo scheduled. Master it with ${m.required} clean redo${m.required === 1 ? "" : "s"} (solved at Tier 0–1).`;
-  }
+  let headline = "Redo scheduled";
+  if (m?.mastered) headline = "Mastered: off the redo queue";
+  else if (m) headline = clean ? `Clean redo counted · ${m.remaining} to go` : `Redo scheduled · ${m.required} clean redos to master`;
 
   return (
     <div className="max-w-[720px] mx-auto px-4 py-8 sm:py-12">
-      <div className="rounded-[14px] border border-line bg-white p-6 sm:p-8 text-center animate-fade-in-up">
-        <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Entry logged</div>
-        <h2 className="text-[22px] sm:text-[24px] font-serif font-semibold mt-2">
-          {result.problem_title || `Problem #${result.problem_id}`} — Tier {result.tier_reached}
+      <div className="rounded-xl border border-line bg-white p-6 sm:p-8 text-center animate-fade-in-up">
+        <svg className="mx-auto" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1A7F37" strokeWidth="1.6" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.6 2.5L16 9.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        <h2 className="text-[22px] font-bold mt-3 flex items-center justify-center gap-2 flex-wrap">
+          {result.problem_title || `Problem #${result.problem_id}`} <TierBadge tier={result.tier_reached} size="xs" />
         </h2>
-        <p className="text-sm text-ink mt-3">{isLoading ? "Updating your progress…" : headline}</p>
+        <p className="text-sm text-ink-muted mt-2">{isLoading ? "Updating your progress…" : headline}</p>
 
         {m && (
-          <div className="mt-4 flex items-center justify-center gap-1.5" aria-label={`${Math.min(m.done, m.required)} of ${m.required} clean redos`}>
-            {Array.from({ length: m.required }, (_, i) => (
-              <span key={i} className={`h-2.5 w-2.5 rounded-full ${i < m.done ? "bg-emerald-500" : "bg-stone-300"}`} />
-            ))}
-          </div>
+          <div className="mt-3 flex justify-center"><MasteryDots done={m.done} required={m.required} /></div>
         )}
 
         <dl className="mt-6 grid grid-cols-3 gap-2 text-left">
@@ -46,21 +39,19 @@ export function DoneScreen({ result, onLogAnother }: Props) {
             ["Intake", fmt(result.intake_seconds ?? 0)],
             ["Solve", fmt(result.solve_seconds ?? 0)],
           ].map(([k, v]) => (
-            <div key={k} className="rounded-xl border border-line bg-paper px-3 py-2">
-              <dt className="mono text-[10px] uppercase tracking-widest text-ink-muted">{k}</dt>
+            <div key={k} className="rounded-lg border border-line px-3 py-2">
+              <dt className="text-[12px] text-ink-muted">{k}</dt>
               <dd className="text-sm font-medium capitalize mt-0.5">{v}</dd>
             </div>
           ))}
         </dl>
 
-        <p className="mono text-[11px] text-ink-muted mt-4">No streaks to break — missed days just shift forward.</p>
-
         <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
-          <button onClick={onLogAnother} className="rounded-full border border-line px-5 py-2 text-sm hover:bg-paper">
+          <button onClick={onLogAnother} className="rounded-md border border-line-strong px-5 py-2 text-sm font-medium hover:bg-paper">
             Log another
           </button>
-          <Link href="/redo" className="rounded-full bg-ink text-white px-5 py-2 text-sm hover:bg-black">
-            View redo queue →
+          <Link href="/redo" className="rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark">
+            Redo queue
           </Link>
         </div>
       </div>

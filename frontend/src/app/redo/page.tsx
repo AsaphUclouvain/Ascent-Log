@@ -10,7 +10,7 @@ import { SnoozeDrawer } from "@/components/redo/SnoozeDrawer";
 import { QueueSection } from "@/components/redo/QueueSection";
 import { QueueCard } from "@/components/redo/QueueCard";
 import { EmptyState } from "@/components/redo/EmptyState";
-import { AllClearState, SchedulingPrincipleNote } from "@/components/redo/AllClearState";
+import { AllClearState } from "@/components/redo/AllClearState";
 import { useRedoBuckets } from "@/hooks/useRedoBuckets";
 import { capDaysForTier } from "@/lib/redo/rules";
 import type { ListFilter, RedoItem, SnoozeDraft, StatusTab } from "@/lib/redo/types";
@@ -38,6 +38,7 @@ export default function RedoQueue() {
     tier_at_creation?: number; status?: string | null; snoozed_count?: number | null;
     reason?: string | null; problem_id?: number; problem_title?: string;
     difficulty?: string; patterns?: string[];
+    mastery_required?: number | null; mastery_done?: number | null;
   }): RedoItem => ({
     id: r.id,
     attempt_id: r.attempt_id,
@@ -51,6 +52,8 @@ export default function RedoQueue() {
     problem_title: r.problem_title ?? "",
     difficulty: r.difficulty ?? "",
     patterns: r.patterns,
+    mastery_required: r.mastery_required,
+    mastery_done: r.mastery_done,
   });
   const active = useMemo<RedoItem[]>(() => (activeData ?? []).map(toRedoItem), [activeData]);
   const allWithCompleted = useMemo<RedoItem[]>(() => (completedData ?? []).map(toRedoItem), [completedData]);
@@ -61,7 +64,12 @@ export default function RedoQueue() {
 
   const errorMsg = (errActive as any)?.message || actionError;
   const isLoading = loadingActive || (activeTab === "completed" && loadingCompleted);
-  const showSection = (tab: Exclude<StatusTab, "all">) => activeTab === "all" || activeTab === tab;
+  const showSection = (tab: Exclude<StatusTab, "all">) => {
+    if (activeTab === tab) return true;
+    if (activeTab !== "all") return false;
+    const n = { ready: ready.length, upcoming: upcoming.length, snoozed: snoozed.length, completed: completed.length }[tab];
+    return tab === "ready" ? active.length > 0 : n > 0;
+  };
 
   const handleComplete = (id: number) => {
     completeMut.mutate(id, { onError: (e: any) => setActionError(e.message || String(e)) });
@@ -75,7 +83,7 @@ export default function RedoQueue() {
     if (!snoozeDraft) return;
     const { id, days, reason } = snoozeDraft;
     if (!reason.trim()) {
-      setActionError("Add a short reason — snoozing is intentional, not arbitrary.");
+      setActionError("Add a short reason.");
       return;
     }
     snoozeMut.mutate(
@@ -100,15 +108,18 @@ export default function RedoQueue() {
   }
 
   return (
-    <div className="space-y-6 max-w-[860px]">
-      <QueueHeader />
-      <ListFilterBar value={listFilter} onChange={setListFilter} />
+    <div className="space-y-4 max-w-[960px]">
+      <div className="flex items-center gap-3">
+        <QueueHeader />
+        <div className="flex-1" />
+        <ListFilterBar value={listFilter} onChange={setListFilter} />
+      </div>
       <StatusTabs
         active={activeTab}
         onChange={setActiveTab}
         tabs={[
-          { id: "all", label: "All active", count: counts.totalActive },
-          { id: "ready", label: "Ready", count: counts.ready },
+          { id: "all", label: "All", count: counts.totalActive },
+          { id: "ready", label: "Due", count: counts.ready },
           { id: "upcoming", label: "Upcoming", count: counts.upcoming },
           { id: "snoozed", label: "Snoozed", count: counts.snoozed },
           { id: "completed", label: "Completed", count: counts.completed },
@@ -122,7 +133,7 @@ export default function RedoQueue() {
           <SkeletonList rows={2} />
         </div>
       ) : (
-        <div className="space-y-8">
+        <div className="space-y-4">
           {snoozeDraft && (
             <SnoozeDrawer
               draft={snoozeDraft}
@@ -136,15 +147,13 @@ export default function RedoQueue() {
 
           {showSection("ready") && (
             <QueueSection
-              title="Ready — due today or earlier"
-              hint={<span className="mono text-[11px] text-ink-muted">gentle nudge, highest tier first</span>}
-              countLabel={`${ready.length} ready`}
-              className="animate-fade-in-up stagger-2"
+              title="Due"
+              countLabel={`${ready.length}`}
             >
               {ready.length === 0 ? (
-                <EmptyState className="bg-paper py-8 text-sm">Nothing due right now. Upcoming and snoozed are waiting quietly.</EmptyState>
+                <EmptyState label="Nothing due" />
               ) : (
-                <div className="space-y-2">
+                <div>
                   {ready.map((r, idx) => (
                     <QueueCard key={r.id} item={r} index={idx} tone="ready" onComplete={handleComplete} onSnooze={() => openSnooze(r.id, r.tier_at_creation)} />
                   ))}
@@ -154,11 +163,11 @@ export default function RedoQueue() {
           )}
 
           {showSection("upcoming") && (
-            <QueueSection title="Coming up — keep in periphery" countLabel={`${upcoming.length} upcoming`} className="animate-fade-in-up stagger-3">
+            <QueueSection title="Upcoming" countLabel={`${upcoming.length}`}>
               {upcoming.length === 0 ? (
-                <EmptyState className="bg-white py-6 text-xs">No future items. New attempts will schedule here.</EmptyState>
+                <EmptyState kind="list" />
               ) : (
-                <div className="space-y-2">
+                <div>
                   {upcoming.map((r, idx) => (
                     <QueueCard key={r.id} item={r} index={idx} tone="upcoming" onComplete={handleComplete} onSnooze={() => openSnooze(r.id, r.tier_at_creation)} />
                   ))}
@@ -169,14 +178,13 @@ export default function RedoQueue() {
 
           {showSection("snoozed") && (
             <QueueSection
-              title="Snoozed — intentional pause"
-              hint={<span className="mono text-[11px] text-ink-muted hidden sm:inline">counts toward audit, due date shifted forward</span>}
-              countLabel={`${snoozed.length} snoozed`}
+              title="Snoozed"
+              countLabel={`${snoozed.length}`}
             >
               {snoozed.length === 0 ? (
-                <EmptyState className="bg-paper py-6 text-xs">No snoozed items. When you snooze, the reason stays visible here.</EmptyState>
+                <EmptyState kind="list" />
               ) : (
-                <div className="space-y-2">
+                <div>
                   {snoozed.map((r, idx) => (
                     <QueueCard
                       key={r.id}
@@ -195,22 +203,18 @@ export default function RedoQueue() {
 
           {showSection("completed") && (
             <QueueSection
-              title="Completed — quiet history"
-              hint={<span className="mono text-[11px] text-ink-muted hidden sm:inline">excluded by default, shown for auditability</span>}
-              countLabel={`${completed.length} completed`}
+              title="Completed"
+              countLabel={`${completed.length}`}
             >
               {completed.length === 0 ? (
-                <EmptyState className="bg-white py-6 text-xs">
-                  No completed revisits yet. Marking Done keeps history without polluting the active queue.
-                  <div className="mt-2 mono text-[11px] text-ink-muted">Use &ldquo;All active&rdquo; to stay in the calm active view.</div>
-                </EmptyState>
+                <EmptyState kind="attempts" />
               ) : (
-                <div className="space-y-2 opacity-95">
+                <div>
                   {completed.slice(0, activeTab === "completed" ? 50 : 5).map((r, idx) => (
                     <QueueCard key={r.id} item={r} index={idx} tone="completed" onComplete={() => {}} onSnooze={() => {}} isCompleted />
                   ))}
                   {activeTab === "all" && completed.length > 5 && (
-                    <button onClick={() => setActiveTab("completed")} className="mono text-xs text-ink-muted underline decoration-dotted hover:text-ink">
+                    <button onClick={() => setActiveTab("completed")} className="w-full py-2 text-[13px] text-ink-muted hover:text-accent">
                       Show all {completed.length} completed →
                     </button>
                   )}
@@ -223,7 +227,6 @@ export default function RedoQueue() {
         </div>
       )}
 
-      <SchedulingPrincipleNote />
     </div>
   );
 }

@@ -14,20 +14,13 @@ interface Props {
 
 export function ListFilterBar({ value, onChange }: Props) {
   return (
-    <div className="flex flex-wrap items-center gap-2 animate-fade-in-up stagger-1">
-      <span className="mono text-[11px] text-ink-muted">List:</span>
-      {OPTIONS.map((opt) => (
-        <button
-          key={opt.value}
-          onClick={() => onChange(opt.value)}
-          className={`rounded-full px-3 py-1 text-xs mono border transition ${
-            value === opt.value ? "bg-ink text-white border-ink" : "bg-white border-line hover:bg-paper"
-          }`}
-        >
-          {opt.label}
-        </button>
-      ))}
-      <span className="mono text-[11px] text-ink-muted ml-1 hidden sm:inline">Pre-interview: focus NeetCode 150 alone.</span>
-    </div>
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value as ListFilter)}
+      aria-label="List"
+      className="rounded-md border border-line-strong bg-white px-2.5 py-1.5 text-[13px]"
+    >
+      {OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
   );
 }

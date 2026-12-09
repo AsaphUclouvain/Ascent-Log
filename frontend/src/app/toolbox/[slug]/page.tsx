@@ -8,8 +8,9 @@ import { SkeletonBox, SkeletonList } from "@/components/ui/Skeleton";
 import CodeEditor from "@/components/problems/CodeEditor";
 import Markdown from "@/components/markdown/Markdown";
 import CodeBlock from "@/components/markdown/CodeBlock";
+import EmptyIcon from "@/components/ui/EmptyIcon";
 
-const TABS = ["Understand", "Implement", "History"] as const;
+const TABS = ["Learn", "History"] as const;
 type Tab = (typeof TABS)[number];
 
 function fmtVal(v: any) {
@@ -31,15 +32,14 @@ function fmtDate(iso?: string | null) {
 
 export default function ToolboxTopicPage({ params }: { params: { slug: string } }) {
   const slug = decodeURIComponent(params.slug);
-  const [tab, setTab] = useState<Tab>("Understand");
+  const [tab, setTab] = useState<Tab>("Learn");
   const { data: topic, isLoading, error, refetch } = useToolboxTopic(slug);
   const { data: attempts, isLoading: histLoading, error: histError, refetch: refetchHist } = useToolboxAttempts(tab === "History" ? slug : null);
 
   const [code, setCode] = useState("");
   const [codeInit, setCodeInit] = useState(false);
   const [runResult, setRunResult] = useState<ToolboxRunResult | null>(null);
-  const [showRef, setShowRef] = useState(false);
-  const [confidence, setConfidence] = useState(3);
+    const [confidence, setConfidence] = useState(3);
   const [note, setNote] = useState("");
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
@@ -67,7 +67,7 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
       { slug, code, confidence, note: note.trim() || undefined },
       {
         onSuccess: (a) => {
-          setSavedMsg(a.passed ? "Recorded — passed." : "Recorded — needs review next time.");
+          setSavedMsg(a.passed ? "Saved: passed" : "Saved: review next time");
           setRunResult(null);
         },
       }
@@ -77,7 +77,7 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
   if (error) {
     return (
       <div className="space-y-4">
-        <Link href="/toolbox" className="mono text-xs text-ink-muted hover:text-ink">← Toolbox</Link>
+        <Link href="/toolbox" className="text-[13px] text-ink-muted hover:text-ink">← Toolbox</Link>
         <ApiErrorBanner error={(error as any).message || String(error)} onRetry={() => refetch()} />
       </div>
     );
@@ -95,237 +95,198 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
 
   const lastRunPassed = runResult && runResult.status === "ok" && runResult.passed === runResult.total && runResult.total > 0;
 
+  const status = runResult
+    ? runResult.status === "ok"
+      ? `${runResult.passed}/${runResult.total} passed`
+      : { syntax_error: "Syntax error", timeout: "Timed out", rejected: "Not allowed" }[runResult.status as string] ?? "Runtime error"
+    : null;
+
   return (
-    <div className="space-y-5">
-      <div className="animate-fade-in-up">
-        <Link href="/toolbox" className="mono text-xs text-ink-muted hover:text-ink">← Toolbox</Link>
-        <div className="mono text-[11px] tracking-[0.18em] uppercase text-ink-muted mt-2">{topic.category}</div>
-        <h1 className="text-[26px] font-serif font-semibold leading-none mt-1">{topic.name}</h1>
-        <Markdown value={topic.description} className="text-sm text-ink-muted mt-2 max-w-[70ch]" />
-        <div className="mono text-[11px] text-ink-muted mt-2">
-          Status: <span className="text-ink">{topic.status ?? "New"}</span> • {topic.attempts_count ?? 0} attempt{(topic.attempts_count ?? 0) !== 1 ? "s" : ""}
-        </div>
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Link href="/toolbox" className="text-[13px] text-ink-muted hover:text-ink">Toolbox</Link>
+        <span className="text-ink-muted">/</span>
+        <h1 className="text-[20px] font-bold">{topic.name}</h1>
+        <span className="rounded-full bg-[#EFF1F3] px-2 py-0.5 text-[12px] text-ink-muted">{topic.category}</span>
+        <span className="text-[12px] text-ink-muted ml-auto">{topic.status ?? "New"} · {topic.attempts_count ?? 0} tries</span>
       </div>
 
-      <div className="flex gap-1.5 border-b border-line" role="tablist" aria-label="Topic sections">
-        {TABS.map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`px-4 py-2 text-sm transition relative ${
-              tab === t ? "text-ink font-medium" : "text-ink-muted hover:text-ink"
-            }`}
-          >
-            {t}
-            {tab === t && <span className="absolute bottom-[-1px] left-2 right-2 h-[2px] bg-ink rounded-full" />}
-          </button>
-        ))}
-      </div>
-
-      {tab === "Understand" && (
-        <div className="space-y-4 animate-fade-in" role="tabpanel">
-          <section className="rounded-[14px] border border-line bg-white p-5">
-            <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Contract</div>
-            <Markdown value={topic.contract} className="mono text-[13px] mt-2 bg-paper border border-line rounded-xl p-3" />
-          </section>
-          <div className="grid md:grid-cols-2 gap-4">
-            <section className="rounded-[14px] border border-line bg-white p-5">
-              <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">When to recognize it</div>
-              <Markdown value={topic.recognition} className="text-sm leading-relaxed mt-2" />
-            </section>
-            <section className="rounded-[14px] border border-line bg-white p-5">
-              <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Key invariant</div>
-              <Markdown value={topic.invariant} className="text-sm leading-relaxed mt-2" />
-            </section>
-          </div>
-          <section className="rounded-[14px] border border-line bg-white p-5">
-            <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Complexity</div>
-            <Markdown value={topic.complexity} className="mono text-[13px] mt-2" />
-          </section>
-          <section className="rounded-[14px] border border-line bg-white p-5">
-            <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Small examples</div>
-            <div className="mt-2 space-y-2">
-              {topic.examples.map((e) => (
-                <div key={e.title}>
-                  <div className="text-sm font-medium">{e.title}</div>
-                  <CodeBlock code={e.code} language="python" className="mt-1" wrap />
-                </div>
-              ))}
-            </div>
-          </section>
-          <section className="rounded-[14px] border border-line bg-white p-5">
-            <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Reference implementation</div>
-            <CodeBlock code={topic.reference ?? ""} language="python" className="mt-2" />
-          </section>
-          <section className="rounded-[14px] border border-line bg-white p-5">
-            <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Common mistakes</div>
-            <ul className="mt-2 space-y-1.5 list-disc pl-5 text-sm text-ink-muted">
-              {topic.mistakes.map((m) => (
-                <li key={m}><Markdown value={m} /></li>
-              ))}
-            </ul>
-          </section>
-        </div>
-      )}
-
-      {tab === "Implement" && (
-        <div className="space-y-4 animate-fade-in" role="tabpanel">
-          <section className="rounded-[14px] border border-line bg-white p-5">
-            <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Exercise</div>
-            <Markdown value={topic.prompt} className="text-sm leading-relaxed mt-2" />
-            <CodeBlock code={topic.signature} language="python" className="mt-2" wrap />
-            {topic.prelude ? (
-              <p className="mono text-[11px] text-ink-muted mt-2">Helpers are preloaded in the test runner (e.g. ListNode/build_list/to_list, TreeNode/build_tree).</p>
-            ) : null}
-          </section>
-
-          <section className="rounded-[14px] border border-line bg-white p-5">
-            <div className="flex items-center justify-between gap-2">
-              <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Your implementation</div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => { setCode(topic.starter); setRunResult(null); }}
-                  className="rounded-full border border-line bg-paper px-3 py-1 text-xs mono hover:bg-white transition"
-                >
-                  Reset
-                </button>
-                <button
-                  onClick={() => setShowRef((v) => !v)}
-                  className="rounded-full border border-line bg-paper px-3 py-1 text-xs mono hover:bg-white transition"
-                >
-                  {showRef ? "Hide reference" : "Show reference"}
-                </button>
-              </div>
-            </div>
-            <CodeEditor
-              value={code}
-              onChange={(s: string) => setCode(s)}
-              height={"full"}
-              width={"full"}
-            />
-            {showRef && (
-              <CodeBlock code={topic.reference ?? ""} language="python" className="mt-3" />
-            )}
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="grid lg:grid-cols-2 gap-4 items-start">
+        {/* Left: what to know */}
+        <section className="rounded-lg border border-line bg-white overflow-hidden lg:sticky lg:top-[68px] lg:max-h-[calc(100dvh-88px)] flex flex-col">
+          <div className="flex gap-1 border-b border-line px-3 bg-[#FBFBFC]" role="tablist" aria-label="Topic sections">
+            {TABS.map((t) => (
               <button
-                onClick={onRun}
-                disabled={run.isPending}
-                className="rounded-full bg-ink text-white px-5 py-2 text-sm font-medium hover:bg-black transition disabled:opacity-50"
+                key={t}
+                role="tab"
+                aria-selected={tab === t}
+                onClick={() => setTab(t)}
+                className={`px-2.5 py-2 text-[13px] relative ${tab === t ? "text-ink font-semibold" : "text-ink-muted hover:text-ink"}`}
               >
-                {run.isPending ? "Running…" : "Run Tests"}
+                {t}
+                {tab === t && <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-accent" />}
               </button>
-              <span className="mono text-[11px] text-ink-muted">Runs {topic.tests.length} small tests in an isolated sandbox.</span>
-            </div>
-            {run.isError && (
-              <div className="mono text-xs text-red-900 bg-red-50 border border-red-200 rounded-xl p-3 mt-3 whitespace-pre-wrap">
-                {(run.error as any)?.message || "Run failed."}
-              </div>
-            )}
-            {runResult && (
-              <div className="mt-3 rounded-xl border border-line overflow-hidden">
-                <div className={`px-3 py-2 mono text-xs border-b border-line ${lastRunPassed ? "tier-0" : "tier-4"}`}>
-                  {runResult.status === "ok"
-                    ? `${runResult.passed}/${runResult.total} tests passed`
-                    : runResult.status === "syntax_error"
-                      ? "Syntax error"
-                      : runResult.status === "timeout"
-                        ? "Timed out"
-                        : runResult.status === "rejected"
-                          ? "Not allowed"
-                          : "Runtime error"}
-                  {runResult.message && runResult.status !== "ok" ? ` — ${runResult.message}` : ""}
-                </div>
-                {runResult.results.length > 0 && (
-                  <div className="divide-y divide-line bg-white">
-                    {runResult.results.map((r) => (
-                      <div key={r.name} className="px-3 py-2 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
-                        <span className="mono text-xs w-6 shrink-0">{r.passed ? "✓" : "✗"}</span>
-                        <span className="text-sm flex-1">{r.name}</span>
-                        <span className="mono text-[11px] text-ink-muted">
-                          {r.error ? r.error : r.passed ? fmtVal(r.actual) : `expected ${fmtVal(r.expected)}, got ${fmtVal(r.actual)}`}
-                        </span>
+            ))}
+          </div>
+
+          {tab === "Learn" && (
+            <div className="p-4 overflow-y-auto text-[14px]" role="tabpanel">
+              <h3 className="text-[13px] font-semibold">What you write</h3>
+              <CodeBlock code={topic.signature} language="python" className="mt-1.5" wrap />
+              <Markdown value={topic.prompt} className="leading-relaxed mt-2" />
+              {topic.prelude ? <p className="text-[12px] text-ink-muted mt-1" title="ListNode/build_list/to_list, TreeNode/build_tree">Helpers preloaded</p> : null}
+
+              <h3 className="text-[13px] font-semibold mt-5">Spot it when</h3>
+              <Markdown value={topic.recognition} className="leading-relaxed mt-1" />
+
+              <h3 className="text-[13px] font-semibold mt-5">The rule that keeps it correct</h3>
+              <Markdown value={topic.invariant} className="leading-relaxed mt-1" />
+
+              <h3 className="text-[13px] font-semibold mt-5">Cost</h3>
+              <Markdown value={topic.complexity} className="mono text-[13px] mt-1" />
+
+              {topic.examples.length > 0 && (
+                <>
+                  <h3 className="text-[13px] font-semibold mt-5">Examples</h3>
+                  <div className="mt-1 space-y-2">
+                    {topic.examples.map((e) => (
+                      <div key={e.title}>
+                        <div className="text-[13px] text-ink-muted">{e.title}</div>
+                        <CodeBlock code={e.code} language="python" className="mt-1" wrap />
                       </div>
                     ))}
                   </div>
-                )}
-              </div>
-            )}
+                </>
+              )}
+
+              {topic.mistakes.length > 0 && (
+                <>
+                  <h3 className="text-[13px] font-semibold mt-5">Common mistakes</h3>
+                  <ul className="mt-1 space-y-1 list-disc pl-5 text-ink-muted">
+                    {topic.mistakes.map((m) => <li key={m}><Markdown value={m} /></li>)}
+                  </ul>
+                </>
+              )}
+
+              <details className="mt-5 group">
+                <summary className="cursor-pointer text-[13px] font-semibold text-ink-muted hover:text-ink">Show solution</summary>
+                <CodeBlock code={topic.reference ?? ""} language="python" className="mt-2" />
+              </details>
+            </div>
+          )}
+
+          {tab === "History" && (
+            <div className="p-4 overflow-y-auto space-y-3" role="tabpanel">
+              {histError ? (
+                <ApiErrorBanner error={(histError as any).message || String(histError)} onRetry={() => refetchHist()} />
+              ) : histLoading ? (
+                <SkeletonList rows={4} />
+              ) : !attempts || attempts.length === 0 ? (
+                <EmptyIcon kind="attempts" label="No tries yet" />
+              ) : (
+                attempts.map((a) => (
+                  <div key={a.id} className="rounded-lg border border-line p-3">
+                    <div className="flex flex-wrap items-center gap-2 justify-between">
+                      <span className={`text-[12px] font-medium border rounded-md px-2 py-0.5 ${a.passed ? "tier-0" : "tier-4"}`}>{a.passed ? "Passed" : "Failed"}</span>
+                      <span className="text-[12px] text-ink-muted">confidence {a.confidence ?? "—"}/5 · {fmtDate(a.created_at)}</span>
+                    </div>
+                    {a.note && <p className="text-sm mt-2">{a.note}</p>}
+                    {a.submitted_code && <CodeBlock code={a.submitted_code} language="python" className="mt-2" maxHeight="200px" />}
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Right: write it */}
+        <div className="space-y-4">
+          <section className="rounded-lg border border-line bg-white overflow-hidden">
+            <div className="flex items-center gap-2 px-3 h-10 border-b border-line bg-[#FBFBFC]">
+              <span className="text-[13px] font-semibold">Code</span>
+              <span className="text-[12px] text-ink-muted">Python</span>
+              <button
+                onClick={() => { setCode(topic.starter); setRunResult(null); }}
+                className="ml-auto rounded-md px-2 py-1 text-[12px] text-ink-muted hover:text-ink hover:bg-paper"
+                title="Reset to starter code"
+              >
+                Reset
+              </button>
+            </div>
+            <div className="p-2">
+              <CodeEditor value={code} onChange={(v: string) => setCode(v)} height={"full"} width={"full"} />
+            </div>
           </section>
 
-          <section className="rounded-[14px] border border-line bg-white p-5">
-            <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Record practice attempt</div>
-            <div className="mt-3 flex flex-col sm:flex-row gap-3 sm:items-end">
-              <label className="text-sm">
-                <span className="mono text-[11px] text-ink-muted block mb-1">Confidence (1–5)</span>
-                <select
-                  value={confidence}
-                  onChange={(e) => setConfidence(Number(e.target.value))}
-                  className="rounded-xl border border-line bg-paper px-3 py-2 text-sm outline-none focus:bg-white focus:border-ink"
-                >
-                  {[1, 2, 3, 4, 5].map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
-              <label className="text-sm flex-1">
-                <span className="mono text-[11px] text-ink-muted block mb-1">Note (optional, short)</span>
-                <input
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  maxLength={500}
-                  placeholder="e.g. forgot the <= bound"
-                  className="w-full rounded-xl border border-line bg-paper px-3 py-2 text-sm outline-none focus:bg-white focus:border-ink"
-                />
-              </label>
+          <section className="rounded-lg border border-line bg-white overflow-hidden">
+            <div className="flex items-center gap-2 px-3 h-11 border-b border-line">
+              <span className="text-[13px] font-semibold">Tests</span>
+              {status ? (
+                <span className={`text-[12px] font-medium ${lastRunPassed ? "text-[#1A7F37]" : "text-[#CF222E]"}`}>{status}</span>
+              ) : (
+                <span className="text-[12px] text-ink-muted">{topic.tests.length}</span>
+              )}
+              <button
+                onClick={onRun}
+                disabled={run.isPending}
+                className="ml-auto rounded-md border border-line-strong bg-white px-3 py-1 text-[13px] font-medium hover:bg-paper disabled:opacity-50"
+              >
+                {run.isPending ? "Running…" : "Run"}
+              </button>
+            </div>
+            {run.isError && (
+              <div className="text-[13px] text-[#CF222E] bg-[#FFEBE9] px-3 py-2 whitespace-pre-wrap">{(run.error as any)?.message || "Run failed."}</div>
+            )}
+            {runResult?.message && runResult.status !== "ok" && (
+              <div className="mono text-[12px] text-[#CF222E] bg-[#FFEBE9] px-3 py-2 whitespace-pre-wrap">{runResult.message}</div>
+            )}
+            {runResult && runResult.results.length > 0 ? (
+              <div className="divide-y divide-line">
+                {runResult.results.map((r) => (
+                  <div key={r.name} className="px-3 py-2 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-3">
+                    <span className={`text-[13px] w-4 shrink-0 ${r.passed ? "text-[#1A7F37]" : "text-[#CF222E]"}`}>{r.passed ? "✓" : "✗"}</span>
+                    <span className="text-[13px] flex-1">{r.name}</span>
+                    <span className="mono text-[11px] text-ink-muted break-all">
+                      {r.error ? r.error : r.passed ? fmtVal(r.actual) : `expected ${fmtVal(r.expected)}, got ${fmtVal(r.actual)}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : !runResult && !run.isError ? (
+              <EmptyIcon kind="code" size={28} className="py-5" />
+            ) : null}
+          </section>
+
+          <section className="rounded-lg border border-line bg-white p-3">
+            <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+              <div className="flex items-center gap-1" title="How sure you felt">
+                <span className="text-[12px] text-ink-muted mr-1">Confidence</span>
+                {[1, 2, 3, 4, 5].map((c) => (
+                  <button key={c} onClick={() => setConfidence(c)} className={`w-7 h-7 rounded-md border text-xs font-medium ${confidence === c ? "bg-ink text-white border-ink" : "bg-white border-line-strong hover:bg-paper"}`}>{c}</button>
+                ))}
+              </div>
+              <input
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+                maxLength={500}
+                placeholder="Note"
+                aria-label="Note"
+                className="flex-1 min-w-0 rounded-md border border-line-strong bg-white px-3 py-1.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+              />
               <button
                 onClick={onRecord}
                 disabled={record.isPending || !code.trim()}
-                className="rounded-full border border-ink bg-white px-5 py-2 text-sm font-medium hover:bg-paper transition disabled:opacity-50"
+                title="The server re-runs your code and records pass or fail"
+                className="rounded-md bg-accent text-white px-4 py-1.5 text-sm font-semibold hover:bg-accent-dark disabled:opacity-50"
               >
-                {record.isPending ? "Saving…" : "Record attempt"}
+                {record.isPending ? "Saving…" : "Submit"}
               </button>
             </div>
-            <p className="mono text-[11px] text-ink-muted mt-2">The server re-runs your code and records pass/fail itself.</p>
-            {record.isError && (
-              <div className="mono text-xs text-red-900 bg-red-50 border border-red-200 rounded-xl p-3 mt-3 whitespace-pre-wrap">
-                {(record.error as any)?.message || "Save failed."}
-              </div>
-            )}
-            {savedMsg && <div className="mono text-xs mt-3 text-ink">{savedMsg}</div>}
+            {record.isError && <div className="text-[13px] text-[#CF222E] mt-2 whitespace-pre-wrap">{(record.error as any)?.message || "Save failed."}</div>}
+            {savedMsg && <div className="text-[13px] mt-2 text-ink-muted">{savedMsg}</div>}
           </section>
         </div>
-      )}
-
-      {tab === "History" && (
-        <div className="space-y-3 animate-fade-in" role="tabpanel">
-          {histError ? (
-            <ApiErrorBanner error={(histError as any).message || String(histError)} onRetry={() => refetchHist()} />
-          ) : histLoading ? (
-            <SkeletonList rows={4} />
-          ) : !attempts || attempts.length === 0 ? (
-            <div className="rounded-[14px] border border-dashed border-line bg-paper py-12 text-center mono text-sm text-ink-muted">
-              No attempts yet — write it from memory in Implement.
-            </div>
-          ) : (
-            attempts.map((a) => (
-              <div key={a.id} className="rounded-[14px] border border-line bg-white p-4">
-                <div className="flex flex-wrap items-center gap-2 justify-between">
-                  <span className={`mono text-[11px] border rounded-full px-2 py-0.5 ${a.passed ? "tier-0" : "tier-4"}`}>
-                    {a.passed ? "Passed" : "Failed"}
-                  </span>
-                  <span className="mono text-[11px] text-ink-muted">confidence {a.confidence ?? "—"}/5 • {fmtDate(a.created_at)}</span>
-                </div>
-                {a.note && <p className="text-sm mt-2">{a.note}</p>}
-                {a.submitted_code && (
-                  <CodeBlock code={a.submitted_code} language="python" className="mt-2" maxHeight="200px" />
-                )}
-              </div>
-            ))
-          )}
-        </div>
-      )}
+      </div>
     </div>
   );
 }

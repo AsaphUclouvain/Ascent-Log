@@ -15,11 +15,6 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <>
-      <main className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 page-enter">{children}</main>
-      <footer className="max-w-[1200px] mx-auto px-6 py-8 text-center text-xs mono text-ink-muted border-t border-line mt-12 animate-fade-in stagger-5">
-        <span className="tracking-wide">ASCENT LOG</span> — field journal, not leaderboard. No streaks. No guilt. Just deliberate practice.
-      </footer>
-    </>
+    <main className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 page-enter">{children}</main>
   );
 }

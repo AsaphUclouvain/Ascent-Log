@@ -6,9 +6,10 @@ import { useReview, useRedoQueue } from "@/lib/queries";
 import { styleLeetCodeDescriptionHtml } from "@/lib/styleLeetCodeDescriptionHtml";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import TierBadge from "@/components/ui/TierBadge";
+import EmptyIcon from "@/components/ui/EmptyIcon";
+import Markdown from "@/components/markdown/Markdown";
 import { SkeletonBox, SkeletonLine } from "@/components/ui/Skeleton";
 import CodeBlock from "@/components/markdown/CodeBlock";
-import InlineCode from "@/components/markdown/InlineCode";
 
 function formatSeconds(s?: number | null) {
   if (s == null) return "—";
@@ -30,6 +31,7 @@ export default function ReviewPage() {
   const initialAttemptId = searchParams.get("attempt_id") ? Number(searchParams.get("attempt_id")) : null;
 
   const [selectedAttemptId, setSelectedAttemptId] = useState<number | null>(initialAttemptId);
+  const [paneState, setPaneState] = useState<"approach" | "code">("approach");
 
   // keep URL in sync when selector changes (shallow, no scroll)
   useEffect(() => {
@@ -102,7 +104,7 @@ export default function ReviewPage() {
   }, [nextInQueue]);
 
   if (Number.isNaN(problemId)) {
-    return <div className="mono text-sm text-ink-muted py-12 text-center">Invalid problem id.</div>;
+    return <EmptyIcon kind="search" label="Invalid problem" />;
   }
 
   if (isLoading) {
@@ -113,12 +115,12 @@ export default function ReviewPage() {
           <SkeletonBox className="h-4 w-48" />
         </div>
         <div className="grid lg:grid-cols-2 gap-6 items-start">
-          <div className="rounded-[14px] border border-line bg-white p-5">
+          <div className="rounded-lg border border-line bg-white p-5">
             <SkeletonLine w="50%" />
             <SkeletonBox className="h-[340px] mt-4" />
             <SkeletonLine w="90%" className="mt-3" />
           </div>
-          <div className="rounded-[14px] border border-line bg-white p-5">
+          <div className="rounded-lg border border-line bg-white p-5">
             <SkeletonLine w="40%" />
             <SkeletonBox className="h-[220px] mt-3" />
             <SkeletonLine w="70%" className="mt-4" />
@@ -137,182 +139,120 @@ export default function ReviewPage() {
   }
 
   if (!problem) {
-    return <div className="mono text-sm text-ink-muted py-12 text-center">Problem not found.</div>;
+    return <EmptyIcon kind="search" label="Not found" />;
   }
 
   const hasAttempt = !!attempt;
+  const pane = paneState;
+  const setPane = setPaneState;
   const selectorIds = allIds.length > 0 ? allIds : (attempt ? [attempt.id] : []);
 
+  const tabBtn = (t: "approach" | "code", label: string) => (
+    <button
+      key={t}
+      role="tab"
+      aria-selected={pane === t}
+      onClick={() => setPane(t)}
+      className={`relative px-2.5 py-2 text-[13px] ${pane === t ? "text-ink font-semibold" : "text-ink-muted hover:text-ink"}`}
+    >
+      {label}
+      {pane === t && <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-accent" />}
+    </button>
+  );
+
   return (
-    <div className="space-y-6">
-      {/* header */}
-      <div className="flex flex-wrap items-start justify-between gap-3 animate-fade-in-up">
-        <div>
-          <div className="mono text-[11px] tracking-[0.18em] uppercase text-ink-muted">Review — read-only refresh</div>
-          <h1 className="text-[24px] font-serif font-semibold leading-none mt-1">{problem.title}</h1>
-          <div className="mono text-xs text-ink-muted mt-1">
-            {problem.difficulty} • {(problem.patterns || []).join(", ") || "—"} •{" "}
-            <a href={problem.leetcode_url || "#"} target="_blank" className="underline decoration-dotted hover:text-ink">
-              {(problem.leetcode_url || "").replace("https://leetcode.com/problems/", "") || "link"}
-            </a>
-            {attemptCount > 0 && <span> • {attemptCount} attempt{attemptCount !== 1 ? "s" : ""}</span>}
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="text-[22px] font-bold leading-tight truncate">{problem.title}</h1>
+          <div className="text-[13px] text-ink-muted mt-0.5 flex flex-wrap items-center gap-x-2">
+            <span>{problem.difficulty}</span>
+            {(problem.patterns || []).length > 0 && <span>· {(problem.patterns || []).join(", ")}</span>}
+            {problem.leetcode_url && <a href={problem.leetcode_url} target="_blank" rel="noreferrer" className="hover:text-accent">· LeetCode ↗</a>}
+            {currentQueuePrimary && (
+              <span className="inline-flex items-center gap-1.5">· <TierBadge tier={currentQueuePrimary.tier_at_creation ?? 0} size="xs" /> due {currentQueuePrimary.due_date}</span>
+            )}
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Link href="/problems" className="rounded-full border border-line bg-white px-4 py-1.5 text-xs mono hover:bg-paper transition">
-            ← Back
-          </Link>
-          <Link href={`/session?problem=${problem.id}`} className="rounded-full bg-ink text-white px-4 py-1.5 text-xs font-medium hover:bg-black transition hover-lift">
-            Retry instead →
-          </Link>
           {nextInQueue && (
-            <button onClick={goNext} className="rounded-full border border-line bg-[#FDFBF7] px-4 py-1.5 text-xs mono hover:bg-white transition hover-lift hidden sm:inline-flex items-center gap-1">
-              Next in queue <span aria-hidden>→</span>
+            <button onClick={goNext} title={`Next: ${nextInQueue.problem_title} (→ key)`} className="rounded-md border border-line-strong bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-paper">
+              Next →
             </button>
           )}
+          <Link href={`/session?problem=${problem.id}`} title="New timed attempt; reschedules the redo" className="rounded-md bg-accent text-white px-3 py-1.5 text-[13px] font-semibold hover:bg-accent-dark">
+            Retry timed
+          </Link>
         </div>
       </div>
 
-      {currentQueuePrimary && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-[#FDFBF7] px-3 py-2 animate-fade-in mono text-[11px] text-ink-muted">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full bg-emerald-400/70 animate-pulse" aria-hidden />
-            In queue
-          </span>
-          <span>·</span>
-          <span>due {currentQueuePrimary.due_date}</span>
-          <span>·</span>
-          <TierBadge tier={currentQueuePrimary.tier_at_creation ?? 0} size="xs" />
-          <span>·</span>
-          <span className="capitalize">{currentQueuePrimary.status ?? "active"}</span>
-          {currentQueuePrimary.snoozed_count ? <span>· snoozed {currentQueuePrimary.snoozed_count}×</span> : null}
-          <span className="ml-auto hidden sm:inline">Tier-capped: {currentQueuePrimary.tier_at_creation === 0 || currentQueuePrimary.tier_at_creation === 1 ? "7d" : currentQueuePrimary.tier_at_creation === 2 ? "5d" : "3d"} cap · <Link href="/redo" className="underline decoration-dotted hover:text-ink">View queue</Link></span>
-        </div>
-      )}
-
-      {nextInQueue && (
-        <div className="flex items-center justify-between rounded-xl border border-line-strong bg-[#F7F3EA] px-3 py-2 animate-fade-in sm:hidden">
-          <span className="mono text-[11px] text-ink-muted">Next: {nextInQueue.problem_title}</span>
-          <button onClick={goNext} className="rounded-full bg-ink text-white px-3 py-1 text-xs">Next →</button>
-        </div>
-      )}
-
-      {/* two-pane */}
-      <div className="grid lg:grid-cols-2 gap-6 items-start">
-        {/* left: description */}
-        <div className="rounded-[14px] border border-line bg-white p-5 animate-fade-in-up stagger-1 hover-lift min-h-[320px] flex flex-col">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[14px] font-semibold">Problem statement</h2>
-            <span className="mono text-[11px] text-ink-muted border border-line rounded-full px-2 py-0.5 bg-paper">reference</span>
-          </div>
-          <div className="mt-3 flex-1 overflow-auto max-h-[70vh] lg:max-h-[72vh] rounded-xl border border-line bg-[#FDFBF7] p-4">
+      <div className="grid lg:grid-cols-2 gap-4 items-start">
+        <section className="rounded-lg border border-line bg-white overflow-hidden">
+          <div className="px-4 h-10 flex items-center border-b border-line bg-[#FBFBFC] text-[13px] font-semibold">Description</div>
+          <div className="p-4 overflow-auto max-h-[72vh]">
             {problem.description_html ? (
-              <div
-                className="max-w-none"
-                dangerouslySetInnerHTML={{ __html: styleLeetCodeDescriptionHtml(problem.description_html) }}
-              />
+              <div className="max-w-none" dangerouslySetInnerHTML={{ __html: styleLeetCodeDescriptionHtml(problem.description_html) }} />
             ) : (
-              <div className="mono text-sm text-ink-muted py-8 text-center">
-                No cached statement yet.<br />
-                <span className="text-xs">Run <InlineCode>fetch_problem_data.py</InlineCode> to populate.</span>
-              </div>
+              <EmptyIcon kind="notes" label="No statement" />
             )}
           </div>
-          <div className="mono text-[11px] text-ink-muted mt-2">Scrollable, read-only. No timer, no autosave.</div>
-        </div>
+        </section>
 
-        {/* right: your solution */}
-        <div className="rounded-[14px] border border-line bg-white p-5 animate-fade-in-up stagger-2 hover-lift min-h-[320px] flex flex-col">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-[14px] font-semibold">Your solution</h2>
+        <section className="rounded-lg border border-line bg-white overflow-hidden">
+          <div className="flex items-center gap-1 px-3 border-b border-line bg-[#FBFBFC]" role="tablist">
+            {tabBtn("approach", "Approach")}
+            {tabBtn("code", "Code")}
             {selectorIds.length > 1 && (
-              <label className="flex items-center gap-2 mono text-xs">
-                <span className="text-ink-muted">Attempt</span>
-                <select
-                  value={selectedAttemptId ?? attempt?.id ?? selectorIds[0]}
-                  onChange={(e) => setSelectedAttemptId(e.target.value ? Number(e.target.value) : null)}
-                  className="rounded-full border border-line bg-paper px-3 py-1.5 text-xs outline-none focus:border-ink focus:bg-white"
-                >
-                  {selectorIds.map((id, idx) => (
-                    <option key={id} value={id}>
-                      #{selectorIds.length - idx} — id {id} {idx === 0 ? "(most recent)" : ""}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <select
+                value={selectedAttemptId ?? attempt?.id ?? selectorIds[0]}
+                onChange={(e) => setSelectedAttemptId(e.target.value ? Number(e.target.value) : null)}
+                aria-label="Attempt"
+                className="ml-auto rounded-md border border-line-strong bg-white px-2 py-1 text-[12px]"
+              >
+                {selectorIds.map((id, idx) => (
+                  <option key={id} value={id}>Attempt #{selectorIds.length - idx}{idx === 0 ? " (latest)" : ""}</option>
+                ))}
+              </select>
             )}
           </div>
 
           {!hasAttempt ? (
-            <div className="flex-1 flex flex-col items-center justify-center rounded-xl border border-dashed border-line bg-paper py-12 text-center mt-3">
-              <div className="mono text-sm text-ink-muted">No attempt logged for this problem yet.</div>
-              <div className="mono text-xs text-ink-muted mt-1">Review needs a prior Session. Start a timed attempt first.</div>
-              <Link href={`/session?problem=${problem.id}`} className="mt-3 rounded-full bg-ink text-white px-4 py-1.5 text-xs font-medium hover:bg-black">
-                Start Session →
-              </Link>
-            </div>
+            <EmptyIcon kind="attempts" label="No attempts yet" className="py-14">
+              <Link href={`/session?problem=${problem.id}`} className="mt-2 rounded-md bg-accent text-white px-3 py-1.5 text-[13px] font-semibold hover:bg-accent-dark">Start session</Link>
+            </EmptyIcon>
           ) : (
-            <>
-              {/* metadata strip */}
-              <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-paper px-3 py-2 mono text-[11px]">
+            <div className="p-4">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-muted">
                 <TierBadge tier={attempt!.tier_reached} size="xs" />
-                <span className="text-ink-muted">• {formatDate(attempt!.attempted_at)}</span>
-                <span className="text-ink-muted">• intake {formatSeconds(attempt!.intake_seconds)}</span>
-                <span className="text-ink-muted">• solve {formatSeconds(attempt!.solve_seconds)}</span>
-                <span className="ml-auto hidden sm:inline text-ink-muted">{attempt!.outcome}</span>
+                <span>{formatDate(attempt!.attempted_at)}</span>
+                <span>· intake {formatSeconds(attempt!.intake_seconds)}</span>
+                <span>· solve {formatSeconds(attempt!.solve_seconds)}</span>
+                <span className="ml-auto capitalize">{attempt!.outcome}</span>
               </div>
 
-              {/* collapsible reasoning — collapsed by default */}
-              <div className="mt-3 space-y-2">
-                <details className="group rounded-xl border border-line bg-paper open:bg-white transition">
-                  <summary className="flex items-center justify-between px-3 py-2.5 cursor-pointer list-none">
-                    <span className="mono text-[11px] tracking-widest uppercase text-ink-muted">Brute-force notes</span>
-                    <span className="mono text-xs text-ink-muted group-open:rotate-180 transition-transform">▾</span>
-                  </summary>
-                  <div className="px-3 pb-3 text-sm leading-relaxed whitespace-pre-wrap border-t border-line pt-2">
-                    {attempt!.brute_force_notes?.trim() ? attempt!.brute_force_notes : <span className="text-ink-muted italic">— not captured</span>}
+              {pane === "approach" ? (
+                <div className="mt-4 space-y-4 text-[14px]">
+                  <div>
+                    <h3 className="text-[13px] font-semibold">Optimized</h3>
+                    {attempt!.optimized_approach_notes?.trim()
+                      ? <Markdown value={attempt!.optimized_approach_notes} className="mt-1 leading-relaxed" />
+                      : <EmptyIcon kind="notes" size={28} className="py-3" />}
                   </div>
-                </details>
-                <details className="group rounded-xl border border-line bg-paper open:bg-white transition">
-                  <summary className="flex items-center justify-between px-3 py-2.5 cursor-pointer list-none">
-                    <span className="mono text-[11px] tracking-widest uppercase text-ink-muted">Optimized approach notes</span>
-                    <span className="mono text-xs text-ink-muted group-open:rotate-180 transition-transform">▾</span>
-                  </summary>
-                  <div className="px-3 pb-3 text-sm leading-relaxed whitespace-pre-wrap border-t border-line pt-2">
-                    {attempt!.optimized_approach_notes?.trim() ? attempt!.optimized_approach_notes : <span className="text-ink-muted italic">— not captured</span>}
+                  <div>
+                    <h3 className="text-[13px] font-semibold">Brute force</h3>
+                    {attempt!.brute_force_notes?.trim()
+                      ? <Markdown value={attempt!.brute_force_notes} className="mt-1 leading-relaxed" />
+                      : <EmptyIcon kind="notes" size={28} className="py-3" />}
                   </div>
-                </details>
-              </div>
-
-              {/* code — primary */}
-              <div className="mt-3 flex-1">
-                <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Code submission</div>
-                {attempt!.code_submission?.trim() ? (
-                  <CodeBlock code={attempt!.code_submission} className="mt-1.5" maxHeight="420px" />
-                ) : (
-                  <div className="mt-1.5 mono text-xs text-ink-muted border border-dashed border-line rounded-xl p-4 text-center bg-paper">No code captured for this attempt.</div>
-                )}
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Link href={`/session?problem=${problem.id}`} className="rounded-full border border-line bg-white px-4 py-1.5 text-xs mono hover:bg-paper transition">
-                  Retry instead — new timed attempt
-                </Link>
-                {nextInQueue && (
-                  <button onClick={goNext} className="rounded-full bg-ink text-white px-4 py-1.5 text-xs font-medium hover:bg-black transition ml-auto hidden lg:inline-flex">
-                    Next in queue → <span className="opacity-60 ml-1">({nextInQueue.problem_title})</span>
-                  </button>
-                )}
-              </div>
-              <div className="mono text-[11px] text-ink-muted mt-2">Review is read-only — editing goes through Session so timing stays clean. Press <span className="bg-white border border-line rounded px-1">→</span> for next.</div>
-            </>
+                </div>
+              ) : attempt!.code_submission?.trim() ? (
+                <CodeBlock code={attempt!.code_submission} className="mt-3" maxHeight="520px" />
+              ) : (
+                <EmptyIcon kind="code" label="No code" />
+              )}
+            </div>
           )}
-        </div>
-      </div>
-
-      {/* cram hint */}
-      <div className="rounded-xl border border-line-strong bg-[#F7F3EA] p-3 mono text-xs leading-relaxed text-ink-muted animate-fade-in">
-        <b className="text-ink">Review vs. Retry:</b> Review is a 1–2 min glance (no timer, no new row). Retry logs a new <InlineCode>attempt</InlineCode> and reschedules redo. Use Review for rapid pre-interview refresh.
+        </section>
       </div>
     </div>
   );

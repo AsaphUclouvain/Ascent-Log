@@ -1,5 +1,4 @@
 "use client";
-import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { API_URL } from "@/lib/api";
 
@@ -79,65 +78,23 @@ export function useDailyMotivation() {
   });
 }
 
-function getRandomBackgroundClass(): string {
-  return `bg-paired-${Math.floor(Math.random() * 40) + 1}`;
-}
-
+/** The day's quote as one quiet italic line (used in the home greeting). */
 export default function DailyMotivation() {
-  const { data, isLoading, isError, refetch, isFetching } = useDailyMotivation();
+  const { data, isError, refetch, isFetching } = useDailyMotivation();
   const shown = isError || !data ? pickFallback() : data;
-  // const [backgroundClass, setBackgroundClass] = useState("bg-paired-1");
-
-  // useEffect(() => {
-  //   setBackgroundClass(getRandomBackgroundClass());
-  // }, []);
-
   return (
-    <div className={`rounded-[14px] ${getRandomBackgroundClass()} bg-no-repeat bg-cover border border-line px-4 py-3 sm:px-5 sm:py-3.5 flex items-center gap-2 sm:gap-3 animate-fade-in-up hover-lift`}>
-      <div className="flex-1 min-w-0">
-        {isLoading ? (
-          <div className="h-4 w-2/3 bg-paper rounded animate-pulse" />
-        ) : (
-          <div className="flex flex-col items-center gap-3 sm:gap-5 p-3 sm:p-5">
-            <div className="relative w-full">
-              <p className="text-[22px] sm:text-[32px] md:text-[40px] leading-snug truncate sm:whitespace-normal sm:truncate-0 text-center">
-                <span
-                  className="absolute -top-1 sm:-top-2 md:-top-[10px] left-0 mono text-[22px] sm:text-[32px] md:text-[40px] leading-none text-teal-600"
-                  aria-hidden="true"
-                >
-                  {shown.quote[0]}
-                </span>
-                {shown.quote.slice(1, -1)}
-                <span
-                  className="absolute -bottom-3 sm:-bottom-5 md:-bottom-[30px] right-0 mono text-[22px] sm:text-[32px] md:text-[40px] leading-none text-teal-600"
-                  aria-hidden="true"
-                >
-                  {shown.quote[shown.quote.length - 1]}
-                </span>
-              </p>
-            </div>
-            <span className="mono text-[12px] sm:text-[15px] block text-right mt-1">
-              ~ {shown.author}
-            </span>
-          </div>
-        )}
-      </div>
+    <div className="flex items-center gap-2 min-w-0 text-[13px] text-ink-muted">
+      <p className="truncate italic" title={`"${shown.quote}" — ${shown.author}`}>
+        &ldquo;{shown.quote.replace(/^["“”\s]+|["“”\s]+$/g, "")}&rdquo; <span className="not-italic">— {shown.author}</span>
+      </p>
       <button
         onClick={() => refetch()}
         disabled={isFetching}
         title="New quote"
-        aria-label="Refresh motivation"
-        className="shrink-0 w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-line flex items-center justify-center text-ink-muted hover:text-ink hover:bg-paper transition disabled:opacity-40"
+        aria-label="New quote"
+        className="shrink-0 w-6 h-6 rounded-full inline-flex items-center justify-center hover:text-ink hover:bg-white transition disabled:opacity-40"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="12"
-          height="12"
-          className="sm:w-[14px] sm:h-[14px]"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-        >
+        <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
           <path d="M21 12a9 9 0 1 1-2.64-6.36" strokeLinecap="round" />
           <path d="M21 3v6h-6" strokeLinecap="round" strokeLinejoin="round" />
         </svg>

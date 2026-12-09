@@ -1,14 +1,9 @@
 import Link from "next/link";
 import TierBadge from "@/components/ui/TierBadge";
+import MasteryDots from "@/components/ui/MasteryDots";
 import type { QueueTone, RedoItem } from "@/lib/redo/types";
 import { capLabelForTier } from "@/lib/redo/rules";
-
-const TONE_STYLES: Record<QueueTone, string> = {
-  ready: "border-line bg-white",
-  upcoming: "border-line bg-paper",
-  snoozed: "border-amber-200/60 bg-[#FFFBEB]",
-  completed: "border-line bg-white opacity-80",
-};
+import { localDateString } from "@/lib/dates";
 
 interface Props {
   item: RedoItem;
@@ -20,91 +15,51 @@ interface Props {
   isCompleted?: boolean;
 }
 
-function MasteryDots({ done, required }: { done: number; required: number }) {
-  const shown = Math.min(done, required);
-  const left = Math.max(0, required - done);
-  return (
-    <span
-      className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2 py-0.5"
-      title={`${shown} of ${required} clean redos done. A clean redo is a solve at Tier 0–1. ${left ? `${left} more to master it.` : "Mastered."}`}
-    >
-      {Array.from({ length: required }, (_, i) => (
-        <span key={i} className={`h-1.5 w-1.5 rounded-full ${i < shown ? "bg-emerald-500" : "bg-stone-300"}`} aria-hidden />
-      ))}
-      <span className="mono text-[10px] text-ink-muted ml-0.5">
-        {left ? `${left} to master` : "mastered"}
-      </span>
-    </span>
-  );
+function dueLabel(iso: string) {
+  const today = localDateString();
+  if (iso < today) return "Overdue";
+  if (iso === today) return "Today";
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
-export function QueueCard({ item: r, tone, index, onComplete, onSnooze, showSnoozedMeta, isCompleted }: Props) {
+const iconBtn = "w-8 h-8 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-paper transition";
+
+/** One redo as a table row: title, tier, mastery dots, due date, and icon actions. */
+export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta, isCompleted }: Props) {
   const tier = r.tier_at_creation ?? 0;
   const cap = capLabelForTier(tier);
+  const href = `/problems/${r.problem_id}/review?attempt_id=${r.attempt_id}`;
+  const due = dueLabel(r.due_date);
 
   return (
-    <div
-      className={`rounded-xl border ${TONE_STYLES[tone]} p-4 flex gap-4 items-start hover-lift animate-fade-in-up group`}
-      style={{ animationDelay: `${index * 30}ms` }}
-    >
-      <Link href={`/problems/${r.problem_id}/review?attempt_id=${r.attempt_id}`} className="flex-1 min-w-0 text-left hover:opacity-90">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className={`text-[14px] font-medium group-hover:underline decoration-dotted ${isCompleted ? "line-through decoration-ink-muted" : ""}`}>
-            {r.problem_title}
-          </span>
-          <TierBadge tier={tier} size="xs" />
-          {r.status === "snoozed" && (
-            <span className="mono text-[10px] border border-amber-300 bg-amber-50 text-amber-800 rounded-full px-2 py-0.5">
-              snoozed ×{r.snoozed_count ?? 1}
-            </span>
-          )}
-          {isCompleted && <span className="mono text-[10px] border border-line bg-paper rounded-full px-2 py-0.5">completed</span>}
-          {r.mastery_required ? <MasteryDots done={r.mastery_done ?? 0} required={r.mastery_required} /> : null}
-          {!isCompleted && <span className="mono text-[11px] text-ink-muted hidden sm:inline">→ Review</span>}
+    <div className="group grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_44px_80px_76px_104px] items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0 hover:bg-paper">
+      <Link href={href} className="min-w-0">
+        <div className={`text-[14px] font-medium truncate group-hover:text-accent ${isCompleted ? "text-ink-muted" : ""}`}>{r.problem_title}</div>
+        <div className="text-[12px] text-ink-muted truncate">
+          {[r.difficulty, (r.patterns || [])[0]].filter(Boolean).join(" · ")}
+          {tone === "snoozed" && ` · snoozed ×${r.snoozed_count ?? 1}`}
+          {showSnoozedMeta && r.reason && <span title={r.reason}> · {r.reason}</span>}
         </div>
-        <div className="mono text-[11px] text-ink-muted mt-1">
-          {r.difficulty} • {(r.patterns || []).join(", ") || "—"} • due {r.due_date}
-          {r.status && (
-            <span className="ml-2">
-              · {r.status}
-              {r.snoozed_count ? ` · snoozed ${r.snoozed_count}×` : ""}
-            </span>
-          )}
-          {!isCompleted && <span className="ml-2 hidden sm:inline">· cap {cap}</span>}
-        </div>
-        {showSnoozedMeta && r.reason && <div className="mono text-[11px] text-ink-muted mt-1 line-clamp-2">reason: {r.reason}</div>}
-        {!showSnoozedMeta && (
-          <div className="mono text-[11px] text-ink-muted mt-1 hidden sm:block">
-            From attempt #{r.attempt_id} — click to Review (1–2 min) · redo interval set by tier &amp; confidence.
-          </div>
-        )}
       </Link>
-      {!isCompleted ? (
-        <div className="flex flex-col gap-1.5 shrink-0">
-          <Link
-            href={`/problems/${r.problem_id}/review?attempt_id=${r.attempt_id}`}
-            className="rounded-full bg-ink text-white px-4 py-1.5 text-xs font-medium hover:bg-black transition hover-lift text-center"
-          >
-            Review
-          </Link>
-          <div className="flex gap-1">
-            <button onClick={() => onComplete(r.id)} className="flex-1 rounded-full border border-line bg-paper px-3 py-1.5 text-[11px] mono hover:bg-white transition">
-              Done
-            </button>
-            <button
-              onClick={() => onSnooze(r.id)}
-              className="flex-1 rounded-full border border-line bg-paper px-3 py-1.5 text-[11px] mono hover:bg-white transition"
-              title={`Snooze (cap ${cap})`}
-            >
-              Snooze
-            </button>
-          </div>
-        </div>
+      <span className="hidden sm:block"><TierBadge tier={tier} size="xs" /></span>
+      <span className="hidden sm:block">{r.mastery_required ? <MasteryDots done={r.mastery_done ?? 0} required={r.mastery_required} /> : null}</span>
+      <span className={`hidden sm:block text-[13px] ${due === "Overdue" || due === "Today" ? "text-accent font-medium" : "text-ink-muted"}`}>
+        {isCompleted ? (r.completed_at ? new Date(r.completed_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "") : due}
+      </span>
+      {isCompleted ? (
+        <span className="text-[12px] text-ink-muted text-right">Done</span>
       ) : (
-        <div className="mono text-[11px] text-ink-muted shrink-0 text-right">
-          completed
-          <br />
-          {r.completed_at ? new Date(r.completed_at).toLocaleDateString() : ""}
+        <div className="flex items-center justify-end gap-0.5">
+          <Link href={href} className={iconBtn} title="Review (1–2 min)" aria-label="Review">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+          </Link>
+          <button onClick={() => onComplete(r.id)} className={iconBtn} title="Mark done" aria-label="Mark done">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          </button>
+          <button onClick={() => onSnooze(r.id)} className={iconBtn} title={`Snooze (up to ${cap})`} aria-label="Snooze">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2M9 2h6" strokeLinecap="round" /></svg>
+          </button>
         </div>
       )}
     </div>

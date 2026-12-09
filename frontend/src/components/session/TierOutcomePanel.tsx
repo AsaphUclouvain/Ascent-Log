@@ -1,14 +1,15 @@
 "use client";
 import type { SessionOutcome } from "@/hooks/useSessionDraft";
-import { FaRegFlag } from "react-icons/fa";
 
 const TIER_META = [
-  { n: 0, label: "T0 — unaided", desc: "From understanding alone" },
-  { n: 1, label: "T1 — pattern only", desc: "Needed tag (e.g. Sliding Window)" },
-  { n: 2, label: "T2 — one hint", desc: "One sentence / key insight" },
-  { n: 3, label: "T3 — approach video", desc: "Watched until approach stated" },
-  { n: 4, label: "T4 — full solution", desc: "Transcribed with narration" },
+  { n: 0, label: "Unaided" },
+  { n: 1, label: "Pattern only" },
+  { n: 2, label: "One hint" },
+  { n: 3, label: "Approach video" },
+  { n: 4, label: "Full solution" },
 ] as const;
+
+const OUTCOME_LABEL: Record<SessionOutcome, string> = { solved: "Solved", unresolved: "Unresolved", gave_up: "Gave up" };
 
 const OUTCOMES: SessionOutcome[] = ["solved", "unresolved", "gave_up"];
 
@@ -24,85 +25,74 @@ interface Props {
 
 export function TierOutcomePanel({ tier, onTierChange, outcome, onOutcomeChange, debugCount, showDebugPrompt, onMarkWrong }: Props) {
   return (
-    <div className="flex h-full flex-col rounded-[14px] border border-line bg-white p-5 space-y-5 h-full overflow-y-auto animate-fade-in-up stagger-3 hover-lift">
+    <div className="flex h-full flex-col rounded-lg border border-line bg-white p-4 gap-4 overflow-y-auto">
       <div>
-        <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Outcome</div>
-        <div className="mt-2 grid grid-cols-3 gap-2">
+        <div className="text-[13px] font-semibold">Outcome</div>
+        <div className="mt-2 inline-flex rounded-md border border-line-strong p-0.5">
           {OUTCOMES.map((o) => (
             <button
               key={o}
               onClick={() => onOutcomeChange(o)}
-              className={`rounded-full border py-2 text-sm font-medium capitalize transition ${
-                outcome === o ? "bg-ink text-white border-ink" : "bg-paper border-line hover:bg-white text-ink-muted hover:text-ink"
+              className={`rounded px-3 py-1 text-[13px] font-medium transition ${
+                outcome === o ? "bg-ink text-white" : "text-ink-muted hover:text-ink"
               }`}
             >
-              {o.replace("_", " ")}
+              {OUTCOME_LABEL[o]}
             </button>
           ))}
         </div>
       </div>
-      {
-        outcome == "solved" && (
-          <div>
-            <div className="mt-2 grid gap-2">
-              {TIER_META.map((t) => (
-                <button
-                  key={t.n}
-                  onClick={() => onTierChange(t.n)}
-                  className={`text-left rounded-xl border p-3 flex items-center gap-3 transition ${
-                    tier === t.n ? "bg-ink text-white border-ink" : "bg-paper border-line hover:bg-white hover:border-line-strong"
-                  }`}
-                >
-                  <span className="mono text-[11px] px-2 py-1 rounded-full border bg-white text-ink border-line shrink-0">T{t.n}</span>
-                  <div className="flex-1 min-w-0">
-                    <div className={`text-sm font-medium leading-none ${tier === t.n ? "text-white" : "text-ink"}`}>{t.label}</div>
-                    <div className={`text-xs mt-1 ${tier === t.n ? "text-white/70" : "text-ink-muted"}`}>{t.desc}</div>
-                  </div>
-                  {tier === t.n && <span className="mono text-xs shrink-0">●</span>}
-                </button>
-              ))}
-            </div>
-          </div>
-        )
-      }
 
-      {
-        outcome == "unresolved" && (
-          <div className="rounded-xl border border-line bg-paper p-3">
-            <div className="mono text-[11px] tracking-widest uppercase text-ink-muted">Debug loop — Wrong / TLE</div>
-            <div className="flex items-center gap-2 mt-2">
-              <div className="flex gap-1">
-                {[0, 1].map((i) => (
-                  <div
-                    key={i}
-                    className={`w-8 h-8 rounded-full border flex items-center justify-center mono text-xs shrink-0 ${
-                      i < debugCount ? "bg-ink text-white border-ink" : "bg-white border-line text-ink-muted"
-                    }`}
-                  >
-                    {i + 1}
-                  </div>
-                ))}
-              </div>
-              <span className="mono text-xs text-ink-muted">{debugCount}/2 debug attempts (~5 min each)</span>
-            </div>
-            <div className="mt-3 flex gap-2">
-              <button onClick={onMarkWrong} disabled={debugCount >= 2} className="flex-1 rounded-full border border-line bg-white py-2 text-xs font-medium hover:bg-paper disabled:opacity-40">
-                Try again
+      {outcome === "solved" && (
+        <div>
+          <div className="text-[13px] font-semibold">Help needed</div>
+          <div className="mt-2 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tier">
+            {TIER_META.map((t) => (
+              <button
+                key={t.n}
+                role="radio"
+                aria-checked={tier === t.n}
+                onClick={() => onTierChange(t.n)}
+                title={t.label}
+                className={`rounded-md border px-2.5 py-1 mono text-[12px] font-semibold transition tier-${t.n} ${
+                  tier === t.n ? "ring-2 ring-offset-1 ring-current" : "opacity-60 hover:opacity-100"
+                }`}
+              >
+                T{t.n}
               </button>
-              {showDebugPrompt && (
-                <span className="mono text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-full px-3 py-2">Cap reached → escalate to T4</span>
-              )}
-            </div>
+            ))}
+            <span className="self-center text-[13px] text-ink-muted ml-1">{TIER_META[tier]?.label}</span>
           </div>
-        )
-      }
-      {
-        outcome == "gave_up" && (
-          <div className="flex h-full flex-col justify-center items-center min-h-0 p-5">
-            <FaRegFlag className="h-full w-full"/>
+        </div>
+      )}
+
+      {outcome === "unresolved" && (
+        <div>
+          <div className="text-[13px] font-semibold">Debug tries</div>
+          <div className="flex items-center gap-2 mt-2">
+            {[0, 1].map((i) => (
+              <span
+                key={i}
+                className={`w-7 h-7 rounded-full border flex items-center justify-center mono text-xs ${
+                  i < debugCount ? "bg-ink text-white border-ink" : "bg-white border-line text-ink-muted"
+                }`}
+              >
+                {i + 1}
+              </span>
+            ))}
+            <button onClick={onMarkWrong} disabled={debugCount >= 2} className="ml-1 rounded-md border border-line-strong bg-white px-3 py-1 text-[13px] font-medium hover:bg-paper disabled:opacity-40">
+              Wrong / TLE
+            </button>
+            {showDebugPrompt && <span className="text-[12px] text-[#9A6700]">Cap reached: log as T4</span>}
           </div>
-        )
-      }
+        </div>
+      )}
+
+      {outcome === "gave_up" && (
+        <div className="flex flex-1 items-center justify-center text-[#C4CCD4]">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" aria-label="Gave up"><path d="M5 21V4M5 4h11l-2 4 2 4H5" strokeLinejoin="round" /></svg>
+        </div>
+      )}
     </div>
   );
 }

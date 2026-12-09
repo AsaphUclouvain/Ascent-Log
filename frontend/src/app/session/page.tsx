@@ -154,7 +154,7 @@ function SessionInner() {
     <div
       className={
         isDesktop
-          ? "flex h-[calc(100dvh-57px)] flex-col overflow-hidden"
+          ? "flex h-[calc(100dvh-53px)] flex-col overflow-hidden"
           : "flex flex-col gap-2 px-2 pt-2 pb-24"
       }
     >
@@ -226,16 +226,14 @@ function SessionInner() {
                   showPreview={true}
                   imageController={markdownImages}
                   tabs={[
-                    { id: "brute force notes", label: "brute_force_notes.md", value: draft.brute, onChange: (v: string) => patch({ brute: v }), placeholder: "Your first naive idea — even if you didn't code it…" },
-                    { id: "optimized notes", label: "optimized_notes.md", value: draft.optimized, onChange: (v: string) => patch({ optimized: v }), placeholder: "Key insight that unlocks optimal…" },
+                    { id: "brute force notes", label: "Brute force", value: draft.brute, onChange: (v: string) => patch({ brute: v }), placeholder: "First naive idea" },
+                    { id: "optimized notes", label: "Optimized", value: draft.optimized, onChange: (v: string) => patch({ optimized: v }), placeholder: "Key insight" },
                     {
                       id: "final code",
-                      label: draft.mode === "sql_practice" ? "query.sql" : "solution.py",
+                      label: "Code",
                       value: draft.code,
                       onChange: (v: string) => patch({ code: v }),
-                      placeholder: draft.mode === "sql_practice"
-                        ? "Write your SQL query or last attempt…"
-                        : "Paste working code or last attempt… ",
+                      placeholder: "",
                       code: true,
                       language: draft.mode === "sql_practice" ? "sql" : "python",
                     },
@@ -256,10 +254,10 @@ function SessionInner() {
                 showPreview={true}
                 imageController={markdownImages}
                 tabs={[
-                  { id: "input", label: "input.md", value: draft.intakeInput, onChange: (v: string) => patch({ intakeInput: v }), placeholder: "What does the function receive? Types, ranges, edge shapes… " },
-                  { id: "output", label: "output.md", value: draft.intakeOutput, onChange: (v: string) => patch({ intakeOutput: v }), placeholder: "What must be returned? Exact format… " },
-                  { id: "constraints", label: "constraints.md", value: draft.intakeConstraints, onChange: (v: string) => patch({ intakeConstraints: v }), placeholder: "n ≤ ?, time/space limits, forbidden ops…" },
-                  { id: "examples", label: "examples.md", value: draft.intakeExamples, onChange: (v: string) => patch({ intakeExamples: v }), placeholder: "Copy 1–2 examples, including edge cases you spot…" },
+                  { id: "input", label: "Input", value: draft.intakeInput, onChange: (v: string) => patch({ intakeInput: v }), placeholder: "Arguments and types" },
+                  { id: "output", label: "Output", value: draft.intakeOutput, onChange: (v: string) => patch({ intakeOutput: v }), placeholder: "Return value" },
+                  { id: "constraints", label: "Constraints", value: draft.intakeConstraints, onChange: (v: string) => patch({ intakeConstraints: v }), placeholder: "Limits" },
+                  { id: "examples", label: "Examples", value: draft.intakeExamples, onChange: (v: string) => patch({ intakeExamples: v }), placeholder: "1–2 examples, edge cases" },
                 ]}
               />
             </ResizablePanel>
@@ -284,19 +282,19 @@ function SessionInner() {
       <div
         className={
           isDesktop
-            ? "flex shrink-0 items-center justify-between gap-3 border-t border-line bg-white/80 px-4 py-2"
+            ? "flex shrink-0 items-center justify-between gap-3 border-t border-line bg-white px-4 py-2"
             : "fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-line bg-paper/95 px-3 py-2.5 backdrop-blur"
         }
       >
-        <span className="mono text-[11px] text-ink-muted truncate">
-          {selected ? `${selected.title} • your draft is saved on this device until you log it` : "Pick a problem to start"}
+        <span className="text-[13px] text-ink-muted truncate" title={selected ? "Draft saved on this device until you log it" : undefined}>
+          {selected ? <><span className="text-ink font-medium">{selected.title}</span> · draft saved</> : ""}
         </span>
         <button
           onClick={submit}
           disabled={!selected || submitting}
-          className="shrink-0 rounded-full bg-ink text-white px-5 py-2 text-sm font-medium hover:bg-black disabled:opacity-40 transition"
+          className="shrink-0 rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark disabled:opacity-40 transition"
         >
-          {submitting ? "Logging…" : isDesktop ? "Log ascent → schedule redo by tier" : "Log ascent"}
+          {submitting ? "Logging…" : "Log ascent"}
         </button>
       </div>
     </div>

@@ -2,6 +2,9 @@
 import { useCallback, useRef } from "react";
 import type { Problem } from "@/lib/api";
 import { SkeletonBox } from "@/components/ui/Skeleton";
+import EmptyIcon from "@/components/ui/EmptyIcon";
+
+const DIFF_COLOR: Record<string, string> = { Easy: "text-[#1A7F37]", Medium: "text-[#BF8700]", Hard: "text-[#CF222E]" };
 
 interface Props {
   listLabel: string;
@@ -21,7 +24,7 @@ interface Props {
 }
 
 export function ProblemPicker({
-  listLabel,
+  listLabel: _listLabel,
   placeholder,
   query,
   onQueryChange,
@@ -32,7 +35,6 @@ export function ProblemPicker({
   onFetchNextPage,
   onSelect,
   tagsOf = (p) => p.patterns ?? [],
-  isFiltered = false,
 }: Props) {
   const observerRef = useRef<IntersectionObserver | null>(null);
   const sentinelRef = useCallback(
@@ -56,30 +58,30 @@ export function ProblemPicker({
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
         placeholder={placeholder}
-        className="mt-4 w-full rounded-xl border border-line bg-paper px-3 py-2.5 text-sm outline-none focus:border-ink focus:bg-white"
+        aria-label="Search problems"
+        className="mt-3 w-full rounded-md border border-line-strong bg-white px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
       />
       {loading ? (
         <div className="mt-3 space-y-2">
           {[...Array(4)].map((_, i) => (
-            <SkeletonBox key={i} className="h-[68px]" />
+            <SkeletonBox key={i} className="h-9" />
           ))}
         </div>
       ) : (
-        <div className="mt-3 grid sm:grid-cols-2 gap-2 h-full pr-1">
+        <div className="mt-2 -mx-1">
           {problems.map((p) => (
             <button
               key={p.id}
               onClick={() => onSelect(p)}
-              className="min-w-0 text-left rounded-xl min-h-[90px] max-h-[120px] border border-line bg-paper hover:bg-white hover:border-line-strong p-3 transition"
+              className="w-full min-w-0 text-left flex items-center gap-3 rounded-md px-2 py-2 hover:bg-paper transition"
             >
-              <div className="text-sm font-medium leading-tight break-words">{p.title}</div>
-              <div className="mono text-[11px] text-ink-muted mt-1 break-words">
-                {p.difficulty} • {tagsOf(p).join(", ") || "—"}
-              </div>
+              <span className="flex-1 min-w-0 text-[14px] font-medium truncate">{p.title}</span>
+              <span className="hidden md:block max-w-[40%] truncate text-[12px] text-ink-muted">{tagsOf(p)[0] || ""}</span>
+              <span className={`w-14 text-right text-[12px] ${DIFF_COLOR[p.difficulty ?? ""] || "text-ink-muted"}`}>{p.difficulty}</span>
             </button>
           ))}
-          {problems.length === 0 && <div className="mono text-xs text-ink-muted py-4">No matches{listLabel ? ` in ${listLabel}` : ""}.</div>}
-          <div ref={sentinelRef} className="col-span-full h-4" />
+          {problems.length === 0 && <EmptyIcon kind="search" label="No matches" />}
+          <div ref={sentinelRef} className="h-4" />
         </div>
       )}
       {loadingMore && (
@@ -87,11 +89,6 @@ export function ProblemPicker({
           <SkeletonBox className="h-8" />
         </div>
       )}
-      <div className="mono text-[11px] text-ink-muted mt-2">
-        {problems.length} loaded in {listLabel}
-        {isFiltered ? " matching prefix" : ""}
-        {!hasNextPage && problems.length > 0 ? " • all loaded" : ""}
-      </div>
     </>
   );
 }
