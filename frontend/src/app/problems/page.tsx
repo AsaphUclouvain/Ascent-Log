@@ -10,6 +10,7 @@ import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import { SkeletonList } from "@/components/ui/Skeleton";
 import Markdown from "@/components/markdown/Markdown";
 import CodeBlock from "@/components/markdown/CodeBlock";
+import Spinner, { CenteredSpinner } from "@/components/ui/Spinner";
 
 const DIFF_COLOR: Record<string, string> = { Easy: "text-[#1A7F37]", Medium: "text-[#BF8700]", Hard: "text-[#CF222E]" };
 
@@ -148,7 +149,7 @@ export default function ProblemsPage() {
           </ul>
         )}
         <div ref={sentinelRef} className="h-1" />
-        {isFetchingNextPage && <div className="p-3 text-center text-[12px] text-ink-muted">Loading…</div>}
+        {isFetchingNextPage && <CenteredSpinner className="p-3" size={18} label="Loading more problems" />}
       </div>
 
       {selectedId && (
@@ -172,7 +173,7 @@ function ProblemDrawer({ problem, problemId, mastery, onClose }: {
       <aside className="absolute right-0 top-0 h-full w-full sm:w-[600px] bg-white border-l border-line shadow-xl flex flex-col animate-slide-in-right">
         <div className="flex items-start gap-3 px-5 py-4 border-b border-line">
           <div className="min-w-0 flex-1">
-            <h2 className="text-[18px] font-bold truncate">{problem?.title ?? "…"}</h2>
+            <h2 className="text-[18px] font-bold truncate">{problem?.title ?? <Spinner size={16} label="Loading problem" />}</h2>
             {problem && (
               <div className="text-[13px] text-ink-muted mt-0.5 flex flex-wrap items-center gap-x-2">
                 <span className={DIFF_COLOR[problem.difficulty ?? ""]}>{problem.difficulty}</span>

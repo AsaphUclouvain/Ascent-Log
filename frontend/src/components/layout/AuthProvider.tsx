@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type User } from "@/lib/api";
 import { DRAFT_KEY } from "@/hooks/useSessionDraft";
+import Spinner from "@/components/ui/Spinner";
 
 export const PUBLIC_PATHS = ["/login", "/register"];
 
@@ -86,7 +87,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     <AuthContext.Provider value={{ user, loading, setUser, logout }}>
       {signedOutOnPrivate ? (
         <div className="min-h-[50vh] flex items-center justify-center">
-          <div className="mono text-xs text-ink-muted animate-pulse">{loading ? "Checking your session…" : "Redirecting to sign in…"}</div>
+          <Spinner size={24} label={loading ? "Checking your session" : "Redirecting to sign in"} />
         </div>
       ) : (
         children

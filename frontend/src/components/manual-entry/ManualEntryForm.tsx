@@ -12,6 +12,7 @@ import {
 } from "@/lib/styleLeetCodeDescriptionHtml";
 import ManualEntryFields from "./ManualEntryFields";
 import ManualEntrySuccess from "./ManualEntrySuccess";
+import { ButtonBusy } from "@/components/ui/Spinner";
 
 const DIFFICULTIES = ["Easy", "Medium", "Hard"];
 const DRAFT_KEY = "ascent.manual-entry.draft.v1";
@@ -341,7 +342,7 @@ export default function ManualEntryForm({
             disabled={status === "submitting"}
             className="px-5 py-2 text-sm font-medium bg-accent text-white rounded-md hover:bg-accent-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
-            {status === "submitting" ? "Logging…" : "Log entry"}
+            {status === "submitting" ? <ButtonBusy text="Logging" /> : "Log entry"}
           </button>
         </div>
       </form>

@@ -1,5 +1,6 @@
 import type { SnoozeDraft } from "@/lib/redo/types";
 import { SNOOZE_DELAY_OPTIONS } from "@/lib/redo/rules";
+import { ButtonBusy } from "@/components/ui/Spinner";
 
 interface Props {
   draft: SnoozeDraft;
@@ -46,7 +47,7 @@ export function SnoozeDrawer({ draft, onChange, onCancel, onSubmit, submitting, 
           />
         </label>
         <button onClick={onSubmit} disabled={submitting} className="rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark disabled:opacity-50">
-          {submitting ? "Shifting…" : "Shift forward"}
+          {submitting ? <ButtonBusy text="Shifting" /> : "Shift forward"}
         </button>
       </div>
       {error && <div className="mono text-xs text-red-600 mt-2">{error}</div>}

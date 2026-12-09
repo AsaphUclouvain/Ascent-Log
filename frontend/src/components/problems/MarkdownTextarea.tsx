@@ -12,6 +12,7 @@ import {
   continueList, insertBlock, insertCodeBlock, insertLink, toggleInline, toggleLinePrefix,
   type Edit, type InlineMark, type LineMark, type BlockKind,
 } from "@/lib/markdownEditing";
+import Spinner from "@/components/ui/Spinner";
 
 type TabView = "editor" | "preview" | "splitted";
 type Menu = "code" | "more" | null;
@@ -217,7 +218,7 @@ export default function MarkdownTextarea({
             disabled={uploadingImage}
           >
             {uploadingImage
-              ? <span className="h-3 w-3 animate-spin rounded-full border border-ink-muted border-t-transparent" />
+              ? <Spinner size={12} label="Uploading image" />
               : <ImagePlus size={14} />}
           </button>
           <Divider />

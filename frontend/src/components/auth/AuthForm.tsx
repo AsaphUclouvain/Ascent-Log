@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { safeNext, useAuth } from "@/components/layout/AuthProvider";
 import { LogoMark } from "@/components/ui/Logo";
+import { ButtonBusy } from "@/components/ui/Spinner";
 
 export default function AuthForm({ mode }: { mode: "login" | "register" }) {
   const params = useSearchParams();
@@ -117,7 +118,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
             disabled={busy || !email || !password}
             className="w-full rounded-md bg-accent text-white px-5 py-2.5 text-sm font-semibold hover:bg-accent-dark disabled:opacity-40 transition"
           >
-            {busy ? (isLogin ? "Signing in…" : "Creating account…") : isLogin ? "Sign in" : "Create account"}
+            {busy ? <ButtonBusy text={isLogin ? "Signing in" : "Creating account"} /> : isLogin ? "Sign in" : "Create account"}
           </button>
         </form>
 

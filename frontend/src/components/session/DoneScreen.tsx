@@ -5,6 +5,7 @@ import { useMastery } from "@/lib/queries";
 import { fmt } from "@/lib/sessionKeys";
 import TierBadge from "@/components/ui/TierBadge";
 import MasteryDots from "@/components/ui/MasteryDots";
+import Spinner from "@/components/ui/Spinner";
 
 interface Props {
   result: Attempt;
@@ -27,7 +28,7 @@ export function DoneScreen({ result, onLogAnother }: Props) {
         <h2 className="text-[22px] font-bold mt-3 flex items-center justify-center gap-2 flex-wrap">
           {result.problem_title || `Problem #${result.problem_id}`} <TierBadge tier={result.tier_reached} size="xs" />
         </h2>
-        <p className="text-sm text-ink-muted mt-2">{isLoading ? "Updating your progress…" : headline}</p>
+        <p className="text-sm text-ink-muted mt-2 flex justify-center">{isLoading ? <Spinner size={16} label="Updating your progress" /> : headline}</p>
 
         {m && (
           <div className="mt-3 flex justify-center"><MasteryDots done={m.done} required={m.required} /></div>

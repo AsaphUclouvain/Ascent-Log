@@ -20,6 +20,7 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { clearAllScrollKeys, saveScrollFor } from "@/lib/sessionKeys";
 import SessionLoading from "@/components/session/SessionLoading";
+import { ButtonBusy } from "@/components/ui/Spinner";
 
 export default function Session() {
   // useSearchParams() requires a Suspense boundary for static prerendering.
@@ -294,7 +295,7 @@ function SessionInner() {
           disabled={!selected || submitting}
           className="shrink-0 rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark disabled:opacity-40 transition"
         >
-          {submitting ? "Logging…" : "Log ascent"}
+          {submitting ? <ButtonBusy text="Logging" /> : "Log ascent"}
         </button>
       </div>
     </div>

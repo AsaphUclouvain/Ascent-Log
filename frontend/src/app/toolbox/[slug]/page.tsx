@@ -9,6 +9,7 @@ import CodeEditor from "@/components/problems/CodeEditor";
 import Markdown from "@/components/markdown/Markdown";
 import CodeBlock from "@/components/markdown/CodeBlock";
 import EmptyIcon from "@/components/ui/EmptyIcon";
+import { ButtonBusy } from "@/components/ui/Spinner";
 
 const TABS = ["Learn", "History"] as const;
 type Tab = (typeof TABS)[number];
@@ -231,7 +232,7 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
                 disabled={run.isPending}
                 className="ml-auto rounded-md border border-line-strong bg-white px-3 py-1 text-[13px] font-medium hover:bg-paper disabled:opacity-50"
               >
-                {run.isPending ? "Running…" : "Run"}
+                {run.isPending ? <ButtonBusy text="Running" /> : "Run"}
               </button>
             </div>
             {run.isError && (
@@ -279,7 +280,7 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
                 title="The server re-runs your code and records pass or fail"
                 className="rounded-md bg-accent text-white px-4 py-1.5 text-sm font-semibold hover:bg-accent-dark disabled:opacity-50"
               >
-                {record.isPending ? "Saving…" : "Submit"}
+                {record.isPending ? <ButtonBusy text="Saving" /> : "Submit"}
               </button>
             </div>
             {record.isError && <div className="text-[13px] text-[#CF222E] mt-2 whitespace-pre-wrap">{(record.error as any)?.message || "Save failed."}</div>}
