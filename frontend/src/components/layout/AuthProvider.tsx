@@ -40,7 +40,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const path = usePathname();
-  const router = useRouter();
+  const router = useRouter(); // used by the signed-out redirect below
   const qc = useQueryClient();
 
   useEffect(() => {
@@ -78,7 +78,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     qc.clear();
     setUser(null);
     window.location.assign("/login");
-  }, [qc, router]);
+  }, [qc]);
 
   const signedOutOnPrivate = !user && !isPublicPath(path);
 
