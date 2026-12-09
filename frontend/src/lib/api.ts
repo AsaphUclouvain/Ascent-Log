@@ -131,6 +131,7 @@ export type RedoItem = {
   patterns?: string[];
   mastery_required?: number | null;
   mastery_done?: number | null;
+  snoozes_left?: number | null;
 };
 
 export type PatternStat = {

@@ -19,6 +19,26 @@ _SNOOZE_CAPS = {
     4: 3,
 }
 
+# Total snoozes allowed on a problem's pending redos. Per-action day caps
+# alone let a problem be pushed back forever, one small snooze at a time.
+# The count covers every pending redo of the problem (so a kept Tier 3-4
+# follow-up carries its snoozes along) and starts over once you log an
+# attempt, because that closes those redos.
+MAX_SNOOZES_PER_PROBLEM = 3
+
+
+def _problem_snoozes_used(db: Session, problem_id: int, user_id: int) -> int:
+    rows = (
+        db.query(models.RedoSchedule.snoozed_count)
+        .join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id)
+        .filter(models.Attempt.problem_id == problem_id, models.Attempt.user_id == user_id)
+        .filter(or_(models.RedoSchedule.status.is_(None), models.RedoSchedule.status.in_(["active", "snoozed"])))
+        .filter(models.RedoSchedule.completed_at.is_(None))
+        .all()
+    )
+    return sum((r[0] or 0) for r in rows)
+
+
 def _owned_redo(db: Session, redo_id: int, user) -> Optional[models.RedoSchedule]:
     return (
         db.query(models.RedoSchedule)
@@ -149,6 +169,7 @@ def get_redo_queue(
         for a in db.query(models.Attempt).filter(models.Attempt.user_id == user.id, models.Attempt.problem_id.in_(pids)).all():
             by_problem.setdefault(a.problem_id, []).append(a)
     mastery = {pid: compute_mastery(items) for pid, items in by_problem.items()}
+    snoozes_used = {pid: _problem_snoozes_used(db, pid, user.id) for pid in pids}
 
     result = []
     for rs in rows:
@@ -173,6 +194,11 @@ def get_redo_queue(
             patterns=problem.patterns if problem else [],
             mastery_required=m.required if m else None,
             mastery_done=m.done if m else None,
+            snoozes_left=(
+                max(0, MAX_SNOOZES_PER_PROBLEM - snoozes_used.get(attempt.problem_id, 0))
+                if attempt and rs.completed_at is None and (rs.status or "active") in ("active", "snoozed")
+                else None
+            ),
         ))
     return result
 
@@ -210,6 +236,17 @@ def snooze_redo(
         raise HTTPException(404, "Redo entry not found")
     if rs.completed_at is not None or rs.status == "completed":
         raise HTTPException(400, "Cannot snooze a completed entry")
+    if rs.status == "superseded":
+        raise HTTPException(400, "Cannot snooze a replaced entry")
+
+    problem_id = rs.attempt.problem_id
+    used = _problem_snoozes_used(db, problem_id, user.id)
+    if used >= MAX_SNOOZES_PER_PROBLEM:
+        raise HTTPException(
+            409,
+            f"Snooze limit reached: this problem has already been snoozed {used} of "
+            f"{MAX_SNOOZES_PER_PROBLEM} times. Do the redo, or mark it done.",
+        )
 
     # Resolve days/reason from either JSON body or query param (backward compat)
     req_days = None
@@ -260,5 +297,8 @@ def snooze_redo(
         "was_capped": was_capped,
         "cap_for_tier": cap,
         "snoozed_count": rs.snoozed_count,
+        "problem_snoozes_used": used + 1,
+        "snoozes_left": max(0, MAX_SNOOZES_PER_PROBLEM - used - 1),
+        "max_snoozes": MAX_SNOOZES_PER_PROBLEM,
         "reason": rs.reason,
     }

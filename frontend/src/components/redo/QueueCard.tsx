@@ -31,6 +31,8 @@ export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta
   const cap = capLabelForTier(tier);
   const href = `/problems/${r.problem_id}/review?attempt_id=${r.attempt_id}`;
   const due = dueLabel(r.due_date);
+  const snoozesLeft = r.snoozes_left;
+  const noSnoozesLeft = snoozesLeft === 0;
 
   return (
     <div className="group grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_44px_80px_76px_104px] items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0 hover:bg-paper">
@@ -57,7 +59,13 @@ export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta
           <button onClick={() => onComplete(r.id)} className={iconBtn} title="Mark done" aria-label="Mark done">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
           </button>
-          <button onClick={() => onSnooze(r.id)} className={iconBtn} title={`Snooze (up to ${cap})`} aria-label="Snooze">
+          <button
+            onClick={() => onSnooze(r.id)}
+            disabled={noSnoozesLeft}
+            className={`${iconBtn} disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-ink-muted`}
+            title={noSnoozesLeft ? "No snoozes left for this problem (3 used). Do the redo or mark it done." : `Snooze (up to ${cap}${snoozesLeft != null ? `, ${snoozesLeft} left` : ""})`}
+            aria-label="Snooze"
+          >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="13" r="8" /><path d="M12 9v4l2.5 2M9 2h6" strokeLinecap="round" /></svg>
           </button>
         </div>

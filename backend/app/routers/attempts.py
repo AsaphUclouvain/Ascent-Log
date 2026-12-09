@@ -4,7 +4,7 @@ from typing import List, Optional
 from datetime import date, timedelta, datetime, timezone
 from ..core.dependencies import get_db
 from ..core.auth import get_current_user
-from ..services.mastery import compute_mastery
+from ..services.mastery import compute_mastery, clean_streak
 from .. import models, schemas
 
 router = APIRouter(prefix="/attempts", tags=["attempts"])
@@ -23,11 +23,24 @@ def _baseline_intervals(tier: int) -> List[int]:
     else:  # 3,4
         return [3, 10]
 
+# Clean streak: each clean solve in a row (solved at T0-T1) spaces the next
+# redo further out. Streak 1 keeps the interval, 2 doubles it, 3 triples it;
+# the multiplier stops growing at 4 and no redo is scheduled more than
+# MAX_CLEAN_INTERVAL_DAYS away.
+MAX_STREAK_MULTIPLIER = 4
+MAX_CLEAN_INTERVAL_DAYS = 60
+
+
+def _streak_multiplier(streak: int) -> int:
+    return max(1, min(int(streak or 1), MAX_STREAK_MULTIPLIER))
+
+
 def compute_redo_dates(
     tier: int,
     attempt_date: date,
     outcome: str = "solved",
     confidence_before: Optional[int] = None,
+    clean_streak: int = 1,
 ) -> List[date]:
     """
     Returns list of due_dates per methodology, adaptively adjusted by review quality.
@@ -38,6 +51,8 @@ def compute_redo_dates(
         * solved + high confidence (4-5) -> extend interval (strong, push out)
         * solved + low confidence (1-2) -> shorten (weak, bring forward)
         * confidence 3 or missing -> baseline
+        * clean solve (solved, T0-T1) with a clean streak of N -> interval
+          multiplied by min(N, 4), capped at 60 days
     Missed items shift forward without resetting progress — that is handled
     at the queue/snooze level, not here; this function is pure calculation.
     """
@@ -71,7 +86,55 @@ def compute_redo_dates(
             else:
                 intervals = [2, 7]        # bring both forward
 
+    if outcome == "solved" and tier in (0, 1):
+        m = _streak_multiplier(clean_streak)
+        intervals = [min(d * m, MAX_CLEAN_INTERVAL_DAYS) for d in intervals]
+
     return [attempt_date + timedelta(days=d) for d in intervals]
+
+
+def _pending_for_problem(db: Session, problem_id: int, user_id: int, exclude_attempt_id: int) -> List[models.RedoSchedule]:
+    return (
+        db.query(models.RedoSchedule)
+        .join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id)
+        .filter(models.Attempt.problem_id == problem_id, models.Attempt.user_id == user_id)
+        .filter(models.RedoSchedule.status.in_(["active", "snoozed"]))
+        .filter(models.RedoSchedule.completed_at.is_(None))
+        .filter(models.RedoSchedule.attempt_id != exclude_attempt_id)
+        .order_by(models.RedoSchedule.due_date.asc(), models.RedoSchedule.id.asc())
+        .all()
+    )
+
+
+def _supersede(rows, note: str):
+    now = datetime.now(timezone.utc)
+    for rs in rows:
+        rs.status = "superseded"
+        rs.reason = (rs.reason or "") + ("; " if rs.reason else "") + note
+        rs.updated_at = now
+
+
+def _settle_pending_for_new_attempt(db: Session, problem_id: int, new_attempt_id: int, user_id: int, attempt_date: date) -> List[models.RedoSchedule]:
+    """Close the redo this attempt fulfils; keep a later Tier 3-4 follow-up.
+
+    A Tier 3-4 attempt schedules a pair: a short check (about 3 days) and a
+    longer one (about 10 days). Logging the short redo must not wipe out the
+    long one. So the earliest pending redo is the one this attempt did and is
+    superseded; any other pending redo from a Tier 3-4 attempt that is still
+    after this attempt's date stays active. Everything else is superseded.
+    Returns the redos kept.
+    """
+    pending = _pending_for_problem(db, problem_id, user_id, new_attempt_id)
+    if not pending:
+        return []
+    fulfilled, rest = pending[0], pending[1:]
+    kept = [rs for rs in rest if rs.tier_at_creation in (3, 4) and rs.due_date > attempt_date]
+    dropped = [fulfilled] + [rs for rs in rest if rs not in kept]
+    _supersede(dropped, f"superseded by attempt {new_attempt_id}")
+    for rs in kept:
+        rs.updated_at = datetime.now(timezone.utc)
+    db.flush()
+    return kept
 
 
 def _deduplicate_active_for_problem(db: Session, problem_id: int, new_attempt_id: int, user_id: int, reason: Optional[str] = None):
@@ -201,15 +264,27 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
         db.commit()
         db.refresh(obj)
         return obj
-    _deduplicate_active_for_problem(db, payload.problem_id, obj.id, user.id)
+    kept = _settle_pending_for_new_attempt(db, payload.problem_id, obj.id, user.id, attempt_date)
 
     outcome_val = payload.outcome.value if hasattr(payload.outcome, "value") else str(payload.outcome)
+    history = (
+        db.query(models.Attempt)
+        .filter(models.Attempt.problem_id == payload.problem_id, models.Attempt.user_id == user.id)
+        .all()
+    )
     due_dates = compute_redo_dates(
         payload.tier_reached,
         attempt_date,
         outcome=outcome_val,
         confidence_before=payload.confidence_before,
+        clean_streak=clean_streak(history),
     )
+    if kept:
+        # A kept Tier 3-4 follow-up is already the next review; only add
+        # dates that come before it. Later ones are rescheduled when that
+        # follow-up is logged.
+        next_kept = min(rs.due_date for rs in kept)
+        due_dates = [d for d in due_dates if d < next_kept]
     now = datetime.now(timezone.utc)
     for due in due_dates:
         rs = models.RedoSchedule(

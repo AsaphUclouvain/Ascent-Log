@@ -58,6 +58,11 @@ Every attempt is graded by **which tier of the hint ladder was needed**, not pas
 | **T3** | Watched approach video up to statement, then coded alone | 3d + 10d |
 | **T4** | Needed full solution, transcribed with narration | 3d + 10d |
 
+How the redo schedule follows your history:
+* **T3–T4 pair:** logging the 3-day redo closes only that one. The 10-day follow-up stays as your next review; the new attempt adds a redo only if it falls before the follow-up (for example when the 3-day redo went badly). A follow-up that is already past is replaced.
+* **Clean streak:** each clean solve (solved at T0–T1) in a row spaces the next redo further out: 1× the interval, then 2×, 3×, at most 4×, and never more than 60 days.
+* **Snooze limit:** each snooze is capped by tier (7d / 5d / 3d), and a problem can be snoozed **3 times in total** across its pending redos. Logging an attempt starts the count over.
+
 Two clocks run **independently** per attempt:
 * **Intake** — reading + extracting Input / Output / Constraints / Examples
 * **Solve** — from finished intake to working code
@@ -92,7 +97,7 @@ Swagger: `http://localhost:8000/docs`  Health: `/health`
 * **Session** (`/session`) — dual timers, intake gate (Input/Output/Constraints/Examples must be filled before Solve), scratchpad `thinking_log`, Tier selector, debug 2/2, T4 20-min cap surfaces “unresolved” equally.
 * **Problems** (`/problems`) — approach diff brute vs optimized side-by-side.
 * **Patterns** (`/patterns`) — SVG radar `decay_score`, faded = forgotten.
-* **Redo** (`/redo`) — to-do not debt, snooze = shift +1d.
+* **Redo** (`/redo`) — to-do not debt, snooze = shift forward (3 snoozes per problem).
 * **Calibration** (`/calibration`) — scatter confidence vs tier + correlation.
 * **Logbook** (`/`) — overview.
 

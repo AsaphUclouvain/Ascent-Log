@@ -54,15 +54,30 @@ class MasteryState:
         }
 
 
+def _sort_key(a):
+    t = a.attempted_at
+    if t is not None and t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)  # SQLite returns naive UTC
+    return (t is None, t or datetime.min.replace(tzinfo=timezone.utc), a.id or 0)
+
+
+def clean_streak(attempts: Iterable) -> int:
+    """How many clean solves (solved at T0-T1) in a row end the whole history.
+
+    0 when the newest attempt was not clean. The redo scheduler uses it to
+    space reviews out further each time you solve a problem cleanly again.
+    """
+    streak = 0
+    for a in reversed(sorted(attempts, key=_sort_key)):
+        if not is_clean(a.outcome, a.tier_reached):
+            break
+        streak += 1
+    return streak
+
+
 def compute_mastery(attempts: Iterable) -> MasteryState:
     """attempts: objects with .outcome, .tier_reached, .attempted_at, .id (any order)."""
-    def _key(a):
-        t = a.attempted_at
-        if t is not None and t.tzinfo is None:
-            t = t.replace(tzinfo=timezone.utc)  # SQLite returns naive UTC
-        return (t is None, t or datetime.min.replace(tzinfo=timezone.utc), a.id or 0)
-
-    rows = sorted(attempts, key=_key)
+    rows = sorted(attempts, key=_sort_key)
     if not rows:
         return MasteryState(attempts=0, required=0, done=0, mastered=False)
 

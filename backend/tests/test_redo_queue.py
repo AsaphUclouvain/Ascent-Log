@@ -285,17 +285,21 @@ def test_deduplication_prevents_active_duplicates():
         assert len(active_db) == 2
     finally:
         db.close()
-    # Second attempt for same problem -> previous active rows should be superseded, only new active remain
+    # Second attempt for same problem (the 3-day redo, done clean): the 3-day row is
+    # superseded, the 10-day follow-up stays, and the new clean solve adds nothing
+    # because its 21-day date comes after the follow-up.
     resp2 = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 1, "outcome": "solved", "confidence_before": 5})
     assert resp2.status_code == 201
     active_after = client.get("/redo-queue/").json()
     active_for_pid = [r for r in active_after if r["problem_id"] == pid]
-    # New attempt tier1 creates 1 row, active should be exactly 1 (new), not 3
     assert len(active_for_pid) == 1, f"expected 1 active after dedup, got {len(active_for_pid)}: {active_for_pid}"
-    # Superseded rows should still exist in DB with status superseded, visible when including
+    assert active_for_pid[0]["attempt_id"] == resp1.json()["id"]
+    assert active_for_pid[0]["due_date"] == (date.today() + timedelta(days=10)).isoformat()
+    # The fulfilled 3-day row is kept for audit as superseded
     all_items = client.get("/redo-queue/?include_completed=true&include_superseded=true").json()
     superseded = [r for r in all_items if r["problem_id"] == pid and r["status"] == "superseded"]
-    assert len(superseded) == 2, f"previous 2 should be superseded for audit, got {superseded}"
+    assert len(superseded) == 1, f"only the 3-day redo should be superseded, got {superseded}"
+    assert superseded[0]["due_date"] == (date.today() + timedelta(days=3)).isoformat()
 
 def test_deduplication_keeps_history_auditability():
     _clear_db()
@@ -371,27 +375,22 @@ def test_active_queue_integrity_one_per_problem():
     all_rows = client.get("/redo-queue/?include_completed=true&include_superseded=true").json()
     assert len(all_rows) == 6
 
-def test_new_attempt_supersedes_spaced_sequence_and_keeps_single_active():
+def test_new_attempt_keeps_tier34_follow_up():
     _clear_db()
     _seed_lists()
-    pid = _create_problem(title="Supersede Spaced")
-    # First hard attempt -> 2 DB rows, 1 active
+    pid = _create_problem(title="Keep Follow Up")
+    # First hard attempt -> 2 DB rows (3d + 10d), 1 surfaced
     client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 4, "outcome": "solved"})
     assert len(client.get("/redo-queue/").json()) == 1
-    db = TestingSessionLocal()
-    try:
-        assert db.query(models.RedoSchedule).join(models.Attempt).filter(models.Attempt.problem_id == pid).count() == 2
-    finally:
-        db.close()
-    # New attempt (easy) should supersede both old rows, leaving 1 active from new attempt
+    # Clean redo logged: the 3-day row closes, the 10-day follow-up stays the next review
     client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 0, "outcome": "solved"})
-    active = client.get("/redo-queue/").json()
-    assert len([r for r in active if r["problem_id"] == pid]) == 1
-    assert active[0]["tier_at_creation"] == 0
-    # Audit should show 3 total, 2 superseded
+    active = [r for r in client.get("/redo-queue/").json() if r["problem_id"] == pid]
+    assert len(active) == 1
+    assert active[0]["tier_at_creation"] == 4
+    assert active[0]["due_date"] == (date.today() + timedelta(days=10)).isoformat()
     all_rows = client.get("/redo-queue/?include_completed=true&include_superseded=true").json()
-    assert len([r for r in all_rows if r["problem_id"] == pid]) == 3
-    assert len([r for r in all_rows if r["status"] == "superseded"]) == 2
+    assert len([r for r in all_rows if r["problem_id"] == pid]) == 2
+    assert len([r for r in all_rows if r["status"] == "superseded"]) == 1
 
 # ---------------------------------------------------------------------------
 # 5. Snooze behavior and capped delay logic
@@ -483,3 +482,39 @@ def test_complete_sets_status_and_last_reviewed():
     assert item["status"] == "completed"
     assert item["completed_at"] is not None
     assert item["last_reviewed_at"] is not None
+
+def test_snooze_total_cap_per_problem():
+    _clear_db()
+    _seed_lists()
+    pid = _create_problem(title="Snooze Cap")
+    client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 0, "outcome": "solved"})
+    redo_id = client.get("/redo-queue/").json()[0]["id"]
+    assert client.get("/redo-queue/").json()[0]["snoozes_left"] == 3
+    for i in range(3):
+        r = client.post(f"/redo-queue/{redo_id}/snooze", json={"days": 1, "reason": f"pause {i}"})
+        assert r.status_code == 200, r.text
+        assert r.json()["snoozes_left"] == 2 - i
+    fourth = client.post(f"/redo-queue/{redo_id}/snooze", json={"days": 1, "reason": "one more"})
+    assert fourth.status_code == 409
+    assert "Snooze limit reached" in fourth.json()["detail"]
+    item = client.get("/redo-queue/").json()[0]
+    assert item["snoozed_count"] == 3 and item["snoozes_left"] == 0
+    # Logging an attempt closes those redos, so the count starts over.
+    client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 2, "outcome": "solved"})
+    assert client.get("/redo-queue/").json()[0]["snoozes_left"] == 3
+
+
+def test_snooze_cap_counts_both_redos_of_a_tier34_pair():
+    _clear_db()
+    _seed_lists()
+    pid = _create_problem(title="Snooze Cap Pair")
+    client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 4, "outcome": "solved"})
+    rows = sorted(
+        [r for r in client.get("/redo-queue/?include_completed=true").json() if r["problem_id"] == pid],
+        key=lambda r: r["due_date"],
+    )
+    first, second = rows[0]["id"], rows[1]["id"]
+    assert client.post(f"/redo-queue/{first}/snooze", json={"days": 1, "reason": "a"}).status_code == 200
+    assert client.post(f"/redo-queue/{second}/snooze", json={"days": 1, "reason": "b"}).status_code == 200
+    assert client.post(f"/redo-queue/{first}/snooze", json={"days": 1, "reason": "c"}).status_code == 200
+    assert client.post(f"/redo-queue/{second}/snooze", json={"days": 1, "reason": "d"}).status_code == 409

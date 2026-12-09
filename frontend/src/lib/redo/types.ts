@@ -17,6 +17,8 @@ export interface RedoItem {
   mastery_required?: number | null;
   /** Clean redos already done toward that. */
   mastery_done?: number | null;
+  /** Snoozes still allowed on this problem (3 in total until you log an attempt). */
+  snoozes_left?: number | null;
 }
 
 export type QueueTone = "ready" | "upcoming" | "snoozed" | "completed";

@@ -144,3 +144,77 @@ def test_mastered_problem_stops_scheduling_redos():
     m = client.get(f"/attempts/mastery?problem_id={pid}").json()[0]
     assert m["mastered"] is True and m["remaining"] == 0
     assert _active_redos(client, pid) == []
+
+
+# --- redo spacing: Tier 3-4 follow-up and clean streak ---------------------
+
+def test_clean_streak_counts_trailing_clean_solves():
+    from app.services.mastery import clean_streak
+    assert clean_streak([]) == 0
+    assert clean_streak([_a(1, "solved", 4)]) == 0
+    assert clean_streak([_a(1, "solved", 4), _a(2, "solved", 0), _a(3, "solved", 1)]) == 2
+    assert clean_streak([_a(1, "solved", 0), _a(2, "solved", 2), _a(3, "solved", 0)]) == 1
+    assert clean_streak([_a(1, "solved", 0), _a(2, "unresolved", 1)]) == 0
+
+
+def test_clean_streak_spaces_redos_further():
+    from datetime import date
+    from app.routers.attempts import compute_redo_dates
+    base = date(2026, 1, 1)
+    d = lambda n: base + timedelta(days=n)
+    assert compute_redo_dates(0, base, clean_streak=1) == [d(14)]
+    assert compute_redo_dates(0, base, clean_streak=2) == [d(28)]
+    assert compute_redo_dates(1, base, clean_streak=3) == [d(42)]
+    assert compute_redo_dates(0, base, clean_streak=4) == [d(56)]
+    assert compute_redo_dates(0, base, clean_streak=9) == [d(56)]          # multiplier stops at 4
+    assert compute_redo_dates(0, base, confidence_before=5, clean_streak=3) == [d(60)]  # 63 capped at 60
+    assert compute_redo_dates(0, base, confidence_before=1, clean_streak=2) == [d(14)]  # low confidence still shorter
+    # Not clean: streak has no effect
+    assert compute_redo_dates(2, base, clean_streak=3) == [d(7)]
+    assert compute_redo_dates(0, base, outcome="unresolved", clean_streak=3) == [d(7)]
+
+
+def _pending(c, pid):
+    return sorted(_active_redos(c, pid), key=lambda r: r["due_date"])
+
+
+def test_ten_day_follow_up_survives_the_three_day_redo():
+    today = datetime.now(timezone.utc).date()
+    pid = _problem("Follow Up Survives")
+    first = _attempt(client, pid, tier=4, days_ago=3)       # redos due today and in 7 days
+    _attempt(client, pid, tier=1, days_ago=0)               # the 3-day redo, done clean
+    pending = _pending(client, pid)
+    assert [(r["attempt_id"], r["due_date"]) for r in pending] == [(first, (today + timedelta(days=7)).isoformat())]
+
+
+def test_follow_up_logged_then_streak_spaces_next_redo():
+    today = datetime.now(timezone.utc).date()
+    pid = _problem("Streak After Follow Up")
+    _attempt(client, pid, tier=3, days_ago=10)              # redos at -7 and today
+    _attempt(client, pid, tier=0, days_ago=7)               # 3-day redo clean: today's follow-up kept
+    assert [r["due_date"] for r in _pending(client, pid)] == [today.isoformat()]
+    _attempt(client, pid, tier=0, days_ago=0)               # follow-up clean, streak 2 -> 28 days
+    pending = _pending(client, pid)
+    assert [r["due_date"] for r in pending] == [(today + timedelta(days=28)).isoformat()]
+    assert pending[0]["mastery_required"] == 3 and pending[0]["mastery_done"] == 2
+
+
+def test_struggling_on_the_three_day_redo_adds_an_earlier_one():
+    today = datetime.now(timezone.utc).date()
+    pid = _problem("Struggle On Redo")
+    first = _attempt(client, pid, tier=4, days_ago=3)       # redos due today and in 7 days
+    second = _attempt(client, pid, tier=4, outcome="unresolved", days_ago=0)  # wants +2 and +7
+    pending = _pending(client, pid)
+    assert [(r["attempt_id"], r["due_date"]) for r in pending] == [
+        (second, (today + timedelta(days=2)).isoformat()),
+        (first, (today + timedelta(days=7)).isoformat()),
+    ]
+
+
+def test_missed_follow_up_is_replaced_not_kept():
+    today = datetime.now(timezone.utc).date()
+    pid = _problem("Missed Follow Up")
+    _attempt(client, pid, tier=4, days_ago=15)              # redos at -12 and -5, both missed
+    _attempt(client, pid, tier=0, days_ago=0)
+    pending = _pending(client, pid)
+    assert [(r["tier_at_creation"], r["due_date"]) for r in pending] == [(0, (today + timedelta(days=14)).isoformat())]
