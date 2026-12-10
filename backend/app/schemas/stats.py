@@ -1,5 +1,5 @@
-from datetime import datetime
-from typing import List, Optional
+from datetime import date, datetime
+from typing import Dict, List, Optional
 
 from pydantic import BaseModel
 
@@ -37,6 +37,30 @@ class PatternStat(BaseModel):
     map_level: float = 0.0          # 0..ring_count, where the curve is drawn
     ring_count: int = 6
     at_ceiling: bool = False
+
+
+class ActivityDay(BaseModel):
+    day: date
+    attempts: int
+    solved: int
+
+
+class ActivityOut(BaseModel):
+    """Logged attempts per day for one range, in the user's time zone
+    (services/activity.py). `days` lists active days only."""
+
+    start: date
+    end: date
+    tz: str
+    days: List[ActivityDay]
+    total_attempts: int
+    active_days: int
+    solved_attempts: int
+    problems_solved: int
+    solved_by_difficulty: Dict[str, int]
+    tiers: List[int]                # solved attempts reached at T0..T4
+    unresolved: int                 # unresolved + gave up
+    first_day: Optional[date] = None  # the user's first logged day ever, for the year picker
 
 
 class CalibrationPoint(BaseModel):

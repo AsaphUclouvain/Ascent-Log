@@ -10,6 +10,7 @@ export const qk = {
   redoQueue: (dueBefore?: string) => ["redoQueue", dueBefore ?? "all"] as const,
   patternStats: () => ["patternStats"] as const,
   calibration: () => ["calibration"] as const,
+  activity: (start: string, end: string, tz: string) => ["activity", start, end, tz] as const,
   health: () => ["health"] as const,
 };
 
@@ -103,6 +104,7 @@ export function useCreateAttempt() {
       qc.invalidateQueries({ queryKey: ["mastery"] });
       qc.invalidateQueries({ queryKey: ["redoLock"] });
       qc.invalidateQueries({ queryKey: ["problemHistory"] });
+      qc.invalidateQueries({ queryKey: ["activity"] });
     },
   });
 }
@@ -186,6 +188,14 @@ export function useToolboxRecordAttempt() {
 }
 
 // ---------- stats ----------
+export function useActivity(start: string, end: string, tz: string) {
+  return useQuery({
+    queryKey: qk.activity(start, end, tz),
+    queryFn: () => api.activity(start, end, tz),
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+}
 export function usePatternStats(group?: string) {
   return useQuery({
     queryKey: [...qk.patternStats(), group ?? "neetcode-150"] as const,

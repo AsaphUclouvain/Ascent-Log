@@ -182,6 +182,27 @@ export type RedoItem = {
   snoozes_left?: number | null;
 };
 
+/** Logged attempts per day in one range, counted in the user's time zone (GET /stats/activity). */
+export type Activity = {
+  start: string;
+  end: string;
+  tz: string;
+  /** Active days only. */
+  days: { day: string; attempts: number; solved: number }[];
+  total_attempts: number;
+  active_days: number;
+  solved_attempts: number;
+  /** Distinct problems with a solved attempt in the range. */
+  problems_solved: number;
+  solved_by_difficulty: Record<string, number>;
+  /** Solved attempts that reached T0..T4. */
+  tiers: number[];
+  /** Unresolved and given-up attempts. */
+  unresolved: number;
+  /** The user's first logged day ever. */
+  first_day?: string | null;
+};
+
 export type PatternStat = {
   pattern: string;
   total_attempts: number;
@@ -336,6 +357,8 @@ export const api = {
     const qs = group ? `?group=${encodeURIComponent(group)}` : "";
     return req<PatternStat[]>(`/stats/patterns${qs}`);
   },
+  activity: (start: string, end: string, tz: string) =>
+    req<Activity>(`/stats/activity?start=${start}&end=${end}&tz=${encodeURIComponent(tz)}`),
   calibration: (group?: string) => {
     const qs = group ? `?group=${encodeURIComponent(group)}` : "";
     return req<Calibration>(`/stats/calibration${qs}`);

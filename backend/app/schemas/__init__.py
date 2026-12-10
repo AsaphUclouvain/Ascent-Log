@@ -23,7 +23,7 @@ from .attempt import (
     ThinkingEntry,
 )
 from .redo import RedoOut, RedoQueueItem, SnoozeRequest
-from .stats import CalibrationPoint, CalibrationStats, MapRing, PatternStat
+from .stats import ActivityDay, ActivityOut, CalibrationPoint, CalibrationStats, MapRing, PatternStat
 from .toolbox import (
     ToolboxAttemptCreate,
     ToolboxAttemptOut,

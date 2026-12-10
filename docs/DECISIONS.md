@@ -386,3 +386,26 @@ Inside a tier: fewer typos first, then an earlier match, then a shorter title, t
 ### 36. Dead code removed
 
 **What.** Removed frontend code nothing called: `useQuickAdd`, `useFetchProblem`, `useProblems`, `useSources`, `useDebugAttempt`, the unused `api` calls behind them and the `/quotes` client, four unused skeletons, and a duplicate LeetCode HTML wrapper. Two copies of the date formatters (`shortDate`, `longDate`) moved into `lib/dates.ts`. The home quote's refresh button called the same "today" quote again, so it never changed; it now asks `/motivation/random`. The debug-attempt endpoint lost its leftover comments and uses the shared cap.
+
+## Activity dashboard (December 10)
+
+### 37. The Logbook home shows activity: a year heatmap, a month calendar, and what the attempts add up to
+
+**What.** The home page (Logbook) gets an Activity section above Due and Recent ascents:
+- **Year heatmap**, LeetCode-style: one square per day, one column per week (Monday on top), shaded by logged attempts that day (1, 2, 3–4, 5+), in the orange accent. A picker switches between the past 365 days and each calendar year from the user's first logged year. Above it: ascents, active days and solved attempts for that period.
+- **Month calendar** with the same shading, previous/next month (next stops at the current month). Picking a day, on the heatmap or the calendar, lists that day's attempts with their tier, each linking to the problem.
+- **Solved**: distinct problems solved in the period, split Easy / Medium / Hard.
+- **Help needed**: one stacked bar of the period's attempts by tier reached (T0–T4, then unresolved or gave up), headed by the share solved unaided (T0).
+
+One endpoint feeds all of it: `GET /stats/activity?start&end&tz` (`backend/app/services/activity.py`). It counts the signed-in user's attempts only, by day in the user's own time zone (the browser sends its IANA zone; unknown zones fall back to UTC), lists active days only, and refuses ranges over 400 days. Toolbox practice is not counted, as it is not counted for mastery.
+**Why.** Users asked for one place that shows how everything is going and their activity over a month and a year. Counting days on the server in the user's zone keeps an attempt at 00:30 on the day the user saw; one range endpoint serves both the year and the month views.
+**Rejected.**
+- **A streak counter as a headline.** A strict streak breaks on one missed day and punishes rest; "active days" in the period shows consistency without that. Can come back later as something softer.
+- **A weight-evolution graph.** There is no meaningful overall weight to plot yet, so the line would not say anything.
+- **Counting days in UTC.** Late-evening attempts would land on the wrong day for anyone outside UTC.
+- **Building the heatmap from the full attempts list on the client.** Fine today, but it grows with every attempt; the endpoint returns at most one row per active day.
+
+### 38. Shared card and difficulty helpers
+
+**What.** `components/ui/Card.tsx` is the white card with a one-line header (icon, title, action) used by every home card. The difficulty list and colours live in `lib/difficulty.ts`; the Problems page, the problem picker and Add Problem now import them instead of keeping their own copies. `lib/dates.ts` gains `addDays`, `dayOf` and an exported `fromIsoDay` (now noon-anchored so day arithmetic does not slip across daylight-saving changes); `lib/activity.ts` holds the heatmap and calendar day maths.
+**Why.** The home cards repeated the same header markup, and the difficulty colours were copied in three files.

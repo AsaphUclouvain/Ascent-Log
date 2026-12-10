@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from typing import List
-from datetime import datetime, timezone
+from sqlalchemy import func
+from typing import List, Optional
+from datetime import date, datetime, timezone
 from collections import defaultdict
 import math
 from ..core.dependencies import get_db
@@ -10,6 +11,7 @@ from .. import models, schemas
 from ..core import groups as group_rules
 from ..services.mastery import compute_mastery
 from ..services.mastery_map import RING_COUNT, average_peak_weight, position
+from ..services import activity as activity_service
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -444,4 +446,59 @@ def calibration_stats(
         underconfidence_rate=under_rate,
         total_points=total_points,
         explanation=explanation,
+    )
+
+
+@router.get("/activity", response_model=schemas.ActivityOut)
+def activity(
+    start: date,
+    end: date,
+    tz: Optional[str] = Query(None, description="IANA time zone of the user, e.g. Europe/Brussels; UTC if missing"),
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """The signed-in user's logged attempts per day from `start` to `end`
+    (inclusive, the user's own days), with what they add up to. Feeds the home
+    dashboard's year heatmap, month calendar, solved-by-difficulty and tier mix."""
+    if end < start:
+        raise HTTPException(status_code=422, detail="end is before start")
+    if (end - start).days + 1 > activity_service.MAX_RANGE_DAYS:
+        raise HTTPException(status_code=422, detail=f"Range longer than {activity_service.MAX_RANGE_DAYS} days")
+    zone = activity_service.resolve_zone(tz)
+    lo, hi = activity_service.utc_bounds(start, end, zone)
+
+    rows = (
+        db.query(
+            models.Attempt.attempted_at,
+            models.Attempt.problem_id,
+            models.Attempt.outcome,
+            models.Attempt.tier_reached,
+            models.Problem.difficulty,
+        )
+        .join(models.Problem, models.Problem.id == models.Attempt.problem_id)
+        .filter(
+            models.Attempt.user_id == user.id,
+            models.Attempt.attempted_at >= lo,
+            models.Attempt.attempted_at < hi,
+        )
+        .all()
+    )
+    facts = [
+        activity_service.AttemptFact(attempted_at=r[0], problem_id=r[1], outcome=r[2], tier=r[3], difficulty=r[4])
+        for r in rows
+        if r[0] is not None
+    ]
+    summary = activity_service.summarize(facts, start, end, zone)
+
+    first = (
+        db.query(func.min(models.Attempt.attempted_at))
+        .filter(models.Attempt.user_id == user.id)
+        .scalar()
+    )
+    return schemas.ActivityOut(
+        start=start,
+        end=end,
+        tz=zone.key,
+        first_day=activity_service.local_day(first, zone) if first else None,
+        **summary.__dict__,
     )

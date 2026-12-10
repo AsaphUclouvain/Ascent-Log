@@ -6,9 +6,22 @@ export function localDateString(d: Date = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
-function fromIsoDay(iso: string): Date {
+/** A YYYY-MM-DD day as a local Date at noon (noon keeps day arithmetic clear of DST shifts). */
+export function fromIsoDay(iso: string): Date {
   const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d);
+  return new Date(y, m - 1, d, 12);
+}
+
+/** The YYYY-MM-DD day `n` days after (or before, if negative) `iso`. */
+export function addDays(iso: string, n: number): string {
+  const d = fromIsoDay(iso);
+  d.setDate(d.getDate() + n);
+  return localDateString(d);
+}
+
+/** The YYYY-MM-DD day of a stored timestamp, in the user's time zone. */
+export function dayOf(timestamp: string): string {
+  return localDateString(new Date(timestamp));
 }
 
 /** "Dec 17" for a YYYY-MM-DD day. */

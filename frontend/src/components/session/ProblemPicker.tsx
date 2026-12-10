@@ -3,8 +3,8 @@ import { useCallback, useRef } from "react";
 import type { Problem } from "@/lib/api";
 import { SkeletonBox } from "@/components/ui/Skeleton";
 import EmptyIcon from "@/components/ui/EmptyIcon";
+import { DIFF_COLOR } from "@/lib/difficulty";
 
-const DIFF_COLOR: Record<string, string> = { Easy: "text-[#1A7F37]", Medium: "text-[#BF8700]", Hard: "text-[#CF222E]" };
 
 interface Props {
   listLabel: string;

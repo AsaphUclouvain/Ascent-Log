@@ -15,8 +15,8 @@ import {
 import AddProblemFields from "./AddProblemFields";
 import AddProblemSuccess from "./AddProblemSuccess";
 import { ButtonBusy } from "@/components/ui/Spinner";
+import { DIFFICULTIES } from "@/lib/difficulty";
 
-const DIFFICULTIES = ["Easy", "Medium", "Hard"];
 const DRAFT_KEY = "ascent.add-problem.draft.v2";
 const OLD_DRAFT_KEY = "ascent.manual-entry.draft.v1";
 
@@ -362,7 +362,7 @@ export default function AddProblemForm({
           previewHtml={previewHtml}
           wordCount={wordCount}
           errors={visibleErrors}
-          difficulties={DIFFICULTIES}
+          difficulties={[...DIFFICULTIES]}
           onUrlChange={setUrl}
           onTitleChange={setTitle}
           onDifficultyChange={setDifficulty}

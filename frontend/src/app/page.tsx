@@ -9,6 +9,9 @@ import EmptyIcon from "@/components/ui/EmptyIcon";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import { SkeletonBox, SkeletonList, SkeletonLine } from "@/components/ui/Skeleton";
 import DailyMotivation from "@/components/motivation/DailyMotivation";
+import ActivityPanel from "@/components/activity/ActivityPanel";
+import Card from "@/components/ui/Card";
+import { History, ListChecks } from "lucide-react";
 
 function minutes(s?: number | null) {
   if (s == null) return "—";
@@ -86,12 +89,10 @@ export default function Dashboard() {
         <Stat label="Most faded" value={<span className="text-[16px]">{faded?.pattern || "—"}</span>} sub={faded ? `${Math.round(faded.tier_0_1_rate * 100)}% clean` : undefined} />
       </div>
 
+      <ActivityPanel attempts={allAttempts} />
+
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">
-        <section className="rounded-lg border border-line bg-white">
-          <div className="flex items-center justify-between px-4 h-11 border-b border-line">
-            <h2 className="text-[15px] font-semibold">Due</h2>
-            <Link href="/redo" className="text-[13px] text-ink-muted hover:text-accent">Open queue →</Link>
-          </div>
+        <Card title="Due" icon={ListChecks} action={<Link href="/redo" className="text-[13px] text-ink-muted hover:text-accent">Open queue →</Link>}>
           {redo.length === 0 ? (
             <EmptyIcon kind="queue" label="Queue empty" />
           ) : (
@@ -113,13 +114,9 @@ export default function Dashboard() {
               ))}
             </ul>
           )}
-        </section>
+        </Card>
 
-        <section className="rounded-lg border border-line bg-white">
-          <div className="flex items-center justify-between px-4 h-11 border-b border-line">
-            <h2 className="text-[15px] font-semibold">Recent ascents</h2>
-            <Link href="/problems" className="text-[13px] text-ink-muted hover:text-accent">All problems →</Link>
-          </div>
+        <Card title="Recent ascents" icon={History} action={<Link href="/problems" className="text-[13px] text-ink-muted hover:text-accent">All problems →</Link>}>
           {attempts.length === 0 ? (
             <EmptyIcon kind="attempts" label="No ascents yet" />
           ) : (
@@ -139,7 +136,7 @@ export default function Dashboard() {
               ))}
             </ul>
           )}
-        </section>
+        </Card>
       </div>
     </div>
   );

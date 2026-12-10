@@ -13,8 +13,8 @@ import Markdown from "@/components/markdown/Markdown";
 import CodeBlock from "@/components/markdown/CodeBlock";
 import Spinner, { CenteredSpinner } from "@/components/ui/Spinner";
 import { sourceLink } from "@/lib/sources";
+import { DIFF_COLOR } from "@/lib/difficulty";
 
-const DIFF_COLOR: Record<string, string> = { Easy: "text-[#1A7F37]", Medium: "text-[#BF8700]", Hard: "text-[#CF222E]" };
 
 function mmss(s?: number | null) {
   const v = s || 0;
