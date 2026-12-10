@@ -1,15 +1,15 @@
 "use client";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { ApiError, type Problem } from "@/lib/api";
-import { useInfiniteProblems, useCreateAttempt, useRedoLock, useMastery } from "@/lib/queries";
+import { ALL_GROUP, ApiError, type Problem } from "@/lib/api";
+import { useInfiniteProblems, useCreateAttempt, useRedoLock, useMastery, useGroups } from "@/lib/queries";
 import { previewAttempt } from "@/lib/mastery";
 import { localDateString } from "@/lib/dates";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import TabbedMarkdownEditor from "@/components/problems/TabbedMarkdownEditor";
 import { ResizablePanelGroup, ResizablePanel } from "@/components/resizable";
 import { TimerBar } from "@/components/session/TimerBar";
-import { ProblemPanel } from "@/components/session/ProblemPanel";
+import { ProblemPanel, type SessionTab } from "@/components/session/ProblemPanel";
 import { ThinkingScratchpad } from "@/components/session/ThinkingScratchpad";
 import { TierOutcomePanel } from "@/components/session/TierOutcomePanel";
 import { DoneScreen } from "@/components/session/DoneScreen";
@@ -46,11 +46,13 @@ function SessionInner() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
-  const problemsList = {
-    neetcode_learning: "neetcode-150",
-    daily_recognition: "leetcode-practice",
-    sql_practice: "sql-practice",
-  }[draft.mode];
+  // Tabs: All, then the groups. A tab from an old link or draft that is no group falls back to All.
+  const { data: groups } = useGroups();
+  const tabs = useMemo<SessionTab[]>(
+    () => [{ slug: ALL_GROUP, name: "All" }, ...(groups ?? [{ slug: "neetcode-150", name: "NeetCode 150" }])],
+    [groups]
+  );
+  const activeTab = tabs.some((t) => t.slug === draft.mode) || !groups ? draft.mode : ALL_GROUP;
   const searchPrefix = useDebouncedValue(draft.query.trim(), 250);
 
   const {
@@ -61,7 +63,7 @@ function SessionInner() {
     fetchNextPage,
     error: problemsError,
     refetch: refetchProblems,
-  } = useInfiniteProblems({ search: searchPrefix, list: problemsList });
+  } = useInfiniteProblems({ search: searchPrefix, group: activeTab });
   const problems = useMemo(() => problemsData?.pages.flatMap((page: Problem[]) => page) ?? [], [problemsData]);
   const createAttemptMut = useCreateAttempt();
 
@@ -148,7 +150,7 @@ function SessionInner() {
       });
       const payload = {
         problem_id: selected.id,
-        mode: draft.mode,
+        mode: activeTab,
         intake_seconds: draft.intakeSec,
         solve_seconds: draft.solveSec,
         tier_reached: draft.tier,
@@ -239,7 +241,8 @@ function SessionInner() {
                 <ProblemPanel
                   selected={selected}
                   onBack={clearSelection}
-                  mode={draft.mode}
+                  tabs={tabs}
+                  mode={activeTab}
                   onModeChange={(mode) => patch({ mode })}
                   confidence={draft.confidence}
                   onConfidenceChange={(confidence) => patch({ confidence })}
@@ -270,7 +273,7 @@ function SessionInner() {
                       onChange: (v: string) => patch({ code: v }),
                       placeholder: "",
                       code: true,
-                      language: draft.mode === "sql_practice" ? "sql" : "python",
+                      language: selected?.groups?.includes("all-sql") ? "sql" : "python",
                     },
                   ]}
                 />

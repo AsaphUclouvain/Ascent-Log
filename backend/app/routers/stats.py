@@ -7,6 +7,7 @@ import math
 from ..core.dependencies import get_db
 from ..core.auth import get_current_user
 from .. import models, schemas
+from ..core import groups as group_rules
 from ..services.mastery import compute_mastery
 from ..services.mastery_map import RING_COUNT, average_peak_weight, position
 
@@ -81,7 +82,7 @@ def _recency_weight(attempted_at: datetime | None, now: datetime) -> float:
     return math.exp(-days / 30.0)
 
 
-def _map_fields(db: Session, user, list_key: str, problems, attempts) -> dict:
+def _map_fields(db: Session, user, filter_key: str, problems, attempts) -> dict:
     """Mastery-map fields per pattern (see services/mastery_map.py).
 
     Each problem's personal bests (peak weight, ever mastered) come from its
@@ -102,7 +103,7 @@ def _map_fields(db: Session, user, list_key: str, problems, attempts) -> dict:
         r.pattern: r
         for r in db.query(models.PatternMapProgress).filter(
             models.PatternMapProgress.user_id == user.id,
-            models.PatternMapProgress.list_slug == list_key,
+            models.PatternMapProgress.filter_slug == filter_key,
         ).all()
     }
 
@@ -114,7 +115,7 @@ def _map_fields(db: Session, user, list_key: str, problems, attempts) -> dict:
         row = stored.get(pat)
         pos = position(len(pids), mastered, row.ring_index if row else 0)
         if row is None and pos.ring_index > 0:
-            db.add(models.PatternMapProgress(user_id=user.id, list_slug=list_key, pattern=pat, ring_index=pos.ring_index))
+            db.add(models.PatternMapProgress(user_id=user.id, filter_slug=filter_key, pattern=pat, ring_index=pos.ring_index))
             changed = True
         elif row is not None and pos.ring_index > (row.ring_index or 0):
             row.ring_index = pos.ring_index
@@ -139,7 +140,7 @@ def _map_fields(db: Session, user, list_key: str, problems, attempts) -> dict:
 
 @router.get("/patterns", response_model=List[schemas.PatternStat])
 def pattern_stats(
-    list_slug: str = Query("neetcode-150", alias="list", description="Filter by problem list slug; default neetcode-150 for curated radar"),
+    group_slug: str = Query("neetcode-150", alias="group", description="Filter by group: all, neetcode-150, blind-75, all-sql or manual-entries; default neetcode-150"),
     db: Session = Depends(get_db),
     user: models.User = Depends(get_current_user),
 ):
@@ -154,19 +155,14 @@ def pattern_stats(
     - tier_0_1_rate is now solved-tier0-1 / total (penalizes unresolved), kept for compat
     Sorting by decay_score surfaces “what’s decaying” vs vanity totals.
     """
-    # resolve list filter
-    if list_slug == "all" or list_slug == "" or list_slug is None:
-        problems = db.query(models.Problem).all()
-        attempts = db.query(models.Attempt).filter(models.Attempt.user_id == user.id).all()
-    else:
-        plist = db.query(models.ProblemList).filter(models.ProblemList.slug == list_slug).first()
-        if not plist:
-            from fastapi import HTTPException
-
-            raise HTTPException(404, f"List not found: {list_slug}")
-        pids = [r[0] for r in db.query(models.ProblemListMembership.problem_id).filter(models.ProblemListMembership.list_id == plist.id).all()]
-        problems = db.query(models.Problem).filter(models.Problem.id.in_(pids)).all() if pids else []
-        attempts = db.query(models.Attempt).filter(models.Attempt.user_id == user.id, models.Attempt.problem_id.in_(pids)).all() if pids else []
+    # resolve the group filter (all or one group)
+    group_slug = group_rules.normalize_slug(group_slug)
+    problems = group_rules.filter_by_group(db.query(models.Problem), db, user, group_slug).all()
+    pids = [p.id for p in problems]
+    attempts_q = db.query(models.Attempt).filter(models.Attempt.user_id == user.id)
+    if group_slug != group_rules.ALL:
+        attempts_q = attempts_q.filter(models.Attempt.problem_id.in_(pids)) if pids else attempts_q.filter(False)
+    attempts = attempts_q.all()
 
     # map problem_id -> patterns
     problem_patterns = {p.id: (p.patterns or []) for p in problems}
@@ -300,8 +296,8 @@ def pattern_stats(
                 )
             )
 
-    list_key = "all" if not list_slug or list_slug == "all" else list_slug
-    map_fields = _map_fields(db, user, list_key, problems, attempts)
+    filter_key = group_slug
+    map_fields = _map_fields(db, user, filter_key, problems, attempts)
     result = [r.model_copy(update=map_fields.get(r.pattern, {})) for r in result]
 
     result.sort(key=lambda x: x.decay_score or 0)
@@ -310,7 +306,7 @@ def pattern_stats(
 
 @router.get("/calibration", response_model=schemas.CalibrationStats)
 def calibration_stats(
-    list_slug: str | None = Query(None, alias="list", description="Optional filter by problem list slug; default all lists (unfiltered)"),
+    group_slug: str | None = Query(None, alias="group", description="Optional filter by group; default all"),
     db: Session = Depends(get_db),
     user: models.User = Depends(get_current_user),
 ):
@@ -328,17 +324,10 @@ def calibration_stats(
     Requires n>=5 for correlation to avoid false precision; else null.
     """
     q = db.query(models.Attempt).filter(models.Attempt.user_id == user.id, models.Attempt.confidence_before.isnot(None))
-    if list_slug and list_slug != "all":
-        from fastapi import HTTPException
-
-        plist = db.query(models.ProblemList).filter(models.ProblemList.slug == list_slug).first()
-        if not plist:
-            raise HTTPException(404, f"List not found: {list_slug}")
-        pids = [r[0] for r in db.query(models.ProblemListMembership.problem_id).filter(models.ProblemListMembership.list_id == plist.id).all()]
-        if pids:
-            q = q.filter(models.Attempt.problem_id.in_(pids))
-        else:
-            q = q.filter(False)
+    group_slug = group_rules.normalize_slug(group_slug)
+    if group_slug != group_rules.ALL:
+        pids = group_rules.problem_ids_for_group(db, user, group_slug)
+        q = q.filter(models.Attempt.problem_id.in_(pids)) if pids else q.filter(False)
     attempts = q.all()
     prob_map = {p.id: p.title for p in db.query(models.Problem).all()}
 

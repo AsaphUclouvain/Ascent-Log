@@ -1,4 +1,4 @@
-from .problem import Difficulty, Problem, ProblemList, ProblemListMembership
+from .problem import Difficulty, Group, GroupMembership, Problem
 from .attempt import Attempt, Mode, Outcome
 from .redo import RedoSchedule, RedoStatus
 from .quote import Quote
@@ -13,8 +13,8 @@ __all__ = [
     "Mode",
     "Outcome",
     "Problem",
-    "ProblemList",
-    "ProblemListMembership",
+    "Group",
+    "GroupMembership",
     "Attempt",
     "RedoSchedule",
     "RedoStatus",

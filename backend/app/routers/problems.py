@@ -1,10 +1,16 @@
+import urllib.error
+import urllib.request
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from sqlalchemy import or_
 from typing import List, Optional
 from ..core.dependencies import get_db
-from ..core.auth import get_admin_user, get_current_user, is_admin
+from ..core.auth import get_admin_user, get_current_user, get_optional_user, is_admin
 from .. import models, schemas
 from ..services import search as search_service
+from ..core import groups as group_rules
+from ..core import sources as source_rules
 from datetime import datetime, timezone
 
 router = APIRouter(prefix="/problems", tags=["problems"])
@@ -16,21 +22,14 @@ def list_problems(
     difficulty: Optional[str] = None,
     pattern: Optional[str] = None,
     search: Optional[str] = None,
-    list_slug: Optional[str] = Query(None, alias="list", description="Filter by problem list slug"),
-    db: Session = Depends(get_db)
+    group_slug: Optional[str] = Query(None, alias="group", description="Filter by group: all, neetcode-150, blind-75, all-sql or manual-entries"),
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(get_optional_user),
 ):
     q = db.query(models.Problem)
     if difficulty:
         q = q.filter(models.Problem.difficulty == difficulty)
-    if list_slug:
-        plist = db.query(models.ProblemList).filter(models.ProblemList.slug == list_slug).first()
-        if not plist:
-            raise HTTPException(404, f"List not found: {list_slug}")
-        pids = [r[0] for r in db.query(models.ProblemListMembership.problem_id).filter(models.ProblemListMembership.list_id == plist.id).all()]
-        if pids:
-            q = q.filter(models.Problem.id.in_(pids))
-        else:
-            return []
+    q = group_rules.filter_by_group(q, db, user, group_slug)
     if search and search_service.normalize(search):
         # Ranked, typo-tolerant search (app/services/search.py): score every
         # candidate's title, then page through the ranked ids.
@@ -45,7 +44,52 @@ def list_problems(
     # pattern filtering done in python for JSON compatibility across DBs
     if pattern:
         problems = [p for p in problems if p.patterns and pattern in p.patterns]
+    return attach_groups(db, user, problems)
+
+
+def attach_groups(db: Session, user, problems):
+    """Set ``groups`` on each problem (the groups it is in, for this user) for ProblemOut."""
+    problems = list(problems)
+    by_id = group_rules.groups_for(db, user, problems)
+    for p in problems:
+        p.groups = by_id.get(p.id, [])
     return problems
+
+
+@router.get("/groups", response_model=List[schemas.GroupOut])
+def list_groups():
+    """The groups, in tab order. The session tabs and filters show "All" and then these."""
+    return [schemas.GroupOut(slug=g.slug, name=g.name, per_user=g.per_user) for g in group_rules.GROUPS]
+
+
+@router.get("/source-page")
+def fetch_source_page(
+    source: str = Query(..., description="A source whose pages the Add Problem page can parse"),
+    slug: str = Query(..., pattern=r"^[A-Za-z0-9-]{1,120}$"),
+    user: models.User = Depends(get_current_user),
+):
+    """Fetch a problem's page on its source and return the raw HTML for the Add Problem
+    page to parse (browsers cannot read another site's pages themselves).
+    Only fixed hosts: the URL is built here from the source and the slug, never taken
+    from the request, so this cannot be pointed at any other site."""
+    if source != source_rules.DATALEMUR:
+        raise HTTPException(400, "Only DataLemur pages can be fetched")
+    url = source_rules.canonical_url(source, slug.lower())
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Ascent Log)", "Accept": "text/html"})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as resp:
+            html = resp.read(3_000_000).decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as e:
+        raise HTTPException(404 if e.code == 404 else 502, f"DataLemur answered {e.code}")
+    except Exception:
+        raise HTTPException(502, "Could not reach DataLemur")
+    return {"url": url, "html": html}
+
+
+@router.get("/sources", response_model=List[schemas.SourceOut])
+def list_sources():
+    """The sources the Add Problem page offers. Sources are never tabs or filters."""
+    return [schemas.SourceOut(slug=s.slug, name=s.name) for s in source_rules.SOURCES]
 
 def _slug_from_url(url: str) -> str:
     return url.rstrip("/").rsplit("/", 1)[-1].lower()
@@ -61,62 +105,38 @@ def _normalize_leetcode_url(url: str) -> str:
 @router.post("/quick-add", response_model=schemas.ProblemOut, status_code=201)
 def quick_add(payload: schemas.QuickAddRequest, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """
-    Quick-add for Daily problems — idempotent.
-    - If Problem with leetcode_url already exists: ensure membership, return it.
-    - Else create a minimal Problem from slug (kaggle dataset is the source of truth;
-      no live LeetCode GraphQL fetch — use kaggle/huggingface backfills for enrichment).
-    Rejects curated lists (is_curated=true) — curated grows only via re-seed.
+    Add a LeetCode problem by URL — idempotent.
+    - If the problem already exists (by slug), make sure it is labelled LeetCode and return it.
+    - Else create it from the Kaggle dataset when the slug is there, or as a minimal stub.
+    LeetCode is a source, not a list: no list membership is written.
     """
-    # validate list
-    plist = db.query(models.ProblemList).filter(models.ProblemList.slug == payload.list_slug).first()
-    if not plist:
-        raise HTTPException(404, f"List not found: {payload.list_slug}")
-    if plist.is_curated:
-        raise HTTPException(400, "Cannot quick-add to curated list; use re-seed for NeetCode 150")
-
-    # normalize URL and slug
     norm_url = _normalize_leetcode_url(payload.leetcode_url)
-    if "leetcode.com/problems/" not in norm_url:
+    if source_rules.source_from_url(norm_url) != source_rules.LEETCODE or "/problems/" not in norm_url:
         raise HTTPException(400, "Invalid leetcode_url — must be https://leetcode.com/problems/<slug>/")
     slug = _slug_from_url(norm_url)
 
-    # check existing by URL (exact) or by slug-derived URL
-    existing = db.query(models.Problem).filter(models.Problem.leetcode_url == norm_url).first()
-    if not existing:
-        # also check by slug (handles trailing slash / http vs https inconsistencies)
-        # we compare slug extracted from stored URLs
-        for p in db.query(models.Problem).all():
-            if p.leetcode_url and _slug_from_url(p.leetcode_url) == slug:
-                existing = p
-                break
-
+    existing = (
+        db.query(models.Problem)
+        .filter(or_(models.Problem.leetcode_slug == slug, models.Problem.leetcode_url == norm_url))
+        .first()
+    )
     if existing:
-        # ensure membership idempotent
-        has_mem = db.query(models.ProblemListMembership).filter(
-            models.ProblemListMembership.problem_id == existing.id,
-            models.ProblemListMembership.list_id == plist.id,
-        ).first()
-        if not has_mem:
-            mem = models.ProblemListMembership(problem_id=existing.id, list_id=plist.id)
-            db.add(mem)
+        if not existing.source:
+            existing.source = source_rules.LEETCODE
+            existing.source_url = existing.source_url or existing.leetcode_url
             db.commit()
-        return existing
+            db.refresh(existing)
+        return attach_groups(db, user, [existing])[0]
 
-    # Not in DB — create minimal stub. Enrichment comes from kaggle backfill (backfill_kaggle_leetcode_problems.py)
-    # or huggingface quotes backfill, not live GraphQL.
-    # Try to enrich from kaggle cache if available (optional, best-effort).
     title = slug.replace("-", " ").title()
     difficulty = "Medium"
     description_html = None
     fetched_tags = None
     fetched_difficulty = None
-    fetch_source = "quick-add-kaggle"  # indicates stub awaiting kaggle backfill
-    source_fetched_at = datetime.now(timezone.utc)
-    # best-effort kaggle lookup — if cache present, populate from it (kaggle/huggingface only)
+    fetch_source = "quick-add-kaggle"  # stub awaiting kaggle backfill
     try:
-        from scripts.backfill_kaggle_leetcode_problems import load_dataset_records  # kaggle source of truth
-        records = load_dataset_records()
-        for rec in records:
+        from scripts.backfill_kaggle_leetcode_problems import load_dataset_records
+        for rec in load_dataset_records():
             if rec.get("titleSlug") == slug:
                 title = rec.get("title") or title
                 difficulty = rec.get("difficulty") or difficulty
@@ -126,12 +146,15 @@ def quick_add(payload: schemas.QuickAddRequest, db: Session = Depends(get_db), u
                 fetch_source = "kaggle_dataset"
                 break
     except Exception:
-        pass  # cache miss is fine — keep minimal stub
+        pass  # cache miss is fine — keep the minimal stub
 
+    canonical = source_rules.canonical_url(source_rules.LEETCODE, slug)
     new_prob = models.Problem(
         title=title,
-        leetcode_url=norm_url,
+        leetcode_url=canonical,
         leetcode_slug=slug,
+        source=source_rules.LEETCODE,
+        source_url=canonical,
         difficulty=difficulty,
         patterns=[],
         constraints_text="",
@@ -139,17 +162,15 @@ def quick_add(payload: schemas.QuickAddRequest, db: Session = Depends(get_db), u
         fetched_tags=fetched_tags,
         fetched_difficulty=fetched_difficulty,
         fetch_source=fetch_source,
-        source_fetched_at=source_fetched_at,
+        source_fetched_at=datetime.now(timezone.utc),
     )
     db.add(new_prob)
     db.commit()
     db.refresh(new_prob)
-
-    mem = models.ProblemListMembership(problem_id=new_prob.id, list_id=plist.id)
-    db.add(mem)
-    db.commit()
-
-    return new_prob
+    if group_rules.is_sql_problem(new_prob):
+        group_rules.add_to_group(db, new_prob.id, group_rules.ALL_SQL)
+        db.commit()
+    return attach_groups(db, user, [new_prob])[0]
 
 
 @router.get("/{problem_id}/review", response_model=schemas.ReviewResponse)
@@ -197,11 +218,11 @@ def get_review(
 
 
 @router.get("/{problem_id}", response_model=schemas.ProblemOut)
-def get_problem(problem_id: int, db: Session = Depends(get_db)):
+def get_problem(problem_id: int, db: Session = Depends(get_db), user: Optional[models.User] = Depends(get_optional_user)):
     p = db.query(models.Problem).filter(models.Problem.id == problem_id).first()
     if not p:
         raise HTTPException(404, "Problem not found")
-    return p
+    return attach_groups(db, user, [p])[0]
 
 @router.post("/", response_model=schemas.ProblemOut, status_code=201)
 def create_problem(payload: schemas.ProblemCreate, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
@@ -212,68 +233,67 @@ def create_problem(payload: schemas.ProblemCreate, db: Session = Depends(get_db)
     return obj
 
 
-@router.post("/manual-entry", response_model=schemas.ProblemOut, status_code=201)
-def manual_entry(payload: schemas.ManualEntryRequest, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+@router.post("/add", response_model=schemas.ProblemOut, status_code=201)
+@router.post("/manual-entry", response_model=schemas.ProblemOut, status_code=201, include_in_schema=False)
+def add_problem(payload: schemas.AddProblemRequest, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """
-    Manual entry for problems not in the dataset.
-    - Existing fetched data requires force=true before it can be replaced.
-    - Add the problem to the requested list only when that list is writable.
+    The Add Problem page. The user picks the source (LeetCode or DataLemur) and the URL
+    must belong to it. Every added problem is shared with everyone and stores its source
+    as its source. The problem also goes into the user's own Manual entries group, and
+    into All SQL when it is an SQL problem. Sources are never groups.
+    - A problem that already exists (same source and slug) is only replaced with force=true,
+      and only by an admin, because every account sees it.
+    ("/manual-entry" is the old path of this endpoint, kept so old clients keep working.)
     """
-    plist = None
-    if payload.list_slug:
-        plist = db.query(models.ProblemList).filter(models.ProblemList.slug == payload.list_slug).first()
-        if not plist:
-            raise HTTPException(404, f"List not found: {payload.list_slug}")
-        if plist.is_curated:
-            raise HTTPException(400, "Cannot add manual entries to a curated list")
+    source = payload.source
+    if source_rules.source_from_url(payload.url) != source:
+        name = source_rules.SOURCES_BY_SLUG[source].name
+        raise HTTPException(400, f"That URL is not a {name} problem page")
+    slug = source_rules.slug_from_url(payload.url).lower()
+    if not slug:
+        raise HTTPException(400, "The URL has no problem name in it")
+    url = source_rules.canonical_url(source, slug)
 
-    existing = db.query(models.Problem).filter(models.Problem.leetcode_url == payload.leetcode_url).first()
+    if source == source_rules.LEETCODE:
+        existing = (
+            db.query(models.Problem)
+            .filter(or_(models.Problem.leetcode_slug == slug, models.Problem.leetcode_url == url, models.Problem.source_url == url))
+            .first()
+        )
+    else:
+        existing = db.query(models.Problem).filter(models.Problem.source_url == url).first()
+
+    now = datetime.now(timezone.utc)
     if existing:
-        if existing.fetch_source != "manual" and not payload.force:
+        if not payload.force:
             raise HTTPException(409, "Problem already exists; confirm overwrite to replace its data")
         if not is_admin(user):
-            # Problems are shared by every account; only an admin may replace one.
-            raise HTTPException(403, "This problem already exists in the shared catalog; only an admin can overwrite it")
-        existing.title = payload.title
-        existing.difficulty = payload.difficulty or "Medium"
-        existing.description_html = payload.description_html
-        existing.fetched_tags = payload.fetched_tags
-        existing.fetched_difficulty = payload.fetched_difficulty or payload.difficulty
-        existing.fetch_source = "manual"
-        existing.source_fetched_at = datetime.now(timezone.utc)
-        existing.patterns = []
-        existing.constraints_text = ""
-        db.commit()
-        db.refresh(existing)
-        new_prob = existing
+            raise HTTPException(403, "This problem already exists for everyone; only an admin can overwrite it")
+        problem = existing
     else:
-        new_prob = models.Problem(
-            title=payload.title,
-            leetcode_url=payload.leetcode_url,
-            difficulty=payload.difficulty or "Medium",
-            patterns=[],
-            constraints_text="",
-            description_html=payload.description_html,
-            fetched_tags=payload.fetched_tags,
-            fetched_difficulty=payload.fetched_difficulty or payload.difficulty,
-            fetch_source="manual",
-            source_fetched_at=datetime.now(timezone.utc),
-        )
-        db.add(new_prob)
-        db.commit()
-        db.refresh(new_prob)
+        problem = models.Problem(patterns=[], constraints_text="")
+        db.add(problem)
 
-    # Curated lists grow through reseeding, not manual entry.
-    if plist:
-        has_mem = db.query(models.ProblemListMembership).filter(
-            models.ProblemListMembership.problem_id == new_prob.id,
-            models.ProblemListMembership.list_id == plist.id,
-        ).first()
-        if not has_mem:
-            db.add(models.ProblemListMembership(problem_id=new_prob.id, list_id=plist.id))
-            db.commit()
-
-    return new_prob
+    problem.title = payload.title
+    problem.difficulty = payload.difficulty or "Medium"
+    problem.description_html = payload.description_html
+    problem.fetched_tags = payload.fetched_tags
+    problem.fetched_difficulty = payload.fetched_difficulty or payload.difficulty
+    problem.fetch_source = f"add-{source}"
+    problem.source_fetched_at = now
+    problem.source = source
+    problem.source_url = url
+    if source == source_rules.LEETCODE:
+        problem.leetcode_url = url
+        problem.leetcode_slug = slug
+    db.flush()
+    # The user keeps track of what they added in their own Manual entries group.
+    group_rules.add_to_group(db, problem.id, group_rules.MANUAL_ENTRIES, user)
+    if group_rules.is_sql_problem(problem, payload.category):
+        group_rules.add_to_group(db, problem.id, group_rules.ALL_SQL)
+    db.commit()
+    db.refresh(problem)
+    return attach_groups(db, user, [problem])[0]
 
 @router.put("/{problem_id}", response_model=schemas.ProblemOut)
 def update_problem(problem_id: int, payload: schemas.ProblemUpdate, db: Session = Depends(get_db), admin: models.User = Depends(get_admin_user)):

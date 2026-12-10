@@ -10,6 +10,7 @@ import EmptyIcon from "@/components/ui/EmptyIcon";
 import Markdown from "@/components/markdown/Markdown";
 import { SkeletonBox, SkeletonLine } from "@/components/ui/Skeleton";
 import CodeBlock from "@/components/markdown/CodeBlock";
+import { sourceLink } from "@/lib/sources";
 
 function formatSeconds(s?: number | null) {
   if (s == null) return "—";
@@ -168,7 +169,7 @@ export default function ReviewPage() {
           <div className="text-[13px] text-ink-muted mt-0.5 flex flex-wrap items-center gap-x-2">
             <span>{problem.difficulty}</span>
             {(problem.patterns || []).length > 0 && <span>· {(problem.patterns || []).join(", ")}</span>}
-            {problem.leetcode_url && <a href={problem.leetcode_url} target="_blank" rel="noreferrer" className="hover:text-accent">· LeetCode ↗</a>}
+            {sourceLink(problem) && <a href={sourceLink(problem)!.url} target="_blank" rel="noreferrer" className="hover:text-accent">· {sourceLink(problem)!.name} ↗</a>}
             {currentQueuePrimary && (
               <span className="inline-flex items-center gap-1.5">· <TierBadge tier={currentQueuePrimary.tier_at_creation ?? 0} size="xs" /> due {currentQueuePrimary.due_date}</span>
             )}

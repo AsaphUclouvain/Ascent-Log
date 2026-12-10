@@ -115,16 +115,34 @@ export type Problem = {
   fetched_difficulty?: string | null;
   source_fetched_at?: string | null;
   fetch_source?: string | null;
+  /** The site the problem comes from (see Source). Never a group. */
+  source?: SourceSlug | null;
+  source_url?: string | null;
   created_at?: string;
   attempts_count?: number;
+  /** The groups the problem is in, for the signed-in user. */
+  groups?: string[];
 };
+
+/** Where a problem comes from. Picked on the Add Problem page only; never a tab or a filter. */
+export type SourceSlug = "leetcode" | "datalemur";
+export type Source = { slug: SourceSlug; name: string };
+
+/** A study set the session tabs and filters show (NeetCode 150, Blind 75, ...). */
+export type Group = { slug: string; name: string; per_user: boolean };
+
+/** The tab and filter that shows every problem. Not a group. */
+export const ALL_GROUP = "all";
+
+/** The session tab an attempt was logged from: All or a group slug. */
+export type AttemptMode = string;
 
 export type Attempt = {
   id: number;
   problem_id: number;
   problem_title?: string | null;
   attempted_at?: string;
-  mode: "neetcode_learning" | "daily_recognition" | "sql_practice";
+  mode: AttemptMode;
   intake_seconds: number;
   solve_seconds: number;
   tier_reached: number;
@@ -249,27 +267,29 @@ export const api = {
   getProblem: (id: number) => req<Problem>(`/problems/${id}`),
   review: (problemId: number, attemptId?: number) =>
     req<ReviewResponse>(`/problems/${problemId}/review${attemptId ? `?attempt_id=${attemptId}` : ""}`),
-  quickAdd: (body: { leetcode_url: string; list_slug: string }) =>
+  quickAdd: (body: { leetcode_url: string }) =>
     req<Problem>(`/problems/quick-add`, { method: "POST", body: JSON.stringify(body) }),
-  manualEntry: async (body: {
-    leetcode_url: string;
+  addProblem: async (body: {
+    source: SourceSlug;
+    url: string;
     title: string;
     difficulty: string;
     topics: string[];
     description_html: string;
-    list_slug: string;
+    category?: string | null;
     force?: boolean;
   }): Promise<{ ok: boolean; conflict?: boolean }> => {
     try {
-      await req<Problem>(`/problems/manual-entry`, {
+      await req<Problem>(`/problems/add`, {
         method: "POST",
         body: JSON.stringify({
-          leetcode_url: body.leetcode_url,
+          source: body.source,
+          url: body.url,
           title: body.title,
           difficulty: body.difficulty,
           fetched_tags: body.topics,
           description_html: body.description_html,
-          list_slug: body.list_slug,
+          category: body.category ?? null,
           force: body.force,
         }),
       });
@@ -281,7 +301,13 @@ export const api = {
       throw error;
     }
   },
-  listProblemLists: () => req<{ id: number; name: string; slug: string; is_curated: boolean }[]>(`/problem-lists/`),
+  listGroups: () => req<Group[]>(`/problems/groups`),
+  listSources: () => req<Source[]>(`/problems/sources`),
+  /** A problem's page on its source, fetched by the API (browsers cannot read other sites). */
+  fetchSourcePage: (source: SourceSlug, slug: string) =>
+    req<{ url: string; html: string }>(
+      `/problems/source-page?source=${encodeURIComponent(source)}&slug=${encodeURIComponent(slug)}`
+    ),
   createProblem: (body: Partial<Problem>) => req<Problem>(`/problems/`, { method: "POST", body: JSON.stringify(body)}),
   
   listAttempts: (problem_id?: number) => req<Attempt[]>(`/attempts/${problem_id ? `?problem_id=${problem_id}` : ""}`),
@@ -289,10 +315,10 @@ export const api = {
   redoLock: (problem_id: number) => req<RedoLock>(`/attempts/lock?problem_id=${problem_id}&today=${localDateString()}`),
   debugAttempt: (id: number) => req<{debug_attempts_count:number, cap_reached:boolean, message:string, suggested_tier?:number}>(`/attempts/${id}/debug-attempt`, { method: "POST"}),
 
-  redoQueue: (due_before?: string, list?: string, opts?: { include_completed?: boolean; include_superseded?: boolean; status?: string }) => {
+  redoQueue: (due_before?: string, group?: string, opts?: { include_completed?: boolean; include_superseded?: boolean; status?: string }) => {
     const p = new URLSearchParams();
     if (due_before) p.set("due_before", due_before);
-    if (list) p.set("list", list);
+    if (group) p.set("group", group);
     if (opts?.include_completed) p.set("include_completed", "true");
     if (opts?.include_superseded) p.set("include_superseded", "true");
     if (opts?.status) p.set("status", opts.status);
@@ -308,12 +334,12 @@ export const api = {
     return req<any>(`/redo-queue/${id}/snooze?days=${days}`, { method: "POST"});
   },
 
-  patternStats: (list?: string) => {
-    const qs = list ? `?list=${encodeURIComponent(list)}` : "";
+  patternStats: (group?: string) => {
+    const qs = group ? `?group=${encodeURIComponent(group)}` : "";
     return req<PatternStat[]>(`/stats/patterns${qs}`);
   },
-  calibration: (list?: string) => {
-    const qs = list ? `?list=${encodeURIComponent(list)}` : "";
+  calibration: (group?: string) => {
+    const qs = group ? `?group=${encodeURIComponent(group)}` : "";
     return req<Calibration>(`/stats/calibration${qs}`);
   },
   health: () => req<{status:string, db:string}>(`/health`),

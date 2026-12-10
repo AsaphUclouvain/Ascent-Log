@@ -9,6 +9,7 @@ from ..services.mastery import compute_mastery
 from ..core.mastery_config import MAX_SNOOZES_PER_PROBLEM, SNOOZE_DAY_CAP_DEFAULT, SNOOZE_DAY_CAPS
 from .attempts import effective_today
 from .. import models, schemas
+from ..core import groups as group_rules
 
 router = APIRouter(prefix="/redo-queue", tags=["redo"])
 
@@ -50,7 +51,7 @@ def get_redo_queue(
     include_completed: bool = False,
     include_superseded: bool = Query(False, description="Include superseded audit rows; default false"),
     status: Optional[str] = Query(None, description="Optional status filter: active|snoozed|completed|superseded"),
-    list_slug: Optional[str] = Query(None, alias="list", description="Filter by problem list slug, e.g. neetcode-150, leetcode-practice, or sql-practice"),
+    group_slug: Optional[str] = Query(None, alias="group", description="Filter by group: all, neetcode-150, blind-75, all-sql or manual-entries"),
     db: Session = Depends(get_db),
     user: models.User = Depends(get_current_user),
 ):
@@ -88,13 +89,8 @@ def get_redo_queue(
     if due_before:
         q = q.filter(models.RedoSchedule.due_date <= due_before)
 
-    if list_slug:
-        plist = db.query(models.ProblemList).filter(models.ProblemList.slug == list_slug).first()
-        if not plist:
-            raise HTTPException(404, f"List not found: {list_slug}")
-        q = q.join(models.ProblemListMembership, models.ProblemListMembership.problem_id == models.Problem.id).filter(
-            models.ProblemListMembership.list_id == plist.id
-        )
+    if group_slug:
+        q = group_rules.filter_by_group(q, db, user, group_slug)
 
     # Deterministic ordering: actionable due first, then tier desc, then due_date asc, then created_at
     today = date.today()

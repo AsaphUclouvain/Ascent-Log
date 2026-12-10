@@ -4,7 +4,7 @@ import { useRedoQueue, useCompleteRedo, useSnoozeRedo } from "@/lib/queries";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import { SkeletonBox, SkeletonList } from "@/components/ui/Skeleton";
 import { QueueHeader } from "@/components/redo/QueueHeader";
-import { ListFilterBar } from "@/components/redo/ListFilterBar";
+import { GroupSelect } from "@/components/groups/GroupSelect";
 import { StatusTabs } from "@/components/redo/StatusTabs";
 import { SnoozeDrawer } from "@/components/redo/SnoozeDrawer";
 import { QueueSection } from "@/components/redo/QueueSection";
@@ -13,21 +13,21 @@ import { EmptyState } from "@/components/redo/EmptyState";
 import { AllClearState } from "@/components/redo/AllClearState";
 import { useRedoBuckets } from "@/hooks/useRedoBuckets";
 import { capDaysForTier } from "@/lib/redo/rules";
-import type { ListFilter, RedoItem, SnoozeDraft, StatusTab } from "@/lib/redo/types";
+import type { GroupFilter, RedoItem, SnoozeDraft, StatusTab } from "@/lib/redo/types";
 
 export default function RedoQueue() {
-  const [listFilter, setListFilter] = useState<ListFilter>("all");
+  const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
   const [activeTab, setActiveTab] = useState<StatusTab>("all");
   const [snoozeDraft, setSnoozeDraft] = useState<SnoozeDraft | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
-  const listParam = listFilter === "all" ? undefined : listFilter;
+  const groupParam = groupFilter === "all" ? undefined : groupFilter;
 
   // Active queue (excludes completed/superseded) — primary source for ready/upcoming/snoozed.
-  const { data: activeData, isLoading: loadingActive, error: errActive, refetch: refetchActive } = useRedoQueue(undefined, listParam, {
+  const { data: activeData, isLoading: loadingActive, error: errActive, refetch: refetchActive } = useRedoQueue(undefined, groupParam, {
     include_completed: false,
   });
   // Completed is fetched separately (only really needed for the completed tab/count) and kept lightweight.
-  const { data: completedData, isLoading: loadingCompleted, refetch: refetchCompleted } = useRedoQueue(undefined, listParam, {
+  const { data: completedData, isLoading: loadingCompleted, refetch: refetchCompleted } = useRedoQueue(undefined, groupParam, {
     include_completed: true,
   });
 
@@ -113,7 +113,7 @@ export default function RedoQueue() {
       <div className="flex items-center gap-3">
         <QueueHeader />
         <div className="flex-1" />
-        <ListFilterBar value={listFilter} onChange={setListFilter} />
+        <GroupSelect value={groupFilter} onChange={setGroupFilter} />
       </div>
       <StatusTabs
         active={activeTab}

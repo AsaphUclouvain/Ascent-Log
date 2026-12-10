@@ -4,31 +4,22 @@ import type { Problem } from "@/lib/api";
 import { styleLeetCodeDescriptionHtml } from "@/lib/styleLeetCodeDescriptionHtml";
 import { ProblemPicker } from "./ProblemPicker";
 import EmptyIcon from "@/components/ui/EmptyIcon";
+import { sourceLink } from "@/lib/sources";
 import type { SessionMode } from "@/hooks/useSessionDraft";
 
-const MODE_CONFIG: Record<SessionMode, { label: string; listLabel: string; placeholder: string; tagsOf?: (p: Problem) => string[] }> = {
-  neetcode_learning: {
-    label: "NeetCode 150",
-    listLabel: "NeetCode 150",
-    placeholder: "Search NeetCode 150",
-  },
-  daily_recognition: {
-    label: "Daily",
-    listLabel: "LeetCode Practice",
-    placeholder: "Search LeetCode Practice",
-    tagsOf: (p) => p.fetched_tags ?? p.patterns ?? [],
-  },
-  sql_practice: {
-    label: "SQL",
-    listLabel: "SQL Practice",
-    placeholder: "Search SQL Practice",
-    tagsOf: (p) => p.fetched_tags ?? p.patterns ?? [],
-  },
-};
+/** One session tab: "All" or a group. Sources (LeetCode, DataLemur) are never tabs. */
+export type SessionTab = { slug: SessionMode; name: string };
+
+function tabConfig(tab: SessionTab): { listLabel: string; placeholder: string; tagsOf?: (p: Problem) => string[] } {
+  // NeetCode 150 problems carry curated patterns; every other tab shows the source's own tags.
+  const tagsOf = tab.slug === "neetcode-150" ? undefined : (p: Problem) => p.fetched_tags ?? p.patterns ?? [];
+  return { listLabel: tab.name, placeholder: `Search ${tab.name}`, tagsOf };
+}
 
 interface Props {
   selected: Problem | null;
   onBack: () => void;
+  tabs: SessionTab[];
   mode: SessionMode;
   onModeChange: (m: SessionMode) => void;
   confidence: number;
@@ -47,6 +38,7 @@ interface Props {
 export function ProblemPanel({
   selected,
   onBack,
+  tabs,
   mode,
   onModeChange,
   confidence,
@@ -61,7 +53,8 @@ export function ProblemPanel({
   onFetchNextPage,
   onSelect,
 }: Props) {
-  const cfg = MODE_CONFIG[mode];
+  const current = tabs.find((t) => t.slug === mode) ?? tabs[0];
+  const cfg = tabConfig(current);
 
   return (
     <div className="rounded-lg border border-line bg-white p-4 h-full overflow-y-auto">
@@ -84,16 +77,18 @@ export function ProblemPanel({
         </div>
       ) : (
         <div>
-          <div className="inline-flex rounded-md border border-line-strong p-0.5">
-            {(Object.keys(MODE_CONFIG) as SessionMode[]).map((m) => (
+          <div role="tablist" aria-label="Group" className="inline-flex max-w-full overflow-x-auto rounded-md border border-line-strong p-0.5">
+            {tabs.map((t) => (
               <button
-                key={m}
-                onClick={() => onModeChange(m)}
-                className={`rounded px-3 py-1 text-[13px] font-medium transition ${
-                  mode === m ? "bg-ink text-white" : "text-ink-muted hover:text-ink"
+                key={t.slug}
+                role="tab"
+                aria-selected={current.slug === t.slug}
+                onClick={() => onModeChange(t.slug)}
+                className={`shrink-0 whitespace-nowrap rounded px-3 py-1 text-[13px] font-medium transition ${
+                  current.slug === t.slug ? "bg-ink text-white" : "text-ink-muted hover:text-ink"
                 }`}
               >
-                {MODE_CONFIG[m].label}
+                {t.name}
               </button>
             ))}
           </div>
@@ -134,7 +129,9 @@ function ProblemStatement({ selected, onBack }: { selected: Problem; onBack: () 
           <div className="text-[12px] text-ink-muted truncate flex gap-2">
             <span>{selected.difficulty}</span>
             {(selected.patterns ?? selected.fetched_tags ?? []).length > 0 && <span>· {(selected.patterns ?? selected.fetched_tags ?? []).join(", ")}</span>}
-            {selected.leetcode_url && <a href={selected.leetcode_url} target="_blank" rel="noreferrer" className="hover:text-accent">· LeetCode ↗</a>}
+            {sourceLink(selected) && (
+              <a href={sourceLink(selected)!.url} target="_blank" rel="noreferrer" className="hover:text-accent">· {sourceLink(selected)!.name} ↗</a>
+            )}
           </div>
         </div>
       </div>
@@ -150,3 +147,4 @@ function ProblemStatement({ selected, onBack }: { selected: Problem; onBack: () 
     </div>
   );
 }
+

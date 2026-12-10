@@ -8,7 +8,7 @@ def _clear():
     try:
         db.query(models.RedoSchedule).delete()
         db.query(models.Attempt).delete()
-        db.query(models.ProblemListMembership).delete()
+        db.query(models.GroupMembership).delete()
         db.query(models.Problem).delete()
         db.commit()
     finally:
@@ -29,15 +29,15 @@ def _create_problem(title, patterns, list_slug="test-list"):
         db.add(prob)
         db.commit()
         db.refresh(prob)
-        plist = db.query(models.ProblemList).filter(models.ProblemList.slug == list_slug).first()
+        plist = db.query(models.Group).filter(models.Group.slug == list_slug).first()
         if not plist:
-            plist = models.ProblemList(name=list_slug, slug=list_slug, is_curated=False)
+            plist = models.Group(name=list_slug, slug=list_slug)
             db.add(plist)
             db.commit()
             db.refresh(plist)
         # ensure membership
-        if not db.query(models.ProblemListMembership).filter_by(problem_id=prob.id, list_id=plist.id).first():
-            db.add(models.ProblemListMembership(problem_id=prob.id, list_id=plist.id))
+        if not db.query(models.GroupMembership).filter_by(problem_id=prob.id, group_id=plist.id).first():
+            db.add(models.GroupMembership(problem_id=prob.id, group_id=plist.id))
             db.commit()
         return prob.id
     finally:
@@ -70,9 +70,9 @@ def _add_attempt(problem_id, tier, outcome="solved", confidence=None, days_ago=0
 def _ensure_lists():
     db = TestingSessionLocal()
     try:
-        for slug, name, cur in [("neetcode-150", "NeetCode 150", True), ("test-list", "Test List", False), ("leetcode-practice", "LeetCode Practice", False), ("sql-practice", "SQL Practice", False)]:
-            if not db.query(models.ProblemList).filter(models.ProblemList.slug == slug).first():
-                db.add(models.ProblemList(name=name, slug=slug, is_curated=cur))
+        for slug, name, cur in [("neetcode-150", "NeetCode 150", True), ("test-list", "Test List", False), ("all-sql", "All SQL", False)]:
+            if not db.query(models.Group).filter(models.Group.slug == slug).first():
+                db.add(models.Group(name=name, slug=slug))
         db.commit()
     finally:
         db.close()
@@ -99,7 +99,7 @@ def test_pattern_mastery_unresolved_penalized_vs_solved():
     pb = _create_problem("Pat Solved", ["DP"], list_slug="test-list")
     _add_attempt(pa, tier=0, outcome="unresolved", days_ago=0)
     _add_attempt(pb, tier=0, outcome="solved", days_ago=0)
-    resp = client.get("/stats/patterns?list=test-list")
+    resp = client.get("/stats/patterns?group=test-list")
     assert resp.status_code == 200, resp.text
     data = {x["pattern"]: x for x in resp.json()}
     # Array pattern has unresolved -> mastery should be 0 or very low
@@ -132,7 +132,7 @@ def test_pattern_mastery_tier_weighting():
     p_b = _create_problem("Tier4 Pattern", ["Graph"], list_slug="test-list")
     _add_attempt(p_a, tier=0, outcome="solved", days_ago=0)
     _add_attempt(p_b, tier=4, outcome="solved", days_ago=0)
-    resp = client.get("/stats/patterns?list=test-list")
+    resp = client.get("/stats/patterns?group=test-list")
     data = {x["pattern"]: x for x in resp.json()}
     assert data["Binary Search"]["decay_score"] > data["Graph"]["decay_score"]
     assert data["Binary Search"]["mastery_score"] > 0.8
@@ -147,7 +147,7 @@ def test_pattern_mastery_recency_weighted():
     # Both have same tier0 solved, but one is 60 days ago, one is today
     _add_attempt(p_old, tier=0, outcome="solved", days_ago=60)
     _add_attempt(p_recent, tier=0, outcome="solved", days_ago=0)
-    resp = client.get("/stats/patterns?list=test-list")
+    resp = client.get("/stats/patterns?group=test-list")
     data = {x["pattern"]: x for x in resp.json()}
     # Recent should have higher mastery than old, due to recency weighting
     assert data["RecentPat"]["decay_score"] > data["OldPat"]["decay_score"], f"recent {data['RecentPat']} vs old {data['OldPat']}"
@@ -166,7 +166,7 @@ def test_pattern_mastery_recency_weighted_mixed_old_strong_vs_recent_weak():
     p = _create_problem("Mixed Pattern", ["Mixed"], list_slug="test-list")
     _add_attempt(p, tier=0, outcome="solved", days_ago=60)  # old strong
     _add_attempt(p, tier=4, outcome="solved", days_ago=0)   # recent weak
-    resp = client.get("/stats/patterns?list=test-list")
+    resp = client.get("/stats/patterns?group=test-list")
     data = {x["pattern"]: x for x in resp.json()}
     # Weighted mastery should be closer to recent weak (0.05) than old strong (1.0)
     # With 60 days old weight ~0.13, recent weight 1.0, weighted avg ~ (1*0.13 +0.05*1)/1.13 ~0.16
@@ -177,7 +177,7 @@ def test_pattern_mastery_recency_weighted_mixed_old_strong_vs_recent_weak():
     p2 = _create_problem("Mixed2", ["Mixed2"], list_slug="test-list")
     _add_attempt(p2, tier=4, outcome="solved", days_ago=60)
     _add_attempt(p2, tier=0, outcome="solved", days_ago=0)
-    resp = client.get("/stats/patterns?list=test-list")
+    resp = client.get("/stats/patterns?group=test-list")
     data = {x["pattern"]: x for x in resp.json()}
     assert data["Mixed2"]["mastery_score"] > 0.7
 
@@ -190,7 +190,7 @@ def test_calibration_overconfidence_vs_well_calibrated():
     _add_attempt(p, tier=4, outcome="solved", confidence=5, days_ago=0)
     _add_attempt(p, tier=0, outcome="unresolved", confidence=5, days_ago=0)
     _add_attempt(p, tier=3, outcome="solved", confidence=5, days_ago=0)
-    resp = client.get("/stats/calibration?list=test-list")
+    resp = client.get("/stats/calibration?group=test-list")
     assert resp.status_code == 200
     data = resp.json()
     # Should detect overconfidence: high confidence with low quality
@@ -210,7 +210,7 @@ def test_calibration_well_calibrated_low_error():
     _add_attempt(p, tier=4, outcome="solved", confidence=1, days_ago=0)  # conf 0.0, quality 0.05 -> error 0.05
     _add_attempt(p, tier=4, outcome="unresolved", confidence=1, days_ago=0)  # conf 0, quality 0 -> error 0
     _add_attempt(p, tier=1, outcome="solved", confidence=4, days_ago=0)  # conf 0.75, quality 0.85 -> error 0.1
-    resp = client.get("/stats/calibration?list=test-list")
+    resp = client.get("/stats/calibration?group=test-list")
     data = resp.json()
     assert data["mean_abs_error"] is not None and data["mean_abs_error"] < 0.2, f"well calibrated should have low error {data}"
     assert data["well_calibrated_rate"] > 0.7
@@ -227,7 +227,7 @@ def test_calibration_solved_only_averages_and_correlation():
     for _ in range(3):
         _add_attempt(p, tier=4, outcome="solved", confidence=1, days_ago=0)
     _add_attempt(p, tier=0, outcome="unresolved", confidence=5, days_ago=0)  # should not be counted in avg but affects overall calibration
-    resp = client.get("/stats/calibration?list=test-list")
+    resp = client.get("/stats/calibration?group=test-list")
     data = resp.json()
     # avg_confidence_when_tier01 should be high (solved only, 5)
     assert data["avg_confidence_when_tier01"] == 5.0 or data["avg_confidence_when_tier01"] > 4.5
@@ -245,19 +245,19 @@ def test_calibration_false_precision_avoided():
     p = _create_problem("Calib Few", ["CalibFew"], list_slug="test-list")
     _add_attempt(p, tier=0, outcome="solved", confidence=5, days_ago=0)
     _add_attempt(p, tier=4, outcome="solved", confidence=1, days_ago=0)
-    resp = client.get("/stats/calibration?list=test-list")
+    resp = client.get("/stats/calibration?group=test-list")
     data = resp.json()
     # n=2 <5, correlation should be null to avoid false precision
     assert data["correlation"] is None, f"should be null for n<5, got {data['correlation']}"
     # n=4 also should be null
     _add_attempt(p, tier=0, outcome="solved", confidence=5, days_ago=0)
     _add_attempt(p, tier=4, outcome="solved", confidence=1, days_ago=0)
-    resp = client.get("/stats/calibration?list=test-list")
+    resp = client.get("/stats/calibration?group=test-list")
     data = resp.json()
     assert data["correlation"] is None
     # n=5 should have correlation
     _add_attempt(p, tier=2, outcome="solved", confidence=3, days_ago=0)
-    resp = client.get("/stats/calibration?list=test-list")
+    resp = client.get("/stats/calibration?group=test-list")
     data = resp.json()
     assert data["correlation"] is not None
 
@@ -270,19 +270,19 @@ def test_stats_list_filter_preserved():
     _add_attempt(p_neet, tier=0, outcome="solved", confidence=5, days_ago=0)
     _add_attempt(p_test, tier=4, outcome="solved", confidence=1, days_ago=0)
     # Query neetcode-150 should only see Neet Prob (high mastery)
-    resp_neet = client.get("/stats/patterns?list=neetcode-150")
+    resp_neet = client.get("/stats/patterns?group=neetcode-150")
     data_neet = {x["pattern"]: x for x in resp_neet.json()}
     assert "FilterPat" in data_neet
     # It should have 1 attempt, high mastery
     assert data_neet["FilterPat"]["total_attempts"] == 1
     assert data_neet["FilterPat"]["mastery_score"] > 0.8
     # Query test-list should see low mastery
-    resp_test = client.get("/stats/patterns?list=test-list")
+    resp_test = client.get("/stats/patterns?group=test-list")
     data_test = {x["pattern"]: x for x in resp_test.json()}
     assert data_test["FilterPat"]["mastery_score"] < 0.2
     # Calibration filter
-    resp_cal_neet = client.get("/stats/calibration?list=neetcode-150")
+    resp_cal_neet = client.get("/stats/calibration?group=neetcode-150")
     assert resp_cal_neet.status_code == 200
     assert len(resp_cal_neet.json()["points"]) == 1
-    resp_cal_test = client.get("/stats/calibration?list=test-list")
+    resp_cal_test = client.get("/stats/calibration?group=test-list")
     assert len(resp_cal_test.json()["points"]) == 1

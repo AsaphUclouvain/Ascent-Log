@@ -1,4 +1,4 @@
-"""LeetCode Practice Tracker — FastAPI entrypoint.
+"""Ascent Log — FastAPI entrypoint.
 
 Startup is deterministic and side-effect free:
 - No schema mutation at import/startup.
@@ -33,7 +33,7 @@ from contextlib import asynccontextmanager
 
 from .core.config import CORS_ORIGINS
 from .core.database import engine
-from .routers import auth, problems, attempts, redo, stats, lists, quotes, motivation, toolbox, images
+from .routers import auth, problems, attempts, redo, stats, quotes, motivation, toolbox, images
 
 
 @asynccontextmanager
@@ -75,7 +75,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="LeetCode Practice Tracker",
+    title="Ascent Log",
     description="Methodology-driven practice tracker: tiered hint ladder, dual timers, redo scheduling by tier, no streak-shaming.",
     version="0.1.0",
     lifespan=lifespan,
@@ -95,7 +95,6 @@ app.include_router(problems.router)
 app.include_router(attempts.router)
 app.include_router(redo.router)
 app.include_router(stats.router)
-app.include_router(lists.router)
 app.include_router(quotes.router)
 app.include_router(motivation.router)
 app.include_router(toolbox.router)
@@ -105,7 +104,7 @@ app.include_router(images.router)
 @app.get("/")
 def root():
     return {
-        "name": "LeetCode Practice Tracker API",
+        "name": "Ascent Log API",
         "docs": "/docs",
         "endpoints": [
             "POST /auth/register",

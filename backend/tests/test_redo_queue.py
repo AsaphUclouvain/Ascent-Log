@@ -19,13 +19,13 @@ def _create_problem(title="Test Problem", difficulty="Medium", patterns=None):
         db.commit()
         db.refresh(prob)
         # ensure list membership for filtering tests (default NeetCode 150)
-        plist = db.query(models.ProblemList).filter(models.ProblemList.slug == "neetcode-150").first()
+        plist = db.query(models.Group).filter(models.Group.slug == "neetcode-150").first()
         if not plist:
-            plist = models.ProblemList(name="NeetCode 150", slug="neetcode-150", is_curated=True)
+            plist = models.Group(name="NeetCode 150", slug="neetcode-150")
             db.add(plist)
             db.commit()
             db.refresh(plist)
-        mem = models.ProblemListMembership(problem_id=prob.id, list_id=plist.id)
+        mem = models.GroupMembership(problem_id=prob.id, group_id=plist.id)
         db.add(mem)
         db.commit()
         pid = prob.id
@@ -36,9 +36,9 @@ def _create_problem(title="Test Problem", difficulty="Medium", patterns=None):
 def _seed_lists():
     db = TestingSessionLocal()
     try:
-        for slug, name, curated in [("neetcode-150", "NeetCode 150", True), ("leetcode-practice", "LeetCode Practice", False), ("sql-practice", "SQL Practice", False)]:
-            if not db.query(models.ProblemList).filter(models.ProblemList.slug == slug).first():
-                db.add(models.ProblemList(name=name, slug=slug, is_curated=curated))
+        for slug, name, curated in [("neetcode-150", "NeetCode 150", True), ("all-sql", "All SQL", False)]:
+            if not db.query(models.Group).filter(models.Group.slug == slug).first():
+                db.add(models.Group(name=name, slug=slug))
         db.commit()
     finally:
         db.close()
@@ -50,7 +50,7 @@ def _clear_db():
         db.query(models.Attempt).delete()
         # keep problems/lists for isolation; but clear memberships? Keep problems
         # Actually clear everything to ensure isolation
-        db.query(models.ProblemListMembership).delete()
+        db.query(models.GroupMembership).delete()
         db.query(models.Problem).delete()
         # keep ProblemList definitions
         db.commit()

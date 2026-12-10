@@ -67,12 +67,13 @@ def _ensure_lists():
     try:
         for slug, name, curated in [
             ("neetcode-150", "NeetCode 150", True),
-            ("leetcode-practice", "LeetCode Practice", False),
-            ("sql-practice", "SQL Practice", False),
+            ("blind-75", "Blind 75", False),
+            ("all-sql", "All SQL", False),
+            ("manual-entries", "Manual entries", False),
             ("test-list", "Test List", False),
         ]:
-            if not db.query(models.ProblemList).filter(models.ProblemList.slug == slug).first():
-                db.add(models.ProblemList(name=name, slug=slug, is_curated=curated))
+            if not db.query(models.Group).filter(models.Group.slug == slug).first():
+                db.add(models.Group(name=name, slug=slug))
         db.commit()
     finally:
         db.close()

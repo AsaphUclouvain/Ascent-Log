@@ -1,22 +1,30 @@
 import {
   ChevronDown,
   ClipboardPaste,
+  DownloadCloud,
   Link2,
   Tag,
   TriangleAlert,
   X,
 } from "lucide-react";
 import type { ClipboardEvent } from "react";
+import type { SourceSlug } from "@/lib/api";
+import type { SourceInfo } from "@/lib/sources";
 import type { DescriptionSource } from "@/lib/styleLeetCodeDescriptionHtml";
+import Spinner from "@/components/ui/Spinner";
 
-type ManualEntryField = "url" | "title" | "difficulty";
+type AddProblemField = "url" | "title" | "difficulty";
 
-interface ManualEntryFieldsProps {
+interface AddProblemFieldsProps {
   url: string;
   title: string;
   difficulty: string;
   tagsInput: string;
-  listSlug: string;
+  source: SourceSlug;
+  sources: SourceInfo[];
+  canFetch: boolean;
+  fetchState: "idle" | "loading" | "done" | "failed";
+  onFetch: () => void;
   descriptionHtml: string;
   descriptionSource: DescriptionSource;
   previewHtml: string;
@@ -28,57 +36,104 @@ interface ManualEntryFieldsProps {
     description: string;
   };
   difficulties: string[];
-  lists: { slug: string; label: string }[];
   onUrlChange: (value: string) => void;
   onTitleChange: (value: string) => void;
   onDifficultyChange: (value: string) => void;
   onTagsChange: (value: string) => void;
-  onListChange: (value: string) => void;
-  onFieldBlur: (field: ManualEntryField) => void;
+  onSourceChange: (value: SourceSlug) => void;
+  onFieldBlur: (field: AddProblemField) => void;
   onDescriptionPaste: (event: ClipboardEvent<HTMLDivElement>) => void;
   onClearDescription: () => void;
 }
 
-export default function ManualEntryFields({
+export default function AddProblemFields({
   url,
   title,
   difficulty,
   tagsInput,
-  listSlug,
+  source,
+  sources,
+  canFetch,
+  fetchState,
+  onFetch,
   descriptionHtml,
   descriptionSource,
   previewHtml,
   wordCount,
   errors,
   difficulties,
-  lists,
   onUrlChange,
   onTitleChange,
   onDifficultyChange,
   onTagsChange,
-  onListChange,
+  onSourceChange,
   onFieldBlur,
   onDescriptionPaste,
   onClearDescription,
-}: ManualEntryFieldsProps) {
+}: AddProblemFieldsProps) {
   return (
     <div className="grid md:grid-cols-2 gap-6">
       <div className="space-y-5">
         <div>
-          <label className="flex items-center gap-1.5 text-[13px] font-medium text-ink mb-1.5">
-            <Link2 className="w-3.5 h-3.5" /> LeetCode URL
+          <span id="source-label" className="block text-[13px] font-medium text-ink mb-1.5">
+            Source
+          </span>
+          <div role="radiogroup" aria-labelledby="source-label" className="inline-flex rounded-md border border-line-strong p-0.5">
+            {sources.map((s) => (
+              <button
+                key={s.slug}
+                type="button"
+                role="radio"
+                aria-checked={source === s.slug}
+                onClick={() => onSourceChange(s.slug)}
+                className={`rounded px-3 py-1 text-[13px] font-medium transition ${
+                  source === s.slug ? "bg-ink text-white" : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                {s.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="problem-url" className="flex items-center gap-1.5 text-[13px] font-medium text-ink mb-1.5">
+            <Link2 className="w-3.5 h-3.5" /> {(sources.find((s) => s.slug === source) ?? sources[0]).name} URL
           </label>
-          <input
-            type="text"
-            value={url}
-            onChange={(e) => onUrlChange(e.target.value)}
-            onBlur={() => onFieldBlur("url")}
-            placeholder="https://leetcode.com/problems/two-sum/"
-            className={`w-full border rounded-md px-3 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30 ${
-              errors.url ? "border-red-400" : "border-line-strong"
-            }`}
-          />
+          <div className="flex gap-2">
+            <input
+              id="problem-url"
+              type="text"
+              value={url}
+              onChange={(e) => onUrlChange(e.target.value)}
+              onBlur={() => onFieldBlur("url")}
+              placeholder={(sources.find((s) => s.slug === source) ?? sources[0]).example}
+              className={`min-w-0 flex-1 border rounded-md px-3 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30 ${
+                errors.url ? "border-red-400" : "border-line-strong"
+              }`}
+            />
+            {canFetch && (
+              <button
+                type="button"
+                onClick={onFetch}
+                disabled={fetchState === "loading"}
+                title="Read the problem from its page"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line-strong px-3 py-2 text-[13px] font-medium text-ink hover:border-[#E8590C] hover:text-[#E8590C] disabled:opacity-60"
+              >
+                {fetchState === "loading" ? <Spinner size={14} label="Fetching" /> : <DownloadCloud className="h-3.5 w-3.5" />}
+                Fetch
+              </button>
+            )}
+          </div>
           {errors.url && <p className="text-xs text-red-600 mt-1">{errors.url}</p>}
+          {!errors.url && fetchState === "done" && (
+            <p className="text-xs text-ink-muted mt-1">Filled from the page. Check it, then add the problem.</p>
+          )}
+          {!errors.url && fetchState === "failed" && (
+            <p className="text-xs text-red-600 mt-1">
+              Could not read that page. Open it, view its source, copy everything and paste it into the statement box.
+            </p>
+          )}
         </div>
 
         <div>
@@ -134,23 +189,6 @@ export default function ManualEntryFields({
           />
         </div>
 
-        <div>
-          <label className="block text-[13px] font-medium text-ink mb-1.5">
-            List
-          </label>
-          <div className="relative">
-            <select
-              value={listSlug}
-              onChange={(e) => onListChange(e.target.value)}
-              className="w-full appearance-none border border-line-strong rounded-md px-3 py-2 text-sm text-ink bg-white focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30"
-            >
-              {lists.map((list) => (
-                <option key={list.slug} value={list.slug}>{list.label}</option>
-              ))}
-            </select>
-            <ChevronDown className="w-4 h-4 text-[#8C959F] absolute right-3 top-2.5 pointer-events-none" />
-          </div>
-        </div>
       </div>
 
       <div className="flex flex-col">

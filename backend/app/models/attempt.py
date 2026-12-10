@@ -7,9 +7,25 @@ from ..core.database import Base
 
 
 class Mode(str, enum.Enum):
-    neetcode_learning = "neetcode_learning"
-    daily_recognition = "daily_recognition"
-    sql_practice = "sql_practice"
+    """The session tab an attempt was logged from: All or one group (app/core/groups.py).
+    A record only; no rule reads it. Sources are never tabs, so never a mode."""
+
+    all = "all"
+    neetcode_150 = "neetcode-150"
+    blind_75 = "blind-75"
+    all_sql = "all-sql"
+    manual_entries = "manual-entries"
+
+    @classmethod
+    def _missing_(cls, value):
+        # Values used before the tabs became groups.
+        return {
+            "neetcode_learning": cls.neetcode_150,
+            "daily_recognition": cls.all,
+            "sql_practice": cls.all_sql,
+            "leetcode": cls.all,
+            "datalemur": cls.all_sql,
+        }.get(value)
 
 
 class Outcome(str, enum.Enum):

@@ -6,31 +6,20 @@ import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 import InsightsTabs from "@/components/insights/InsightsTabs";
 import { SkeletonList, SkeletonRadar } from "@/components/ui/Skeleton";
+import { GroupSelect } from "@/components/groups/GroupSelect";
 import MasteryMap, { MasteryLegend, dotColor, masteryPercent } from "@/components/insights/MasteryMap";
 
-type ListSlug = "neetcode-150" | "leetcode-practice" | "sql-practice" | "all";
-
-const LISTS: { v: ListSlug; label: string }[] = [
-  { v: "neetcode-150", label: "NeetCode 150" },
-  { v: "leetcode-practice", label: "Daily Practice" },
-  { v: "sql-practice", label: "SQL Practice" },
-  { v: "all", label: "All lists" },
-];
 
 export default function PatternsPage() {
-  const [list, setList] = useState<ListSlug>("neetcode-150");
-  const { data: statsData, isLoading, error, refetch } = usePatternStats(list);
+  const [group, setGroup] = useState("neetcode-150");
+  const { data: statsData, isLoading, error, refetch } = usePatternStats(group);
   const [active, setActive] = useState<string | null>(null);
   const stats = (statsData ?? []) as PatternStat[];
   // Fixed order so the shape stays put between visits.
   const mapData = [...stats].sort((a, b) => a.pattern.localeCompare(b.pattern));
   const rows = [...stats].sort((a, b) => (a.map_level ?? 0) - (b.map_level ?? 0) || a.pattern.localeCompare(b.pattern));
 
-  const picker = (
-    <select value={list} onChange={(e) => setList(e.target.value as ListSlug)} aria-label="List" className="rounded-md border border-line-strong bg-white px-2.5 py-1.5 text-[13px]">
-      {LISTS.map((l) => <option key={l.v} value={l.v}>{l.label}</option>)}
-    </select>
-  );
+  const picker = <GroupSelect value={group} onChange={setGroup} />;
 
   return (
     <div className="space-y-4">

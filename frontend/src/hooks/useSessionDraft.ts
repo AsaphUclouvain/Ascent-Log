@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 
-export type SessionMode = "neetcode_learning" | "daily_recognition" | "sql_practice";
+/** The session tab: "all" or a group slug ("neetcode-150", "blind-75", ...). Never a source. */
+export type SessionMode = string;
 export type SessionPhase = "idle" | "intake" | "solve";
 export type SessionOutcome = "solved" | "unresolved" | "gave_up";
 export type ThoughtNote = { timestamp: string; note: string };
@@ -34,7 +35,7 @@ export const DRAFT_KEY = "ascent.session.draft.v1";
 export const DEFAULT_DRAFT: SessionDraft = {
   selectedId: null,
   query: "",
-  mode: "neetcode_learning",
+  mode: "neetcode-150",
   confidence: 3,
   intakeInput: "",
   intakeOutput: "",
@@ -60,22 +61,37 @@ function readDraft(): SessionDraft | null {
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.v !== DRAFT_VERSION) return null;
     const { v, updatedAt, ...rest } = parsed;
-    return { ...DEFAULT_DRAFT, ...rest };
+    const draft = { ...DEFAULT_DRAFT, ...rest };
+    return { ...draft, mode: normalizeMode(draft.mode) ?? DEFAULT_DRAFT.mode };
   } catch {
     return null;
   }
 }
 
-const MODES: SessionMode[] = ["neetcode_learning", "daily_recognition", "sql_practice"];
+// Tab names from before groups, in saved drafts and old links.
 const MODE_ALIASES: Record<string, SessionMode> = {
-  neetcode: "neetcode_learning",
-  "neetcode-150": "neetcode_learning",
-  learning: "neetcode_learning",
-  daily: "daily_recognition",
-  "leetcode-practice": "daily_recognition",
-  sql: "sql_practice",
-  "sql-practice": "sql_practice",
+  neetcode: "neetcode-150",
+  neetcode_learning: "neetcode-150",
+  learning: "neetcode-150",
+  daily: "all",
+  daily_recognition: "all",
+  "leetcode-practice": "all",
+  sql: "all-sql",
+  sql_practice: "all-sql",
+  "sql-practice": "all-sql",
+  blind: "blind-75",
+  manual: "manual-entries",
 };
+
+/** A tab value from a link or a saved draft: a known alias is mapped, anything shaped like a
+ * slug is kept (the page falls back to "All" when no group has that slug). */
+export function normalizeMode(raw: unknown): SessionMode | undefined {
+  if (typeof raw !== "string") return undefined;
+  const value = raw.trim().toLowerCase();
+  if (!value) return undefined;
+  if (MODE_ALIASES[value]) return MODE_ALIASES[value];
+  return /^[a-z0-9-]+$/.test(value) ? value : undefined;
+}
 
 /** What a link to /session can preset. Read once, on mount. */
 export interface DraftUrlOverrides {
@@ -87,8 +103,7 @@ export interface DraftUrlOverrides {
 
 export function readDraftUrlOverrides(params: URLSearchParams | { get(name: string): string | null }): DraftUrlOverrides {
   const problem = (params.get("problem") || params.get("problem_id") || params.get("slug") || params.get("id") || "").trim();
-  const rawMode = (params.get("mode") || "").trim().toLowerCase();
-  const mode = (MODES as string[]).includes(rawMode) ? (rawMode as SessionMode) : MODE_ALIASES[rawMode];
+  const mode = normalizeMode(params.get("group") || params.get("mode"));
   const conf = Number(params.get("confidence"));
   return {
     problem: problem || undefined,

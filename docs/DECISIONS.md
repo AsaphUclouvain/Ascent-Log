@@ -322,6 +322,20 @@ The newest decisions come first. 17 still holds; 18 is kept for its reasoning bu
 - **Linear ring spacing (5, 10, 15, 20, ...):** keeps early and later rings at the same spacing instead of keeping early milestones close and spreading later ones out.
 - **Dotted lines for new rings:** solid rings are cleaner; ceiling-reached patterns are distinguished in green.
 
+## Sources and groups
+
+### 31. Sources and groups replace problem lists (carries out 15 and 16; renumbered from 26 when rebased onto the search work)
+
+**What:** "Problem lists" are gone. Two separate ideas replace them:
+- **Source**: the site a problem comes from (`problems.source`: LeetCode, DataLemur; HackerRank etc. later). One per problem. The user picks it **only** on the Add Problem page (`/problems/add`). Sources are never session tabs or filters. Rules: `backend/app/core/sources.py`, `frontend/src/lib/sources/`.
+- **Group**: a study set (`groups` + `group_memberships`): NeetCode 150 (its 150 problems unchanged), Blind 75 (from NeetCode's own data file, `app/data/blind_75.json`), All SQL (LeetCode problems tagged Database + DataLemur SQL questions), Manual entries. A problem can be in several groups. Session tabs and every filter show **All + the groups**. Rules: `backend/app/core/groups.py`.
+- **Manual entries** is a group, not a source, and is per user: each user sees only the problems they added on Add Problem. The problems themselves stay shared with everyone.
+- "Daily", "Daily practice", "LeetCode practice" and "SQL practice" are removed everywhere. Old links (`daily`, `leetcode-practice`, `sql-practice`) still map to All / All SQL.
+- DataLemur is parsed from the page HTML (`__NEXT_DATA__` JSON) in `frontend/src/lib/sources/datalemur.ts`; the API's `/problems/source-page` fetches only fixed DataLemur URLs. Pasting the whole page source also works.
+- Migration `20261211_problem_sources`: fills sources from URLs, copies NeetCode 150, fills Blind 75 / All SQL / Manual entries, drops `problem_lists`, renames attempt modes and `pattern_map_progress.list_slug` → `filter_slug`. Nothing deleted.
+**Why:** where a problem comes from and what you study it as are different questions; mixing them gave redundant labels.
+**Rejected:** sources as filters/tabs (redundant with groups); a "Manual" source (it is a way of tracking, not a site); user-made groups (later, the design allows it); "NeetCode 75" (NeetCode publishes Blind 75, NeetCode 150 and 250, no 75 list, so Blind 75 is used).
+
 ## Search
 
 ### 30. Ranked search with Levenshtein typo tolerance (replaces prefix-only search)
@@ -334,7 +348,7 @@ The newest decisions come first. 17 still holds; 18 is kept for its reasoning bu
 4. **Inside a word:** every query word appears somewhere in the title, or the query appears with its spaces removed. "ycle", "twosum".
 5. **Typo:** every query word is within a small Levenshtein distance of a title word, or of the start of one (for half-typed words). Words of 1 to 3 letters must be exact, 4 to 7 letters may be 1 edit off, 8 or more may be 2 off. A swap of two neighbouring letters counts as one edit ("lsit" → list), the optimal-string-alignment form of Levenshtein. "palindorme", "lnked lsit", "netwrok delay".
 
-Inside a tier: fewer typos first, then an earlier match, then a shorter title, then alphabetical. Case and punctuation are ignored. Difficulty and list filters apply first; paging (`skip`, `limit`) runs over the ranked list. An empty search still lists A to Z.
+Inside a tier: fewer typos first, then an earlier match, then a shorter title, then alphabetical. Case and punctuation are ignored. Difficulty and group filters apply first; paging (`skip`, `limit`) runs over the ranked list. An empty search still lists A to Z.
 
 **Why.** Prefix-only search missed the obvious cases: "sum" did not find Combination Sum, "cycle" did not find Linked List Cycle, and one typo found nothing. Tiers keep the best match on top, so typo tolerance never pushes a correct title down. Plain Levenshtein counts a swap as two edits, which is the most common typo, so a swap costs one here. The short-word rule stops "sub" from matching "sum". On the full LeetCode dataset (3,549 titles) a search takes about 20 to 65 ms; the distance between a query word and a title word is cached, since titles share most of their words.
 

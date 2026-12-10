@@ -2,7 +2,8 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Problem } from "@/lib/api";
-import { useAttempts, useInfiniteProblems, useMastery, useProblem, useProblemLists } from "@/lib/queries";
+import { useAttempts, useInfiniteProblems, useMastery, useProblem } from "@/lib/queries";
+import { GroupSelect } from "@/components/groups/GroupSelect";
 import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";
 import EmptyIcon from "@/components/ui/EmptyIcon";
@@ -11,6 +12,7 @@ import { SkeletonList } from "@/components/ui/Skeleton";
 import Markdown from "@/components/markdown/Markdown";
 import CodeBlock from "@/components/markdown/CodeBlock";
 import Spinner, { CenteredSpinner } from "@/components/ui/Spinner";
+import { sourceLink } from "@/lib/sources";
 
 const DIFF_COLOR: Record<string, string> = { Easy: "text-[#1A7F37]", Medium: "text-[#BF8700]", Hard: "text-[#CF222E]" };
 
@@ -27,7 +29,7 @@ function StatusIcon({ mastered, tried }: { mastered: boolean; tried: boolean }) 
 
 export default function ProblemsPage() {
   const [diff, setDiff] = useState("All");
-  const [list, setList] = useState("");
+  const [group, setGroup] = useState("all");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -50,9 +52,8 @@ export default function ProblemsPage() {
     return () => window.removeEventListener("keydown", onKey);
   }, [selectedId]);
 
-  const { data: lists } = useProblemLists();
   const { data: infiniteData, fetchNextPage, hasNextPage, isFetchingNextPage, status, error, refetch, isLoading } =
-    useInfiniteProblems({ search, difficulty: diff, list });
+    useInfiniteProblems({ search, difficulty: diff, group });
   const allProblems = useMemo(() => infiniteData?.pages.flatMap((p) => p) ?? [], [infiniteData]);
 
   const observer = useRef<IntersectionObserver | null>(null);
@@ -90,7 +91,7 @@ export default function ProblemsPage() {
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[24px] font-bold">Problems</h1>
         <div className="flex-1" />
-        <Link href="/manual-entry" className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-paper">
+        <Link href="/problems/add" className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-paper">
           <span className="text-[15px] leading-none">+</span> Add problem
         </Link>
       </div>
@@ -106,10 +107,7 @@ export default function ProblemsPage() {
             className="w-full rounded-md border border-line-strong bg-white pl-8 pr-3 py-1.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
         </div>
-        <select value={list} onChange={(e) => setList(e.target.value)} aria-label="List" className="rounded-md border border-line-strong bg-white px-2.5 py-1.5 text-[13px]">
-          <option value="">All lists</option>
-          {(lists ?? []).map((l) => <option key={l.id} value={l.slug}>{l.name}</option>)}
-        </select>
+        <GroupSelect value={group} onChange={setGroup} />
         <div className="inline-flex rounded-md border border-line-strong bg-white p-0.5">
           {["All", "Easy", "Medium", "Hard"].map((d) => (
             <button key={d} onClick={() => setDiff(d)} className={`px-2.5 py-1 rounded text-[13px] ${diff === d ? "bg-ink text-white" : "text-ink-muted hover:text-ink"}`}>{d}</button>
@@ -178,7 +176,7 @@ function ProblemDrawer({ problem, problemId, mastery, onClose }: {
               <div className="text-[13px] text-ink-muted mt-0.5 flex flex-wrap items-center gap-x-2">
                 <span className={DIFF_COLOR[problem.difficulty ?? ""]}>{problem.difficulty}</span>
                 {(problem.patterns ?? []).length > 0 && <span>· {(problem.patterns ?? []).join(", ")}</span>}
-                {problem.leetcode_url && <a href={problem.leetcode_url} target="_blank" rel="noreferrer" className="hover:text-accent">· LeetCode ↗</a>}
+                {sourceLink(problem) && <a href={sourceLink(problem)!.url} target="_blank" rel="noreferrer" className="hover:text-accent">· {sourceLink(problem)!.name} ↗</a>}
               </div>
             )}
             {mastery && <div className="mt-2"><MasteryMeter weight={mastery.weight} threshold={mastery.threshold} mastered={mastery.mastered} showLabel /></div>}

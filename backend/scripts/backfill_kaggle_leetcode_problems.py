@@ -1,6 +1,6 @@
 """One-time migration: load the FULL Kaggle dataset directly into the DB,
 permanently. Every problem in the dataset gets a row — not just NeetCode
-150 — classified into NeetCode 150 vs LeetCode Practice via a slug check.
+150. Every row gets source="leetcode"; NeetCode 150 slugs also join the NeetCode 150 list.
 
 No local JSON cache file. kagglehub already caches its own download under
 its own cache dir, so calling load_dataset again doesn't re-hit the network
@@ -8,7 +8,7 @@ its own cache dir, so calling load_dataset again doesn't re-hit the network
 layer. This script goes dataframe -> DB directly, in one pass.
 
 Idempotent — safe to interrupt and rerun. Once run, this data lives in the
-DB permanently: the Daily-add flow becomes "look it up in the DB by slug;
+DB permanently: the Add Problem flow becomes "look it up in the DB by slug;
 if it's there, use it; if not, open the manual-entry form" — no live API
 call needed for anything already covered by this migration.
 
@@ -42,7 +42,7 @@ from kagglehub import KaggleDatasetAdapter
 
 from app.core.config import DATABASE_URL as _DB_URL
 from app.core.database import SessionLocal, engine, wait_for_db, Base
-from app.models import Problem, ProblemList, ProblemListMembership
+from app.models import Problem
 
 DATASET = "alishohadaee/leetcode-problems-dataset"
 RAW_FILE = "leetcode_problems.csv"
@@ -53,9 +53,6 @@ RAW_FILE = "leetcode_problems.csv"
 # likes, dislikes, stats, similar_questions, category, acceptance_rate,
 # description_url. None of those columns are ever read past this line.
 ALLOWED_COLUMNS = ["frontendQuestionId", "title", "titleSlug", "url", "difficulty", "paidOnly", "description", "topics"]
-
-NEETCODE_150_LIST_NAME = "NeetCode 150"
-PRACTICE_LIST_NAME = "LeetCode Practice"
 
 # slug -> NeetCode's own pattern grouping (used for the pattern-radar feature).
 # This is the full 150 — the same set from the original hand-curated seed,
@@ -216,26 +213,6 @@ def fetch_and_cache(refresh: bool = False):
         raise
 
 
-def get_or_create_list(db, name: str, is_curated: bool) -> ProblemList:
-    existing = db.query(ProblemList).filter_by(name=name).first()
-    if existing:
-        return existing
-    new_list = ProblemList(name=name, slug=name.lower().replace(" ", "-"), is_curated=is_curated)
-    db.add(new_list)
-    db.commit()
-    return new_list
-
-
-def ensure_membership(db, problem_id, list_id):
-    existing = (
-        db.query(ProblemListMembership)
-        .filter_by(problem_id=problem_id, list_id=list_id)
-        .first()
-    )
-    if not existing:
-        db.add(ProblemListMembership(problem_id=problem_id, list_id=list_id, added_at=datetime.now(timezone.utc)))
-
-
 def migrate(force: bool = False):
     # Log which DB we're actually writing to — fixes confusion between dev.db (sqlite)
     # and Docker postgres (postgresql://.../leetcode_tracker).
@@ -275,31 +252,22 @@ def migrate(force: bool = False):
             print(f"Could not count before: {e}")
             before = 0
 
-        neetcode_list = get_or_create_list(db, NEETCODE_150_LIST_NAME, is_curated=True)
-        practice_list = get_or_create_list(db, PRACTICE_LIST_NAME, is_curated=False)
-
         created = updated = skipped = no_description = 0
 
         # Preload once instead of 2-3 queries per row: on a remote DB (Neon) the
         # old per-row query + commit loop took well over 10 minutes for ~3k rows.
         by_slug = {p.leetcode_slug: p for p in db.query(Problem).filter(Problem.leetcode_slug.isnot(None))}
         no_slug = db.query(Problem).filter(Problem.leetcode_slug.is_(None)).all()
-        members = {(m.problem_id, m.list_id) for m in db.query(ProblemListMembership)}
         BATCH = 200
-        pending = []  # (problem, list_id, is_update)
+        pending = []  # (problem, is_update)
 
         def flush():
             nonlocal created, updated
             if not pending:
                 return
             try:
-                db.commit()  # assigns ids to new problems
-                for prob, list_id, _ in pending:
-                    if (prob.id, list_id) not in members:
-                        db.add(ProblemListMembership(problem_id=prob.id, list_id=list_id, added_at=datetime.now(timezone.utc)))
-                        members.add((prob.id, list_id))
                 db.commit()
-                for _, _, is_update in pending:
+                for _, is_update in pending:
                     if is_update:
                         updated += 1
                     else:
@@ -321,12 +289,17 @@ def migrate(force: bool = False):
                 if existing and not existing.leetcode_slug:
                     existing.leetcode_slug = slug
             if existing and not force:
+                if not existing.source:
+                    existing.source = "leetcode"
+                    existing.source_url = existing.source_url or existing.leetcode_url
                 skipped += 1
                 continue
 
             p = existing or Problem(leetcode_slug=slug)
             p.title = rec["title"]
             p.leetcode_url = rec["url"]
+            p.source = "leetcode"
+            p.source_url = rec["url"]
             p.difficulty = rec["difficulty"]
             p.is_premium = bool(rec["paidOnly"]) if rec["paidOnly"] is not None else False
             p.description_html = rec["description"]  # None for some premium rows
@@ -339,15 +312,15 @@ def migrate(force: bool = False):
 
             db.add(p)
             by_slug[slug] = p
-            target_list = neetcode_list if slug in NEETCODE_150_PATTERNS else practice_list
-            pending.append((p, target_list.id, existing is not None))
+            pending.append((p, existing is not None))
             if len(pending) >= BATCH:
                 flush()
         flush()
 
         print(f"\nDone. created={created} updated={updated} skipped_existing={skipped} no_description={no_description}")
-        print(f"NeetCode 150 membership: {len(NEETCODE_150_PATTERNS)} slugs matched")
-        print(f"Everything else classified into: {PRACTICE_LIST_NAME}")
+        # Groups (NeetCode 150, Blind 75, All SQL) are filled from the problems now in the DB.
+        from scripts.seed_groups import fill_shared_groups
+        print(f"Group memberships added: {fill_shared_groups(db, set(NEETCODE_150_PATTERNS))}")
         # Verify final count on the same DB we wrote to (Docker vs SQLite)
         try:
             after = db.query(Problem).count()

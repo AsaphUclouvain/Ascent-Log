@@ -4,64 +4,59 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { ClipboardEvent, FormEvent } from "react";
-import { api } from "@/lib/api";
+import { api, type SourceSlug } from "@/lib/api";
+import { SOURCES, sourceFromUrl } from "@/lib/sources";
+import { dataLemurSlugFromUrl, looksLikeDataLemurPage, parseDataLemurPage } from "@/lib/sources/datalemur";
 import {
   getDescriptionSourceFromUrl,
   normalizeProblemDescriptionHtml,
   styleLeetCodeDescriptionHtml,
 } from "@/lib/styleLeetCodeDescriptionHtml";
-import ManualEntryFields from "./ManualEntryFields";
-import ManualEntrySuccess from "./ManualEntrySuccess";
+import AddProblemFields from "./AddProblemFields";
+import AddProblemSuccess from "./AddProblemSuccess";
 import { ButtonBusy } from "@/components/ui/Spinner";
 
 const DIFFICULTIES = ["Easy", "Medium", "Hard"];
-const DRAFT_KEY = "ascent.manual-entry.draft.v1";
+const DRAFT_KEY = "ascent.add-problem.draft.v2";
+const OLD_DRAFT_KEY = "ascent.manual-entry.draft.v1";
 
-type ManualEntryDraft = {
+type AddProblemDraft = {
   url: string;
   title: string;
   difficulty: string;
   tagsInput: string;
-  listSlug: string;
+  source: SourceSlug;
   descriptionHtml: string;
+  category: string;
 };
 
-const LISTS = [
-  { slug: "leetcode-practice", label: "LeetCode Practice" },
-  { slug: "sql-practice", label: "SQL Practice" }
-];
+type AddProblemPayload = {
+  source: SourceSlug;
+  url: string;
+  title: string;
+  difficulty: string;
+  topics: string[];
+  description_html: string;
+  category?: string | null;
+  force?: boolean;
+};
 
-function normalizeListSlug(slug: string | undefined, fallback: string) {
-  if (slug === "leetcode-daily-practice") return "leetcode-practice";
-  return slug ?? fallback;
-}
-
-function readManualEntryDraft(): Partial<ManualEntryDraft> | null {
+function readAddProblemDraft(): Partial<AddProblemDraft> | null {
   try {
     const raw = window.localStorage.getItem(DRAFT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (!parsed || parsed.version !== 1 || typeof parsed.draft !== "object") return null;
+    if (!parsed || parsed.version !== 2 || typeof parsed.draft !== "object") return null;
     return parsed.draft;
   } catch {
     return null;
   }
 }
 
-function writeManualEntryDraft(draft: ManualEntryDraft) {
+function writeAddProblemDraft(draft: AddProblemDraft) {
   try {
-    window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 1, draft }));
+    window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 2, draft }));
   } catch {}
-}
-
-function slugFromUrl(url: string) {
-  try {
-    const clean = url.trim().replace(/\/+$/, "");
-    const parts = clean.split("/");
-    return parts[parts.length - 1] || "";
-  } catch {
-    return "";
-  }
 }
 
 function getPlainText(html: string) {
@@ -73,49 +68,46 @@ function getPlainText(html: string) {
   }
 }
 
-function defaultOnSubmit(payload: {
-  leetcode_url: string;
-  title: string;
-  difficulty: string;
-  topics: string[];
-  description_html: string;
-  list_slug?: string;
-  force?: boolean;
-}): Promise<{ ok: boolean; conflict?: boolean }> {
-  return api.manualEntry({
-    ...payload,
-    list_slug: payload.list_slug ?? "leetcode-practice",
-  });
+function defaultOnSubmit(payload: AddProblemPayload): Promise<{ ok: boolean; conflict?: boolean }> {
+  return api.addProblem(payload);
 }
 
-export default function ManualEntryForm({
+/** The problem's slug in its URL: "two-sum" for ".../problems/two-sum/description/". */
+function slugFromUrl(source: SourceSlug, url: string) {
+  if (source === "datalemur") return dataLemurSlugFromUrl(url);
+  try {
+    const parts = new URL(url.includes("://") ? url.trim() : `https://${url.trim()}`).pathname.split("/").filter(Boolean);
+    const at = parts.indexOf("problems");
+    return at >= 0 && parts[at + 1] ? parts[at + 1] : parts[parts.length - 1] || "";
+  } catch {
+    return "";
+  }
+}
+
+export default function AddProblemForm({
   onSubmit = defaultOnSubmit,
-  defaultListSlug = "leetcode-practice",
+  defaultSource = "leetcode",
+  fetchSourcePage = api.fetchSourcePage,
   renderPreviewHtml = styleLeetCodeDescriptionHtml,
 }: {
-  onSubmit?: (payload: {
-    leetcode_url: string;
-    title: string;
-    difficulty: string;
-    topics: string[];
-    description_html: string;
-    list_slug?: string;
-    force?: boolean;
-  }) => Promise<{ ok: boolean; conflict?: boolean }>;
-  defaultListSlug?: string;
+  onSubmit?: (payload: AddProblemPayload) => Promise<{ ok: boolean; conflict?: boolean }>;
+  defaultSource?: SourceSlug;
+  fetchSourcePage?: (source: SourceSlug, slug: string) => Promise<{ html: string }>;
   renderPreviewHtml?: (rawHtml: string) => string;
 }) {
   const [url, setUrl] = useState("");
   const [title, setTitle] = useState("");
   const [difficulty, setDifficulty] = useState("");
   const [tagsInput, setTagsInput] = useState("");
-  const [listSlug, setListSlug] = useState(defaultListSlug);
+  const [source, setSource] = useState<SourceSlug>(defaultSource);
   const [descriptionHtml, setDescriptionHtml] = useState("");
+  const [category, setCategory] = useState("");
+  const [fetchState, setFetchState] = useState<"idle" | "loading" | "done" | "failed">("idle");
   const [draftHydrated, setDraftHydrated] = useState(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const draft = useMemo<ManualEntryDraft>(
-    () => ({ url, title, difficulty, tagsInput, listSlug, descriptionHtml }),
-    [url, title, difficulty, tagsInput, listSlug, descriptionHtml]
+  const draft = useMemo<AddProblemDraft>(
+    () => ({ url, title, difficulty, tagsInput, source, descriptionHtml, category }),
+    [url, title, difficulty, tagsInput, source, descriptionHtml, category]
   );
   const draftRef = useRef(draft);
   draftRef.current = draft;
@@ -125,31 +117,30 @@ export default function ManualEntryForm({
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
-    const saved = readManualEntryDraft();
+    const saved = readAddProblemDraft();
     if (saved) {
       setUrl(typeof saved.url === "string" ? saved.url : "");
       setTitle(typeof saved.title === "string" ? saved.title : "");
       setDifficulty(typeof saved.difficulty === "string" ? saved.difficulty : "");
       setTagsInput(typeof saved.tagsInput === "string" ? saved.tagsInput : "");
-      setListSlug(
-        normalizeListSlug(
-          typeof saved.listSlug === "string" ? saved.listSlug : undefined,
-          defaultListSlug
-        )
-      );
+      setSource(saved.source === "datalemur" || saved.source === "leetcode" ? saved.source : defaultSource);
+      setCategory(typeof saved.category === "string" ? saved.category : "");
       setDescriptionHtml(
         typeof saved.descriptionHtml === "string"
           ? saved.descriptionHtml
           : ""
       );
     }
+    try {
+      window.localStorage.removeItem(OLD_DRAFT_KEY);
+    } catch {}
     setDraftHydrated(true);
-  }, [defaultListSlug]);
+  }, [defaultSource]);
 
   useEffect(() => {
     if (!draftHydrated) return;
     if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(() => writeManualEntryDraft(draft), 400);
+    saveTimeoutRef.current = setTimeout(() => writeAddProblemDraft(draft), 400);
     return () => {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
@@ -157,13 +148,15 @@ export default function ManualEntryForm({
 
   useEffect(() => {
     if (!draftHydrated) return;
-    const flushDraft = () => writeManualEntryDraft(draftRef.current);
+    const flushDraft = () => writeAddProblemDraft(draftRef.current);
     window.addEventListener("beforeunload", flushDraft);
     return () => window.removeEventListener("beforeunload", flushDraft);
   }, [draftHydrated]);
 
-  const slug = useMemo(() => slugFromUrl(url), [url]);
-  const descriptionSource = useMemo(() => getDescriptionSourceFromUrl(url), [url]);
+  const slug = useMemo(() => slugFromUrl(source, url), [source, url]);
+  const urlSource = useMemo(() => (url.trim() ? sourceFromUrl(url) : null), [url]);
+  const sourceInfo = SOURCES.find((s) => s.slug === source) ?? SOURCES[0];
+  const descriptionSource = source === "datalemur" ? "datalemur" : getDescriptionSourceFromUrl(url);
   const normalizedDescriptionHtml = useMemo(
     () => normalizeProblemDescriptionHtml(descriptionHtml, descriptionSource),
     [descriptionHtml, descriptionSource]
@@ -182,7 +175,11 @@ export default function ManualEntryForm({
   );
 
   const errors = {
-    url: url.trim() ? "" : "Paste the LeetCode problem URL.",
+    url: !url.trim()
+      ? `Paste the ${sourceInfo.name} problem URL.`
+      : urlSource !== source || !slug
+        ? `That is not a ${sourceInfo.name} problem URL.`
+        : "",
     title: title.trim() ? "" : "Title is required.",
     difficulty: difficulty ? "" : "Pick a difficulty.",
     description: plainText.trim().length >= 20 ? "" : "Paste the full problem statement.",
@@ -200,13 +197,51 @@ export default function ManualEntryForm({
     const html = event.clipboardData?.getData("text/html");
     const text = event.clipboardData?.getData("text/plain");
     const captured = html && html.trim() ? html : text;
+    // A whole DataLemur page pasted (View Source, copy all) is parsed like a fetched one.
+    if (captured && looksLikeDataLemurPage(captured)) {
+      if (applyDataLemurPage(captured)) return;
+    }
     setDescriptionHtml(captured);
     setTouched((current) => ({ ...current, description: true }));
   }
 
-  function buildPayload(force = false) {
+  /** Fill the form from a DataLemur page. Returns false when the page held no question. */
+  function applyDataLemurPage(html: string): boolean {
+    const question = parseDataLemurPage(html, slug || undefined);
+    if (!question) return false;
+    setTitle(question.title);
+    if (question.difficulty) setDifficulty(question.difficulty);
+    setTagsInput(question.tags.join(", "));
+    setCategory(question.category ?? "");
+    setDescriptionHtml(question.descriptionHtml);
+    setTouched((current) => ({ ...current, title: true, difficulty: true, description: true }));
+    return true;
+  }
+
+  async function fetchFromSource() {
+    if (!sourceInfo.canFetch || !slug || urlSource !== source) {
+      setTouched((current) => ({ ...current, url: true }));
+      return;
+    }
+    setFetchState("loading");
+    try {
+      const page = await fetchSourcePage(source, slug);
+      setFetchState(applyDataLemurPage(page.html) ? "done" : "failed");
+    } catch {
+      setFetchState("failed");
+    }
+  }
+
+  function chooseSource(next: SourceSlug) {
+    setSource(next);
+    setFetchState("idle");
+    if (next !== "datalemur") setCategory("");
+  }
+
+  function buildPayload(force = false): AddProblemPayload {
     return {
-      leetcode_url: url.trim(),
+      source,
+      url: url.trim(),
       title: title.trim(),
       difficulty,
       topics: tagsInput
@@ -214,7 +249,7 @@ export default function ManualEntryForm({
         .map((tag) => tag.trim())
         .filter(Boolean),
       description_html: normalizedDescriptionHtml,
-      list_slug: listSlug,
+      category: category || null,
       ...(force ? { force: true } : {}),
     };
   }
@@ -253,15 +288,17 @@ export default function ManualEntryForm({
     setDifficulty("");
     setTagsInput("");
     setDescriptionHtml("");
+    setCategory("");
+    setFetchState("idle");
     setTouched({});
     setStatus("idle");
   }
 
   if (status === "success") {
     return (
-      <ManualEntrySuccess
+      <AddProblemSuccess
         slug={slug}
-        listLabel={LISTS.find((list) => list.slug === listSlug)?.label}
+        sourceName={sourceInfo.name}
         onAddAnother={addAnother}
       />
     );
@@ -282,7 +319,7 @@ export default function ManualEntryForm({
             <TriangleAlert className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
             <div className="flex-1">
               <p className="text-sm text-ink">
-                This problem already has auto-fetched data. Overwrite it with your manual entry?
+                This problem is already in Ascent Log for everyone. Overwrite its data with this entry?
               </p>
               <div className="mt-3 flex gap-3">
                 <button
@@ -310,24 +347,27 @@ export default function ManualEntryForm({
           </div>
         )}
 
-        <ManualEntryFields
+        <AddProblemFields
           url={url}
           title={title}
           difficulty={difficulty}
           tagsInput={tagsInput}
-          listSlug={listSlug}
+          source={source}
+          sources={SOURCES}
+          canFetch={sourceInfo.canFetch}
+          fetchState={fetchState}
+          onFetch={fetchFromSource}
           descriptionHtml={descriptionHtml}
           descriptionSource={descriptionSource}
           previewHtml={previewHtml}
           wordCount={wordCount}
           errors={visibleErrors}
           difficulties={DIFFICULTIES}
-          lists={LISTS}
           onUrlChange={setUrl}
           onTitleChange={setTitle}
           onDifficultyChange={setDifficulty}
           onTagsChange={setTagsInput}
-          onListChange={setListSlug}
+          onSourceChange={chooseSource}
           onFieldBlur={(field) => setTouched((current) => ({ ...current, [field]: true }))}
           onDescriptionPaste={handlePaste}
           onClearDescription={() => {
@@ -342,7 +382,7 @@ export default function ManualEntryForm({
             disabled={status === "submitting"}
             className="px-5 py-2 text-sm font-medium bg-accent text-white rounded-md hover:bg-accent-dark disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
-            {status === "submitting" ? <ButtonBusy text="Logging" /> : "Log entry"}
+            {status === "submitting" ? <ButtonBusy text="Adding" /> : "Add problem"}
           </button>
         </div>
       </form>

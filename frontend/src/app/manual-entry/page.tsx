@@ -1,6 +1,6 @@
-"use client";
-import ManualEntryForm from "@/components/manual-entry/ManualEntryForm";
+import { redirect } from "next/navigation";
 
-export default function ManualEntryPage() {
-  return <ManualEntryForm />;
+/** Old address of the Add Problem page, kept so saved links still land on it. */
+export default function OldManualEntryPage() {
+  redirect("/problems/add");
 }

@@ -24,19 +24,19 @@ export function useProblems(params?: Record<string,string>) {
 
 const PAGE_SIZE = 50;
 
-export function useInfiniteProblems(params?: { search?: string; difficulty?: string; list?: string }) {
+export function useInfiniteProblems(params?: { search?: string; difficulty?: string; group?: string }) {
   const search = params?.search?.trim() ?? "";
   const difficulty = params?.difficulty && params.difficulty !== "All" ? params.difficulty : "";
-  const list = params?.list?.trim() ?? "";
+  const group = params?.group?.trim() ?? "";
 
   return useInfiniteQuery({
-    queryKey: qk.problems({ search, difficulty, list }),
+    queryKey: qk.problems({ search, difficulty, group }),
     queryFn: ({ pageParam = 0 }) => api.listProblems({
       skip: String(pageParam),
       limit: String(PAGE_SIZE),
       ...(search ? { search } : {}),
       ...(difficulty ? { difficulty } : {}),
-      ...(list ? { list } : {}),
+      ...(group ? { group } : {}),
     }),
     getNextPageParam: (lastPage, _allPages, lastPageParam) => {
       if (!lastPage || lastPage.length < PAGE_SIZE) return undefined;
@@ -51,7 +51,7 @@ export function useInfiniteProblems(params?: { search?: string; difficulty?: str
 export function useFetchProblem(opts?: { onSuccess?: () => void; onError?: (err: any) => void }) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (slug: string) => api.quickAdd({ leetcode_url: `https://leetcode.com/problems/${slug}/`, list_slug: "leetcode-practice" }),
+    mutationFn: (slug: string) => api.quickAdd({ leetcode_url: `https://leetcode.com/problems/${slug}/` }),
     onSuccess: (_data, _variables, _context) => {
       qc.invalidateQueries({ queryKey: ["problems"] });
       qc.invalidateQueries({ queryKey: ["problem"] });
@@ -152,17 +152,27 @@ export function useSnoozeRedo() {
   });
 }
 
-export function useProblemLists() {
+/** The groups for the session tabs and filters, in order ("All" comes first and is not one). */
+export function useGroups() {
   return useQuery({
-    queryKey: ["problemLists"] as const,
-    queryFn: () => api.listProblemLists(),
-    staleTime: 10 * 60 * 1000,
+    queryKey: ["groups"] as const,
+    queryFn: () => api.listGroups(),
+    staleTime: 60 * 60 * 1000,
+  });
+}
+
+/** The sources the Add Problem page offers. */
+export function useSources() {
+  return useQuery({
+    queryKey: ["sources"] as const,
+    queryFn: () => api.listSources(),
+    staleTime: 60 * 60 * 1000,
   });
 }
 export function useQuickAdd() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: { leetcode_url: string; list_slug: string }) => api.quickAdd(body),
+    mutationFn: (body: { leetcode_url: string }) => api.quickAdd(body),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ["problems"] });
       qc.invalidateQueries({ queryKey: ["problem"] });
@@ -215,17 +225,17 @@ export function useToolboxRecordAttempt() {
 }
 
 // ---------- stats ----------
-export function usePatternStats(list?: string) {
+export function usePatternStats(group?: string) {
   return useQuery({
-    queryKey: [...qk.patternStats(), list ?? "neetcode-150"] as const,
-    queryFn: () => api.patternStats(list),
+    queryKey: [...qk.patternStats(), group ?? "neetcode-150"] as const,
+    queryFn: () => api.patternStats(group),
     staleTime: 60_000,
   });
 }
-export function useCalibration(list?: string) {
+export function useCalibration(group?: string) {
   return useQuery({
-    queryKey: [...qk.calibration(), list ?? "all"] as const,
-    queryFn: () => api.calibration(list),
+    queryKey: [...qk.calibration(), group ?? "all"] as const,
+    queryFn: () => api.calibration(group),
     staleTime: 60_000,
   });
 }

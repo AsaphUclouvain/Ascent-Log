@@ -169,24 +169,24 @@ def test_ranking_does_not_depend_on_row_order():
 def _seed_search_list():
     db = TestingSessionLocal()
     try:
-        plist = db.query(models.ProblemList).filter_by(slug="search-test").first()
-        if plist:
+        group = db.query(models.Group).filter_by(slug="search-test").first()
+        if group:
             return
-        plist = models.ProblemList(name="Search test", slug="search-test", is_curated=False)
-        db.add(plist)
+        group = models.Group(name="Search test", slug="search-test")
+        db.add(group)
         db.flush()
         for _, title, slug in CATALOG:
             p = models.Problem(title=title, leetcode_slug=f"search-test-{slug}", difficulty="Easy", patterns=[])
             db.add(p)
             db.flush()
-            db.add(models.ProblemListMembership(problem_id=p.id, list_id=plist.id))
+            db.add(models.GroupMembership(problem_id=p.id, group_id=group.id))
         db.commit()
     finally:
         db.close()
 
 
 def _api_titles(**params):
-    r = client.get("/problems/", params={"list": "search-test", **params})
+    r = client.get("/problems/", params={"group": "search-test", **params})
     assert r.status_code == 200, r.text
     return [p["title"] for p in r.json()]
 

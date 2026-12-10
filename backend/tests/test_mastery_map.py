@@ -169,7 +169,7 @@ def _wipe():
         db.query(models.PatternMapProgress).delete()
         db.query(models.RedoSchedule).delete()
         db.query(models.Attempt).delete()
-        db.query(models.ProblemListMembership).delete()
+        db.query(models.GroupMembership).delete()
         db.query(models.Problem).delete()
         db.commit()
     finally:
@@ -187,7 +187,7 @@ def test_endpoint_map_fields_and_lock():
     _add_attempt(ids[0], 0, days_ago=20)
     _add_attempt(ids[0], 0, days_ago=1)
     _add_attempt(ids[1], 0, days_ago=1)
-    r = client.get("/stats/patterns?list=map-list")
+    r = client.get("/stats/patterns?group=map-list")
     assert r.status_code == 200, r.text
     p = _pattern(r.json(), "Map Pattern")
     assert p["problem_count"] == 10 and p["map_count"] == 10
@@ -198,13 +198,13 @@ def test_endpoint_map_fields_and_lock():
 
     # Master problem 1 too: ring 3 (2 problems) is passed and stored.
     _add_attempt(ids[1], 0, days_ago=0)
-    p = _pattern(client.get("/stats/patterns?list=map-list").json(), "Map Pattern")
+    p = _pattern(client.get("/stats/patterns?group=map-list").json(), "Map Pattern")
     assert p["ring_index"] == 3 and p["map_level"] == 3
 
     # The pattern grows to 30 problems: ring 3 now needs 6, but stays passed.
     for i in range(10, 30):
         _create_problem(f"Map Problem {i}", ["Map Pattern"], list_slug="map-list")
-    p = _pattern(client.get("/stats/patterns?list=map-list").json(), "Map Pattern")
+    p = _pattern(client.get("/stats/patterns?group=map-list").json(), "Map Pattern")
     assert p["problem_count"] == 30
     assert p["ring_index"] == 3 and p["map_level"] == 3
     assert p["next_ring"]["index"] == 4

@@ -21,7 +21,8 @@ export interface RedoItem {
 
 export type QueueTone = "ready" | "upcoming" | "snoozed" | "completed";
 export type StatusTab = "ready" | "upcoming" | "snoozed" | "completed" | "all";
-export type ListFilter = "all" | "neetcode-150" | "leetcode-practice" | "sql-practice";
+/** "all" or a group slug. */
+export type GroupFilter = string;
 
 export interface SnoozeDraft {
   id: number;

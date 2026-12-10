@@ -7,7 +7,7 @@ import AuthProvider from "@/components/layout/AuthProvider";
 import AppShell from "@/components/layout/AppShell";
 
 export const metadata: Metadata = {
-  title: "Ascent Log — LeetCode Practice Tracker",
+  title: "Ascent Log — coding practice tracker",
   description: "Methodology-driven practice tracker. Tiered hint ladder, dual timers, redo by tier.",
 };
 

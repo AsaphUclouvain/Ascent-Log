@@ -20,19 +20,7 @@ import sys as _sys
 # Runnable as `python scripts/x.py` or `python -m scripts.x` from backend/.
 _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 from app.core.database import SessionLocal, Base, engine, wait_for_db
-from app.models import Problem, ProblemList, ProblemListMembership
-
-def _fix_is_curated_type():
-    # Early DBs created is_curated as INTEGER (SQLite compat per first model).
-    # Current model expects BOOLEAN, Postgres rejects boolean->integer.
-    # Alter once, ignore on SQLite or if already boolean.
-    try:
-        from sqlalchemy import text
-        with engine.begin() as conn:
-            conn.execute(text("ALTER TABLE problem_lists ALTER COLUMN is_curated TYPE BOOLEAN USING is_curated::boolean"))
-            print("Migrated problem_lists.is_curated integer -> boolean")
-    except Exception:
-        pass
+from app.models import Problem
 
 # NeetCode 150 list - curated 150
 NEETCODE_150 = [
@@ -206,27 +194,6 @@ NEETCODE_150 = [
     ("Reverse Integer", "https://leetcode.com/problems/reverse-integer/", "Medium", ["Bit Manipulation"]),
 ]
 
-def _ensure_lists(db):
-    _fix_is_curated_type()
-    nc = db.query(ProblemList).filter(ProblemList.slug == "neetcode-150").first()
-    if not nc:
-        nc = ProblemList(name="NeetCode 150", slug="neetcode-150", is_curated=True)
-        db.add(nc)
-        db.commit()
-        db.refresh(nc)
-    daily = db.query(ProblemList).filter(ProblemList.slug == "leetcode-practice").first()
-    if not daily:
-        daily = ProblemList(name="LeetCode Practice", slug="leetcode-practice", is_curated=False)
-        db.add(daily)
-        db.commit()
-    sql = db.query(ProblemList).filter(ProblemList.slug == "sql-practice").first()
-    if not sql:
-        sql = ProblemList(name="SQL Practice", slug="sql-practice", is_curated=False)
-        db.add(sql)
-        db.commit()
-    return nc, daily
-
-
 def _has_kaggle_cache() -> bool:
     """Check if kagglehub's own cache for the dataset exists (no second JSON cache)."""
     import os
@@ -274,38 +241,35 @@ def _try_quotes_backfill(force: bool = False) -> bool:
         return False
 
 
+def _neetcode_slugs() -> set:
+    return {url.rstrip("/").rsplit("/", 1)[-1] for _, url, _, _ in NEETCODE_150}
+
+
 def _ensure_fallback_seed():
     """One-time hand-curated NeetCode 150 fallback — only when Kaggle dataset is unavailable."""
     db = SessionLocal()
     try:
-        nc_list, _ = _ensure_lists(db)
         existing = db.query(Problem).count()
         if existing > 0:
             print(f"DB already has {existing} problems, skipping fallback seed (use --force to re-seed).")
-            all_pids = [r[0] for r in db.query(Problem.id).all()]
-            existing_mems = set(r[0] for r in db.query(ProblemListMembership.problem_id).filter(ProblemListMembership.list_id == nc_list.id).all())
-            missing = [pid for pid in all_pids if pid not in existing_mems]
-            total_mems = db.query(ProblemListMembership).count()
-            if total_mems == 0 and missing:
-                print(f"Backfilling {len(missing)} NeetCode 150 memberships...")
-                for pid in missing:
-                    db.add(ProblemListMembership(problem_id=pid, list_id=nc_list.id))
-                db.commit()
-                print("  -> backfilled")
+            from scripts.seed_groups import fill_shared_groups
+            print(f"Group memberships added: {fill_shared_groups(db, _neetcode_slugs())}")
             return
         for title, url, diff, patterns in NEETCODE_150:
             p = Problem(
                 title=title,
                 leetcode_url=url,
+                leetcode_slug=url.rstrip("/").rsplit("/", 1)[-1],
+                source="leetcode",
+                source_url=url,
                 difficulty=diff,
                 patterns=patterns,
                 constraints_text=""
             )
             db.add(p)
-            db.flush()
-            db.add(ProblemListMembership(problem_id=p.id, list_id=nc_list.id))
         db.commit()
-        print(f"Seeded {len(NEETCODE_150)} problems with NeetCode 150 memberships (fallback, one-time).")
+        from scripts.seed_groups import fill_shared_groups
+        print(f"Seeded {len(NEETCODE_150)} problems (fallback, one-time). Groups: {fill_shared_groups(db, _neetcode_slugs())}")
     finally:
         db.close()
 
@@ -368,7 +332,6 @@ def seed(force: bool = False, skip_problems: bool = False, skip_quotes: bool = F
     print("Waiting for DB...")
     wait_for_db(retries=30, interval=2)
     Base.metadata.create_all(bind=engine)
-    _fix_is_curated_type()
 
     if not skip_problems:
         print("\n=== Seeding LeetCode problems (Kaggle) ===")
