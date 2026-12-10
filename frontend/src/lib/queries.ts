@@ -14,14 +14,6 @@ export const qk = {
 };
 
 // ---------- problems ----------
-export function useProblems(params?: Record<string,string>) {
-  return useQuery({
-    queryKey: qk.problems(params),
-    queryFn: () => api.listProblems(params),
-    staleTime: 10 * 60 * 1000,
-  });
-}
-
 const PAGE_SIZE = 50;
 
 export function useInfiniteProblems(params?: { search?: string; difficulty?: string; group?: string }) {
@@ -48,20 +40,6 @@ export function useInfiniteProblems(params?: { search?: string; difficulty?: str
   });
 }
 
-export function useFetchProblem(opts?: { onSuccess?: () => void; onError?: (err: any) => void }) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (slug: string) => api.quickAdd({ leetcode_url: `https://leetcode.com/problems/${slug}/` }),
-    onSuccess: (_data, _variables, _context) => {
-      qc.invalidateQueries({ queryKey: ["problems"] });
-      qc.invalidateQueries({ queryKey: ["problem"] });
-      opts?.onSuccess?.();
-    },
-    onError: (err, _variables, _context) => {
-      opts?.onError?.(err);
-    },
-  });
-}
 export function useProblem(id: number | null, opts?: { enabled?: boolean }) {
   return useQuery({
     queryKey: qk.problem(id as number),
@@ -102,6 +80,14 @@ export function useRedoLock(problemId?: number) {
     staleTime: 30_000,
   });
 }
+export function useProblemHistory(problemId?: number) {
+  return useQuery({
+    queryKey: ["problemHistory", problemId ?? "none"],
+    queryFn: () => api.problemHistory(problemId as number),
+    enabled: !!problemId,
+    staleTime: 30_000,
+  });
+}
 export function useCreateAttempt() {
   const qc = useQueryClient();
   return useMutation({
@@ -116,15 +102,10 @@ export function useCreateAttempt() {
       qc.invalidateQueries({ queryKey: qk.calibration() });
       qc.invalidateQueries({ queryKey: ["mastery"] });
       qc.invalidateQueries({ queryKey: ["redoLock"] });
+      qc.invalidateQueries({ queryKey: ["problemHistory"] });
     },
   });
 }
-export function useDebugAttempt() {
-  return useMutation({
-    mutationFn: (id: number) => api.debugAttempt(id),
-  });
-}
-
 // ---------- redo ----------
 export type RedoQueueOpts = { include_completed?: boolean; include_superseded?: boolean; status?: string };
 export function useRedoQueue(dueBefore?: string, list?: string, opts?: RedoQueueOpts) {
@@ -162,26 +143,6 @@ export function useGroups() {
 }
 
 /** The sources the Add Problem page offers. */
-export function useSources() {
-  return useQuery({
-    queryKey: ["sources"] as const,
-    queryFn: () => api.listSources(),
-    staleTime: 60 * 60 * 1000,
-  });
-}
-export function useQuickAdd() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (body: { leetcode_url: string }) => api.quickAdd(body),
-    onSuccess: (data) => {
-      qc.invalidateQueries({ queryKey: ["problems"] });
-      qc.invalidateQueries({ queryKey: ["problem"] });
-      qc.invalidateQueries({ queryKey: ["redoQueue"] });
-      qc.invalidateQueries({ queryKey: ["patternStats"] });
-    },
-  });
-}
-
 // ---------- toolbox ----------
 export function useToolboxTopics() {
   return useQuery({

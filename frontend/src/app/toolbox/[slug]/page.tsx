@@ -112,7 +112,7 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
         <span className="text-[12px] text-ink-muted ml-auto">{topic.status ?? "New"} · {topic.attempts_count ?? 0} tries</span>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         {/* Left: what to know */}
         <section className="rounded-lg border border-line bg-white overflow-hidden lg:sticky lg:top-[68px] lg:max-h-[calc(100dvh-88px)] flex flex-col">
           <div className="flex gap-1 border-b border-line px-3 bg-[#FBFBFC]" role="tablist" aria-label="Topic sections">

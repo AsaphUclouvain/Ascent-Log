@@ -6,6 +6,12 @@ The frontend keeps a copy of the weight rules in frontend/src/lib/mastery.ts
 The map's rings are computed here and sent to the frontend ready to draw.
 """
 
+# --- Wrong tries (routers/attempts.py, session page) ------------------------
+# "Mark wrong" tries allowed in one attempt before it escalates to Tier 4.
+# The cap is per attempt; the problem's earlier wrong tries are kept on their
+# attempts and summed by GET /attempts/history (see docs/DECISIONS.md).
+WRONG_TRIES_CAP = 2
+
 # --- Problem weight (services/mastery.py) -----------------------------------
 # Step r for the help you needed. An attempt you did not solve earns 0.
 STEP_BY_TIER = {

@@ -27,15 +27,16 @@ export default function PatternsPage() {
       {error ? (
         <ApiErrorBanner error={(error as any)?.message || String(error)} onRetry={() => refetch()} />
       ) : isLoading ? (
-        <div className="grid lg:grid-cols-[minmax(0,440px)_1fr] gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)] gap-4">
           <div className="rounded-lg border border-line bg-white p-4"><SkeletonRadar /></div>
           <div className="rounded-lg border border-line bg-white p-4"><SkeletonList rows={8} /></div>
         </div>
       ) : stats.length === 0 ? (
         <div className="rounded-lg border border-line bg-white"><EmptyIcon kind="chart" label="No data yet" className="py-16" /></div>
       ) : (
-        <div className="grid xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)] gap-4 items-start">
-          <section className="rounded-lg border border-line bg-white p-4">
+        <div className="grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)] gap-4 items-start">
+          {/* min-w-0: a zoomed map scrolls inside its card instead of widening the page. */}
+          <section className="min-w-0 rounded-lg border border-line bg-white p-4">
             <MasteryMap data={mapData} active={active} onActive={setActive} />
             <MasteryLegend className="mt-3" />
           </section>
@@ -53,7 +54,7 @@ export default function PatternsPage() {
                     key={s.pattern}
                     onMouseEnter={() => setActive(s.pattern)}
                     onMouseLeave={() => setActive(null)}
-                    className={`grid grid-cols-[minmax(0,1fr)_minmax(96px,180px)] items-center gap-4 px-4 py-3 border-b border-line/70 last:border-0 ${on ? "bg-paper" : ""}`}
+                    className={`grid grid-cols-[minmax(0,1fr)_minmax(56px,180px)_2.75rem] items-center gap-3 sm:gap-4 px-4 py-3 border-b border-line/70 last:border-0 ${on ? "bg-paper" : ""}`}
                   >
                     <span className={`min-w-0 text-[14px] truncate ${s.map_level ? "font-medium" : "text-ink-muted"}`}>{s.pattern}</span>
                     <span
@@ -66,6 +67,7 @@ export default function PatternsPage() {
                     >
                       <span className="block h-full rounded-full" style={{ width: `${pct}%`, background: dotColor(s) }} />
                     </span>
+                    <span className="text-right text-[13px] font-semibold tabular-nums" style={{ color: s.map_level || s.at_ceiling ? dotColor(s) : "#8C959F" }}>{pct}%</span>
                   </li>
                 );
               })}

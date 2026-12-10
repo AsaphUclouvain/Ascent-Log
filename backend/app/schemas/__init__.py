@@ -17,6 +17,7 @@ from .attempt import (
     AttemptUpdate,
     MasteryOut,
     RedoLockOut,
+    ProblemHistoryOut,
     Outcome,
     ReviewResponse,
     ThinkingEntry,
@@ -40,6 +41,7 @@ from .image import ImageOut
 __all__ = [
     "MasteryOut",
     "RedoLockOut",
+    "ProblemHistoryOut",
     "ToolboxTestResult",
     "Difficulty",
     "Mode",

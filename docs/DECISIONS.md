@@ -359,3 +359,30 @@ Inside a tier: fewer typos first, then an earlier match, then a shorter title, t
 - **A search service (Meilisearch, Elasticsearch, Typesense):** another service to host and keep in sync, for a catalog of a few thousand titles.
 - **Subsequence ("fuzzy finder") scoring:** too loose on short queries; "sm" matches almost everything.
 - **One combined score instead of tiers:** harder to explain, and a close typo could outrank an exact word.
+
+## Refactor review (December 10)
+
+### 32. Wrong tries: capped per attempt, kept across redos
+
+**What.** "Wrong / TLE" tries are stored on each attempt (`attempts.debug_attempts_count`), capped at `WRONG_TRIES_CAP = 2` per attempt (`backend/app/core/mastery_config.py`, mirrored in `frontend/src/lib/mastery.ts`). The API now refuses a count below 0 or above the cap (422). A new `GET /attempts/history?problem_id=` sums the wrong tries of the user's earlier attempts on that problem. On the session page the Wrong tries row shows the current attempt's dots, then "N in total · M over K earlier attempts", so reopening a problem from the redo queue no longer looks like it starts from zero. The row now shows for Solved and Unresolved (it was only shown for Unresolved, so tries made before switching to Solved were invisible). Switching to another problem resets the current count, since tries belong to the problem they were made on.
+**Why.** The reported bug was real: the session draft's count started at 0 on every redo, and nothing on screen showed the earlier tries, even though each attempt had saved them.
+**Rejected.** Carrying the count itself into the next attempt: the cap would already be used up on the redo and force Tier 4 straight away. Summing on the client from the full attempts list: one small endpoint keeps the session page from loading every attempt.
+
+### 33. "Retry timed" is disabled until the redo is due
+
+**What.** On a problem's review page (opened from the redo queue), "Retry timed" stays visible but is disabled, with "Opens <date>" under it, while the problem's redo is not yet due. It uses the same `GET /attempts/lock` check as the session page. The session page's "Already in your redo queue" warning stays for anyone who opens the problem there.
+**Why.** The button used to open the session, only for the session to say the attempt would not be logged.
+**Rejected.** Hiding the button: a disabled button with its date says when it comes back.
+
+### 34. The mastery map zooms inside its card; percentages move to the pattern list
+
+**What.** The map's grid column and card are `min-w-0`, so a zoomed map scrolls inside its own box. Before, the zoomed SVG widened the grid column and the whole page grew (on a 390 px phone the map's 520 px minimum width did it even unzoomed). The percentage under each pattern name on the map is removed; each row of the pattern list ends with that pattern's percentage, coloured like its dot.
+**Why.** Zoom should only zoom the map; the map reads more cleanly with names only.
+
+### 35. Phone layout fixes from the phone-sized browser check
+
+**What.** Page grids now use `grid-cols-1` / `minmax(0, …)` columns so a long title truncates instead of widening the page (home, review, toolbox topic, calibration, patterns, Add Problem). The redo-queue warning toast is centred by a wrapper: its slide-in animation replaced the centring transform, which pushed it off the right edge of a phone.
+
+### 36. Dead code removed
+
+**What.** Removed frontend code nothing called: `useQuickAdd`, `useFetchProblem`, `useProblems`, `useSources`, `useDebugAttempt`, the unused `api` calls behind them and the `/quotes` client, four unused skeletons, and a duplicate LeetCode HTML wrapper. Two copies of the date formatters (`shortDate`, `longDate`) moved into `lib/dates.ts`. The home quote's refresh button called the same "today" quote again, so it never changed; it now asks `/motivation/random`. The debug-attempt endpoint lost its leftover comments and uses the shared cap.

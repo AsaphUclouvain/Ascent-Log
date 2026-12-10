@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRedoQueue, usePatternStats, useAttempts, useMastery } from "@/lib/queries";
-import { localDateString } from "@/lib/dates";
+import { localDateString, shortDate } from "@/lib/dates";
 import { useAuth } from "@/components/layout/AuthProvider";
 import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";
@@ -18,11 +18,6 @@ function minutes(s?: number | null) {
 function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-}
-
-function shortDate(iso: string) {
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
@@ -64,7 +59,7 @@ export default function Dashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[0, 1, 2, 3].map((i) => <SkeletonBox key={i} className="h-[76px]" />)}
       </div>
-      <div className="grid lg:grid-cols-[1.4fr_1fr] gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">
         <div className="rounded-lg border border-line bg-white p-4"><SkeletonList rows={4} /></div>
         <div className="rounded-lg border border-line bg-white p-4"><SkeletonList rows={4} /></div>
       </div>
@@ -91,7 +86,7 @@ export default function Dashboard() {
         <Stat label="Most faded" value={<span className="text-[16px]">{faded?.pattern || "—"}</span>} sub={faded ? `${Math.round(faded.tier_0_1_rate * 100)}% clean` : undefined} />
       </div>
 
-      <div className="grid lg:grid-cols-[1.4fr_1fr] gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">
         <section className="rounded-lg border border-line bg-white">
           <div className="flex items-center justify-between px-4 h-11 border-b border-line">
             <h2 className="text-[15px] font-semibold">Due</h2>

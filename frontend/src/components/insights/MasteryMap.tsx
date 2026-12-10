@@ -168,7 +168,7 @@ export default function MasteryMap({
   const tip = pointer ?? dotTip;
 
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className="relative min-w-0 max-w-full">
       <div className="absolute left-0 top-0 z-10 flex items-center rounded-lg border border-line-strong bg-white shadow-sm divide-x divide-line overflow-hidden">
         <ZoomButton label="Zoom out" onClick={() => setZoomIdx((z) => Math.max(0, z - 1))} disabled={zoomIdx === 0}>
           <Minus size={18} strokeWidth={2.25} />
@@ -182,7 +182,7 @@ export default function MasteryMap({
         </ZoomButton>
       </div>
 
-      <div ref={scrollRef} className="overflow-auto pt-12" style={{ maxHeight: zoom > 1 ? 780 : undefined }}>
+      <div ref={scrollRef} className="overflow-auto overscroll-contain pt-12" style={{ maxHeight: zoom > 1 ? 780 : undefined }}>
         <svg
           viewBox={`${-padX} ${-padY} ${size + padX * 2} ${size + padY * 2}`}
           style={{ width: `${zoom * 100}%`, minWidth: zoom * 520 }}
@@ -244,7 +244,8 @@ export default function MasteryMap({
             const sin = Math.sin(a);
             const [x, y] = polar(i, R + LABEL_GAP);
             const anchor = Math.abs(cos) < 0.25 ? "middle" : cos > 0 ? "start" : "end";
-            const lines = [...splitName(d.pattern), `${masteryPercent(d)}%`];
+            // Names only: each pattern's percentage sits at the end of its bar in the list.
+            const lines = splitName(d.pattern);
             // top labels grow upward, bottom ones downward, side ones stay centred
             const shift = sin < -0.4 ? -(lines.length - 1) : sin > 0.4 ? 0 : -(lines.length - 1) / 2;
             const on = d.pattern === active;
@@ -259,22 +260,11 @@ export default function MasteryMap({
                 onPointerEnter={() => onActive(d.pattern)}
                 className="select-none"
               >
-                {lines.map((t, j) => {
-                  const pct = j === lines.length - 1;
-                  return (
-                    <tspan
-                      key={j}
-                      x={x}
-                      dy={j === 0 ? 0 : LINE}
-                      fontSize={pct ? 14 : 15}
-                      fontWeight={pct ? 600 : on ? 600 : 500}
-                      fill={pct ? (d.at_ceiling ? GREEN : d.map_level ? ORANGE : "#8C959F") : nameFill}
-                      className="tabular-nums"
-                    >
-                      {t}
-                    </tspan>
-                  );
-                })}
+                {lines.map((t, j) => (
+                  <tspan key={j} x={x} dy={j === 0 ? 0 : LINE} fontSize={15} fontWeight={on ? 600 : 500} fill={nameFill}>
+                    {t}
+                  </tspan>
+                ))}
               </text>
             );
           })}

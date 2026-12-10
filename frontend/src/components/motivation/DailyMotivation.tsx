@@ -1,37 +1,14 @@
 "use client";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { API_URL } from "@/lib/api";
+import { api } from "@/lib/api";
+
+type Line = { quote: string; author: string };
 
 /**
- * Daily Motivation — a slim strip pulling one motivational line per day
- * from your own backend (proxying whatever external provider you wire up
- * server-side — calling a third-party quotes API directly from the browser
- * usually hits CORS, so route it through your API instead).
- *
- * Expected contract from your backend, GET `${API_URL}/motivation/today`:
- *   { quote: string, author: string }
- *
- * A minimal FastAPI sketch, if useful:
- *
- *   _cache: dict = {}  # {date: {"quote": ..., "author": ...}}
- *
- *   @router.get("/motivation/today")
- *   def motivation_today():
- *       today = date.today().isoformat()
- *       if today in _cache:
- *           return _cache[today]
- *       try:
- *           r = httpx.get("https://zenquotes.io/api/today", timeout=5)
- *           q = r.json()[0]
- *           result = {"quote": q["q"], "author": q["a"]}
- *       except Exception:
- *           result = random.choice(FALLBACK_QUOTES)  # small curated list server-side too
- *       _cache[today] = result
- *       return result
- *
- * This component NEVER shows an error state for a failed fetch — motivation
- * is low-stakes and shouldn't interrupt the page with a red banner. On
- * failure it silently falls back to a small local pool below instead.
+ * The day's quote on the home page. GET /motivation/today is the same all day;
+ * the refresh button asks GET /motivation/random for another one. A failed
+ * fetch never shows an error: a small local pool below fills in.
  */
 
 const FALLBACK_QUOTES: { quote: string; author: string }[] = [
@@ -51,28 +28,20 @@ function msUntilNextLocalMidnight(): number {
   return next.getTime() - now.getTime();
 }
 
-function pickFallback(): { quote: string; author: string } {
+function pickFallback(): Line {
   const dayIndex = Math.floor(Date.now() / 86400000); // stable per calendar day, not random per render
   return FALLBACK_QUOTES[dayIndex % FALLBACK_QUOTES.length];
 }
 
-async function fetchDailyMotivation(): Promise<{ quote: string; author: string }> {
-  // Primary: backend quotes DB populated via backfill_quotes.py (hf.co/datasets/asuender/motivational-quotes)
-  // Endpoint is deterministic per day (cached) — see backend/app/routers/motivation.py
-  const res = await fetch(`${API_URL}/motivation/today`, { credentials: "include" });
-  if (!res.ok) throw new Error(`motivation fetch failed: ${res.status}`);
-  const data = await res.json();
-  // backend returns {quote, author, id}; quotable.io returned {content, author} — normalize both
-  const quote = data?.quote || data?.content || data?.q;
-  const author = data?.author || data?.a || "unknown";
-  if (!quote) throw new Error("motivation response missing quote");
-  return { quote, author };
+function toLine(data: { quote?: string; author?: string | null } | null | undefined): Line {
+  if (!data?.quote) throw new Error("motivation response missing quote");
+  return { quote: data.quote, author: data.author || "unknown" };
 }
 
-export function useDailyMotivation() {
+function useDailyMotivation() {
   return useQuery({
     queryKey: ["motivation", "today"],
-    queryFn: fetchDailyMotivation,
+    queryFn: async () => toLine(await api.motivationToday()),
     staleTime: msUntilNextLocalMidnight(),
     retry: 1,
   });
@@ -80,16 +49,28 @@ export function useDailyMotivation() {
 
 /** The day's quote as one quiet italic line (used in the home greeting). */
 export default function DailyMotivation() {
-  const { data, isError, refetch, isFetching } = useDailyMotivation();
-  const shown = isError || !data ? pickFallback() : data;
+  const { data, isError } = useDailyMotivation();
+  const [another, setAnother] = useState<Line | null>(null);
+  const [loading, setLoading] = useState(false);
+  const shown = another ?? (isError || !data ? pickFallback() : data);
+  const nextQuote = async () => {
+    setLoading(true);
+    try {
+      setAnother(toLine(await api.motivationRandom()));
+    } catch {
+      // keep the current line; motivation never interrupts the page
+    } finally {
+      setLoading(false);
+    }
+  };
   return (
     <div className="flex items-center gap-2 min-w-0 text-[13px] text-ink-muted">
-      <p className="truncate italic" title={`"${shown.quote}" — ${shown.author}`}>
+      <p className="min-w-0 flex-1 truncate italic" title={`"${shown.quote}" — ${shown.author}`}>
         &ldquo;{shown.quote.replace(/^["“”\s]+|["“”\s]+$/g, "")}&rdquo; <span className="not-italic">— {shown.author}</span>
       </p>
       <button
-        onClick={() => refetch()}
-        disabled={isFetching}
+        onClick={nextQuote}
+        disabled={loading}
         title="New quote"
         aria-label="New quote"
         className="shrink-0 w-6 h-6 rounded-full inline-flex items-center justify-center hover:text-ink hover:bg-white transition disabled:opacity-40"

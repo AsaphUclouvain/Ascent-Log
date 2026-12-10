@@ -1,5 +1,6 @@
 "use client";
 import type { SessionOutcome } from "@/hooks/useSessionDraft";
+import { WRONG_TRIES_CAP } from "@/lib/mastery";
 
 const TIER_META = [
   { n: 0, label: "Unaided" },
@@ -19,11 +20,14 @@ interface Props {
   outcome: SessionOutcome;
   onOutcomeChange: (o: SessionOutcome) => void;
   debugCount: number;
+  /** Wrong tries logged on this problem's earlier attempts, and how many attempts that was. */
+  earlierWrongTries: number;
+  earlierAttempts: number;
   showDebugPrompt: boolean;
   onMarkWrong: () => void;
 }
 
-export function TierOutcomePanel({ tier, onTierChange, outcome, onOutcomeChange, debugCount, showDebugPrompt, onMarkWrong }: Props) {
+export function TierOutcomePanel({ tier, onTierChange, outcome, onOutcomeChange, debugCount, earlierWrongTries, earlierAttempts, showDebugPrompt, onMarkWrong }: Props) {
   return (
     <div className="flex h-full flex-col rounded-lg border border-line bg-white p-4 gap-4 overflow-y-auto">
       <div>
@@ -66,11 +70,11 @@ export function TierOutcomePanel({ tier, onTierChange, outcome, onOutcomeChange,
         </div>
       )}
 
-      {outcome === "unresolved" && (
+      {outcome !== "gave_up" && (
         <div>
-          <div className="text-[13px] font-semibold">Debug tries</div>
-          <div className="flex items-center gap-2 mt-2">
-            {[0, 1].map((i) => (
+          <div className="text-[13px] font-semibold">Wrong tries</div>
+          <div className="flex flex-wrap items-center gap-2 mt-2">
+            {Array.from({ length: WRONG_TRIES_CAP }, (_, i) => (
               <span
                 key={i}
                 className={`w-7 h-7 rounded-full border flex items-center justify-center mono text-xs ${
@@ -80,11 +84,16 @@ export function TierOutcomePanel({ tier, onTierChange, outcome, onOutcomeChange,
                 {i + 1}
               </span>
             ))}
-            <button onClick={onMarkWrong} disabled={debugCount >= 2} className="ml-1 rounded-md border border-line-strong bg-white px-3 py-1 text-[13px] font-medium hover:bg-paper disabled:opacity-40">
+            <button onClick={onMarkWrong} disabled={debugCount >= WRONG_TRIES_CAP} className="ml-1 rounded-md border border-line-strong bg-white px-3 py-1 text-[13px] font-medium hover:bg-paper disabled:opacity-40">
               Wrong / TLE
             </button>
             {showDebugPrompt && <span className="text-[12px] text-[#9A6700]">Cap reached: log as T4</span>}
           </div>
+          {earlierAttempts > 0 && (
+            <div className="mt-2 text-[12px] text-ink-muted" title="Wrong tries from this problem's earlier attempts. The cap applies to each attempt.">
+              {earlierWrongTries + debugCount} in total · {earlierWrongTries} over {earlierAttempts} earlier attempt{earlierAttempts === 1 ? "" : "s"}
+            </div>
+          )}
         </div>
       )}
 

@@ -87,7 +87,7 @@ export default function CalibrationPage() {
             <Stat label="Confidence when stuck" value={data.avg_confidence_when_tier34 != null ? String(data.avg_confidence_when_tier34) : "—"} hint="T3–T4, lower is better" />
           </div>
 
-          <div className="grid lg:grid-cols-[1.3fr_1fr] gap-4 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-4 items-start">
             <section className="rounded-lg border border-line bg-white overflow-hidden">
               <div className="flex items-center px-4 h-10 border-b border-line bg-[#FBFBFC]" title="Each cell counts ascents. Outlined cells are where a well-calibrated guess lands.">
                 <h2 className="text-[13px] font-semibold">Confidence vs tier</h2>

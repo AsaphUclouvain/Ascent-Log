@@ -4,6 +4,7 @@ from typing import List, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..core.mastery_config import WRONG_TRIES_CAP
 from .problem import Mode, ProblemOut
 
 
@@ -24,7 +25,7 @@ class AttemptBase(BaseModel):
     intake_seconds: int = 0
     solve_seconds: int = 0
     tier_reached: int = Field(..., ge=0, le=4)
-    debug_attempts_count: int = 0
+    debug_attempts_count: int = Field(0, ge=0, le=WRONG_TRIES_CAP)
     outcome: Outcome
     brute_force_notes: Optional[str] = None
     optimized_approach_notes: Optional[str] = None
@@ -44,7 +45,7 @@ class AttemptUpdate(BaseModel):
     intake_seconds: Optional[int] = None
     solve_seconds: Optional[int] = None
     tier_reached: Optional[int] = Field(None, ge=0, le=4)
-    debug_attempts_count: Optional[int] = None
+    debug_attempts_count: Optional[int] = Field(None, ge=0, le=WRONG_TRIES_CAP)
     outcome: Optional[Outcome] = None
     brute_force_notes: Optional[str] = None
     optimized_approach_notes: Optional[str] = None
@@ -85,3 +86,10 @@ class RedoLockOut(BaseModel):
     problem_id: int
     locked: bool
     due_date: Optional[date] = None
+
+
+class ProblemHistoryOut(BaseModel):
+    """What earlier logged attempts on one problem add up to."""
+    problem_id: int
+    attempts: int
+    wrong_tries: int

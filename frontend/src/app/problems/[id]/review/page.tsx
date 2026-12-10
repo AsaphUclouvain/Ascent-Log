@@ -2,7 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
-import { useReview, useRedoQueue } from "@/lib/queries";
+import { useReview, useRedoQueue, useRedoLock } from "@/lib/queries";
+import { shortDate } from "@/lib/dates";
 import { styleLeetCodeDescriptionHtml } from "@/lib/styleLeetCodeDescriptionHtml";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import TierBadge from "@/components/ui/TierBadge";
@@ -61,10 +62,10 @@ export default function ReviewPage() {
   const attemptCount = data?.attempt_count ?? 0;
   const allIds = data?.all_attempt_ids ?? [];
 
-  // for selector: need attempts list for display? We only have ids, but we can show ids with dates via attempt metadata?
-  // We'll show ids and tier/date if we have attempt; for other ids we only show id. Better to show dropdown with ids.
-  // If we need more detail, we could fetch attempts separately, but spec says selector can be populated without second call via all_attempt_ids.
-  // We'll show "Attempt #id — most recent" etc.
+  // Same rule as the session page's guard: before the redo is due, a retry can't be logged,
+  // so "Retry timed" stays visible but disabled until the due date.
+  const { data: lock } = useRedoLock(problem?.id);
+  const retryOpensOn = lock?.locked && lock.problem_id === problem?.id && lock.due_date ? lock.due_date : null;
 
   // Queue is deduplicated by problem (single active per problem, spaced sequence kept in DB).
   // Review does not need to work around duplicate active items.
@@ -115,7 +116,7 @@ export default function ReviewPage() {
           <SkeletonBox className="h-6 w-32 rounded-full" />
           <SkeletonBox className="h-4 w-48" />
         </div>
-        <div className="grid lg:grid-cols-2 gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
           <div className="rounded-lg border border-line bg-white p-5">
             <SkeletonLine w="50%" />
             <SkeletonBox className="h-[340px] mt-4" />
@@ -181,13 +182,27 @@ export default function ReviewPage() {
               Next →
             </button>
           )}
-          <Link href={`/session?problem=${problem.id}`} title="New timed attempt; reschedules the redo" className="rounded-md bg-accent text-white px-3 py-1.5 text-[13px] font-semibold hover:bg-accent-dark">
-            Retry timed
-          </Link>
+          {retryOpensOn ? (
+            <div className="flex flex-col items-end">
+              <button
+                disabled
+                aria-describedby="retry-opens-on"
+                title={`Not due yet. Wait until ${shortDate(retryOpensOn)} to retry.`}
+                className="rounded-md bg-accent text-white px-3 py-1.5 text-[13px] font-semibold opacity-40 cursor-not-allowed"
+              >
+                Retry timed
+              </button>
+              <span id="retry-opens-on" className="mt-0.5 text-[11px] text-ink-muted">Opens {shortDate(retryOpensOn)}</span>
+            </div>
+          ) : (
+            <Link href={`/session?problem=${problem.id}`} title="New timed attempt; reschedules the redo" className="rounded-md bg-accent text-white px-3 py-1.5 text-[13px] font-semibold hover:bg-accent-dark">
+              Retry timed
+            </Link>
+          )}
         </div>
       </div>
 
-      <div className="grid lg:grid-cols-2 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <section className="rounded-lg border border-line bg-white overflow-hidden">
           <div className="px-4 h-10 flex items-center border-b border-line bg-[#FBFBFC] text-[13px] font-semibold">Description</div>
           <div className="p-4 overflow-auto max-h-[72vh]">

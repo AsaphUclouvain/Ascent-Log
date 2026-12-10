@@ -516,13 +516,6 @@ export function normalizeProblemDescriptionHtml(
   }
 }
 
-export function normalizeLeetCodeDescriptionHtml(
-  rawHtml: string | null | undefined,
-  options: StyleLeetCodeHtmlOptions = {}
-): string {
-  return normalizeProblemDescriptionHtml(rawHtml, "leetcode", options);
-}
-
 export function styleLeetCodeDescriptionHtml(
   rawHtml: string | null | undefined,
   options: StyleLeetCodeHtmlOptions = {}

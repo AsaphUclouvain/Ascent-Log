@@ -3,7 +3,7 @@ import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";
 import type { QueueTone, RedoItem } from "@/lib/redo/types";
 import { capLabelForTier } from "@/lib/redo/rules";
-import { localDateString } from "@/lib/dates";
+import { isAfterToday, localDateString, shortDate } from "@/lib/dates";
 
 interface Props {
   item: RedoItem;
@@ -19,8 +19,7 @@ function dueLabel(iso: string) {
   const today = localDateString();
   if (iso < today) return "Overdue";
   if (iso === today) return "Today";
-  const [y, m, d] = iso.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return shortDate(iso);
 }
 
 const iconBtn = "w-8 h-8 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-paper transition";
@@ -34,7 +33,7 @@ export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta
   const snoozesLeft = r.snoozes_left;
   const noSnoozesLeft = snoozesLeft === 0;
   // A redo opens on its due date: it can't be marked done before then.
-  const notDueYet = r.due_date > localDateString();
+  const notDueYet = isAfterToday(r.due_date);
 
   return (
     <div className="group grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_44px_80px_76px_104px] items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0 hover:bg-paper">

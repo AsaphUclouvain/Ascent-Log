@@ -102,6 +102,8 @@ export type Mastery = {
 };
 
 export type RedoLock = { problem_id: number; locked: boolean; due_date?: string | null };
+/** Earlier logged attempts on one problem and the wrong tries they used. */
+export type ProblemHistory = { problem_id: number; attempts: number; wrong_tries: number };
 
 export type Problem = {
   id: number;
@@ -267,8 +269,6 @@ export const api = {
   getProblem: (id: number) => req<Problem>(`/problems/${id}`),
   review: (problemId: number, attemptId?: number) =>
     req<ReviewResponse>(`/problems/${problemId}/review${attemptId ? `?attempt_id=${attemptId}` : ""}`),
-  quickAdd: (body: { leetcode_url: string }) =>
-    req<Problem>(`/problems/quick-add`, { method: "POST", body: JSON.stringify(body) }),
   addProblem: async (body: {
     source: SourceSlug;
     url: string;
@@ -302,18 +302,16 @@ export const api = {
     }
   },
   listGroups: () => req<Group[]>(`/problems/groups`),
-  listSources: () => req<Source[]>(`/problems/sources`),
   /** A problem's page on its source, fetched by the API (browsers cannot read other sites). */
   fetchSourcePage: (source: SourceSlug, slug: string) =>
     req<{ url: string; html: string }>(
       `/problems/source-page?source=${encodeURIComponent(source)}&slug=${encodeURIComponent(slug)}`
     ),
-  createProblem: (body: Partial<Problem>) => req<Problem>(`/problems/`, { method: "POST", body: JSON.stringify(body)}),
   
   listAttempts: (problem_id?: number) => req<Attempt[]>(`/attempts/${problem_id ? `?problem_id=${problem_id}` : ""}`),
   createAttempt: (body: any) => req<Attempt>(`/attempts/`, { method: "POST", body: JSON.stringify({ client_date: localDateString(), ...body })}),
+  problemHistory: (problem_id: number) => req<ProblemHistory>(`/attempts/history?problem_id=${problem_id}`),
   redoLock: (problem_id: number) => req<RedoLock>(`/attempts/lock?problem_id=${problem_id}&today=${localDateString()}`),
-  debugAttempt: (id: number) => req<{debug_attempts_count:number, cap_reached:boolean, message:string, suggested_tier?:number}>(`/attempts/${id}/debug-attempt`, { method: "POST"}),
 
   redoQueue: (due_before?: string, group?: string, opts?: { include_completed?: boolean; include_superseded?: boolean; status?: string }) => {
     const p = new URLSearchParams();
@@ -367,13 +365,7 @@ export const api = {
     return res.json();
   },
 
-  // Quotes — Hugging Face asuender/motivational-quotes
-  listQuotes: (params?: Record<string,string>) => {
-    const qs = params ? "?" + new URLSearchParams(params).toString() : "";
-    return req<Quote[]>(`/quotes/${qs}`);
-  },
-  randomQuote: () => req<Quote>(`/quotes/random`),
-  getQuote: (id: number) => req<Quote>(`/quotes/${id}`),
+  // The home page quote (backend/app/routers/motivation.py)
   motivationToday: () => req<{quote:string, author:string, id?:number}>(`/motivation/today`),
   motivationRandom: () => req<{quote:string, author:string, id?:number}>(`/motivation/random`),
 
@@ -388,18 +380,6 @@ export const api = {
 };
 
 export const API_URL = API;
-// Quotes DB — populated via backend/backfill_quotes.py from huggingface.co/datasets/asuender/motivational-quotes/viewer
-
-export type Quote = {
-  id: number;
-  quote: string;
-  author?: string | null;
-  prompt?: string | null;
-  dataset_config?: string | null;
-  fetch_source?: string | null;
-  source_fetched_at?: string | null;
-  created_at?: string;
-};
 
 // Toolbox — Python fundamentals practice (static catalog + persisted attempts)
 export type ToolboxStatus = "New" | "Needs review" | "Practiced" | "Reliable";

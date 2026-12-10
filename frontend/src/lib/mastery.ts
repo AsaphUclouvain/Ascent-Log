@@ -13,6 +13,8 @@ export const STEP_BY_TIER: Record<number, number> = { 0: 60, 1: 45, 2: 30, 3: 15
 export const MASTERY_THRESHOLD = 80;
 export const GAP_BONUS_PER_DAY = 0.03;
 export const GAP_BONUS_MAX = 1.2;
+/** "Wrong / TLE" tries in one attempt before it escalates to Tier 4 (WRONG_TRIES_CAP in mastery_config.py). */
+export const WRONG_TRIES_CAP = 2;
 
 export type Outcome = "solved" | "unresolved" | "gave_up" | string;
 

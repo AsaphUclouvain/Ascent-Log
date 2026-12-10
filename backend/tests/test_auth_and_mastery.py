@@ -339,3 +339,40 @@ def test_missed_follow_up_is_replaced_not_kept():
     _attempt(client, pid, tier=0, days_ago=0)
     pending = _pending(client, pid)
     assert [(r["tier_at_creation"], r["due_date"]) for r in pending] == [(0, (today + timedelta(days=14)).isoformat())]
+
+
+def _attempt_with_wrong_tries(c, pid, wrong, outcome="unresolved", days_ago=0, tier=4):
+    when = (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat()
+    return c.post("/attempts/", json={
+        "problem_id": pid, "mode": "neetcode_learning", "tier_reached": tier,
+        "outcome": outcome, "attempted_at": when, "debug_attempts_count": wrong,
+    })
+
+
+def test_wrong_tries_history_persists_across_redos():
+    """Wrong tries stay on each attempt; the history sums them for the next redo."""
+    pid = _problem("Wrong Tries History")
+    assert client.get(f"/attempts/history?problem_id={pid}").json() == {"problem_id": pid, "attempts": 0, "wrong_tries": 0}
+    assert _attempt_with_wrong_tries(client, pid, 2, days_ago=20).status_code == 201
+    assert _attempt_with_wrong_tries(client, pid, 1, outcome="gave_up", days_ago=10).status_code == 201
+    h = client.get(f"/attempts/history?problem_id={pid}").json()
+    assert h == {"problem_id": pid, "attempts": 2, "wrong_tries": 3}
+
+
+def test_wrong_tries_are_capped_per_attempt():
+    pid = _problem("Wrong Tries Cap")
+    assert _attempt_with_wrong_tries(client, pid, 3).status_code == 422
+    assert _attempt_with_wrong_tries(client, pid, -1).status_code == 422
+    aid = _attempt_with_wrong_tries(client, pid, 1).json()["id"]
+    r1 = client.post(f"/attempts/{aid}/debug-attempt").json()
+    assert r1["debug_attempts_count"] == 2 and r1["cap_reached"] is True
+    r2 = client.post(f"/attempts/{aid}/debug-attempt").json()
+    assert r2["debug_attempts_count"] == 2 and r2["suggested_tier"] == 4
+
+
+def test_history_is_scoped_to_the_user():
+    pid = _problem("Wrong Tries Scoped")
+    assert _attempt_with_wrong_tries(client, pid, 2).status_code == 201
+    other = TestClient(app)
+    other.post("/auth/register", json={"email": "wrongtries@example.com", "password": "Another-pass-123", "display_name": "Other"})
+    assert other.get(f"/attempts/history?problem_id={pid}").json()["wrong_tries"] == 0

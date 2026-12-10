@@ -2,9 +2,9 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { ALL_GROUP, ApiError, type Problem } from "@/lib/api";
-import { useInfiniteProblems, useCreateAttempt, useRedoLock, useMastery, useGroups } from "@/lib/queries";
-import { previewAttempt } from "@/lib/mastery";
-import { localDateString } from "@/lib/dates";
+import { useInfiniteProblems, useCreateAttempt, useRedoLock, useMastery, useProblemHistory, useGroups } from "@/lib/queries";
+import { previewAttempt, WRONG_TRIES_CAP } from "@/lib/mastery";
+import { localDateString, longDate } from "@/lib/dates";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import TabbedMarkdownEditor from "@/components/problems/TabbedMarkdownEditor";
 import { ResizablePanelGroup, ResizablePanel } from "@/components/resizable";
@@ -13,7 +13,7 @@ import { ProblemPanel, type SessionTab } from "@/components/session/ProblemPanel
 import { ThinkingScratchpad } from "@/components/session/ThinkingScratchpad";
 import { TierOutcomePanel } from "@/components/session/TierOutcomePanel";
 import { DoneScreen } from "@/components/session/DoneScreen";
-import { RedoLockToast, longDate } from "@/components/session/RedoLockToast";
+import { RedoLockToast } from "@/components/session/RedoLockToast";
 import { useSessionDraft, readDraftUrlOverrides } from "@/hooks/useSessionDraft";
 import { useMarkdownImages } from "@/hooks/useMarkdownImages";
 import { useSessionTimer } from "@/hooks/useSessionTimer";
@@ -71,7 +71,10 @@ function SessionInner() {
     problems,
     draftHydrated,
     draftSelectedId: draft.selectedId,
-    onSelectedChange: (id) => patch({ selectedId: id }),
+    // Wrong tries belong to the problem they were made on: switching problems starts at 0.
+    // (Earlier attempts' tries are kept server-side and shown via useProblemHistory.)
+    onSelectedChange: (id) =>
+      patch((d) => (d.selectedId === id ? { selectedId: id } : { selectedId: id, debugCount: 0, showDebugPrompt: false })),
     searchParams,
     router,
     onBeforeSwitch: saveScrollFor,
@@ -90,6 +93,8 @@ function SessionInner() {
 
   // Mastery preview (same rules as the backend): does this attempt complete mastery?
   const { data: masteryRows } = useMastery(selected?.id);
+  const { data: history } = useProblemHistory(selected?.id);
+  const earlierWrongTries = history?.problem_id === selected?.id ? history : undefined;
   const completesMastery = useMemo(() => {
     if (!selected || lockedDue) return false;
     const m = (masteryRows ?? []).find((x) => x.problem_id === selected.id);
@@ -124,9 +129,9 @@ function SessionInner() {
 
   const handleMarkWrong = () => {
     patch((d) => {
-      if (d.debugCount >= 2) return { showDebugPrompt: true, tier: 4 };
+      if (d.debugCount >= WRONG_TRIES_CAP) return { showDebugPrompt: true, tier: 4 };
       const nextCount = d.debugCount + 1;
-      return { debugCount: nextCount, showDebugPrompt: nextCount >= 2 ? true : d.showDebugPrompt };
+      return { debugCount: nextCount, showDebugPrompt: nextCount >= WRONG_TRIES_CAP || d.showDebugPrompt };
     });
   };
 
@@ -309,6 +314,8 @@ function SessionInner() {
                 outcome={draft.outcome}
                 onOutcomeChange={(outcome) => patch({ outcome })}
                 debugCount={draft.debugCount}
+                earlierWrongTries={earlierWrongTries?.wrong_tries ?? 0}
+                earlierAttempts={earlierWrongTries?.attempts ?? 0}
                 showDebugPrompt={draft.showDebugPrompt}
                 onMarkWrong={handleMarkWrong}
               />

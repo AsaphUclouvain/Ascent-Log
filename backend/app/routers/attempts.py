@@ -10,6 +10,7 @@ from ..core.mastery_config import (
     MAX_STREAK_MULTIPLIER,
     REDO_INTERVALS_SOLVED,
     REDO_INTERVALS_UNRESOLVED,
+    WRONG_TRIES_CAP,
 )
 from .. import models, schemas
 
@@ -200,6 +201,22 @@ def redo_lock(problem_id: int, today: Optional[date] = None, db: Session = Depen
     return schemas.RedoLockOut(problem_id=problem_id, locked=locked, due_date=due)
 
 
+@router.get("/history", response_model=schemas.ProblemHistoryOut)
+def problem_history(problem_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """Earlier logged attempts on one problem and the wrong tries they used,
+    so a redo shows the problem's whole history, not only the current attempt."""
+    rows = (
+        db.query(models.Attempt.debug_attempts_count)
+        .filter(models.Attempt.user_id == user.id, models.Attempt.problem_id == problem_id)
+        .all()
+    )
+    return schemas.ProblemHistoryOut(
+        problem_id=problem_id,
+        attempts=len(rows),
+        wrong_tries=sum(r[0] or 0 for r in rows),
+    )
+
+
 @router.get("/mastery", response_model=List[schemas.MasteryOut])
 def list_mastery(problem_id: Optional[int] = None, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """Per-problem progress toward the redo stopping point (see services/mastery.py)."""
@@ -366,34 +383,27 @@ def delete_attempt(attempt_id: int, db: Session = Depends(get_db), user: models.
 
 @router.post("/{attempt_id}/debug-attempt")
 def debug_attempt(attempt_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    """
-    Increments debug_attempts_count with 5-min tracking implication.
-    Enforces 2-try cap server-side.
-    Returns flag when cap is hit so frontend can prompt escalation to Tier 4.
-    """
+    """Record one wrong try on an attempt, up to WRONG_TRIES_CAP.
+    cap_reached tells the frontend to suggest escalating to Tier 4."""
     obj = _owned_attempt(db, attempt_id, user)
     if not obj:
         raise HTTPException(404, "Attempt not found")
 
-    if obj.debug_attempts_count >= 2:
-        return {
-            "attempt_id": obj.id,
-            "debug_attempts_count": obj.debug_attempts_count,
-            "cap_reached": True,
-            "message": "Debug cap reached (2/2). Escalate to Tier 4 — review solution and transcribe with narration.",
-            "suggested_tier": 4
-        }
+    if obj.debug_attempts_count < WRONG_TRIES_CAP:
+        obj.debug_attempts_count += 1
+        db.commit()
+        db.refresh(obj)
 
-    obj.debug_attempts_count += 1
-    db.commit()
-    db.refresh(obj)
-
-    cap_reached = obj.debug_attempts_count >= 2
-
+    cap_reached = obj.debug_attempts_count >= WRONG_TRIES_CAP
+    left = WRONG_TRIES_CAP - obj.debug_attempts_count
     return {
         "attempt_id": obj.id,
         "debug_attempts_count": obj.debug_attempts_count,
         "cap_reached": cap_reached,
-        "message": "Debug attempt recorded (5 min). " + ("Cap reached — escalate to Tier 4." if cap_reached else f"{2 - obj.debug_attempts_count} debug attempt(s) remaining before Tier 4 escalation."),
-        "suggested_tier": 4 if cap_reached else None
+        "message": (
+            f"Wrong-try cap reached ({WRONG_TRIES_CAP}/{WRONG_TRIES_CAP}). Escalate to Tier 4."
+            if cap_reached
+            else f"Wrong try recorded. {left} left before Tier 4."
+        ),
+        "suggested_tier": 4 if cap_reached else None,
     }
