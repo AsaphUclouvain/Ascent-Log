@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
 from typing import List, Optional
 from ..core.dependencies import get_db
 from ..core.auth import get_admin_user, get_current_user, is_admin
 from .. import models, schemas
+from ..services import search as search_service
 from datetime import datetime, timezone
 
 router = APIRouter(prefix="/problems", tags=["problems"])
@@ -22,14 +22,6 @@ def list_problems(
     q = db.query(models.Problem)
     if difficulty:
         q = q.filter(models.Problem.difficulty == difficulty)
-    if search:
-        # Search is intentionally prefix-based so the client can request the
-        # matching result set incrementally with skip/limit pagination.
-        prefix = search.strip()
-        q = q.filter(or_(
-            models.Problem.title.ilike(f"{prefix}%"),
-            models.Problem.leetcode_slug.ilike(f"{prefix}%"),
-        ))
     if list_slug:
         plist = db.query(models.ProblemList).filter(models.ProblemList.slug == list_slug).first()
         if not plist:
@@ -39,7 +31,17 @@ def list_problems(
             q = q.filter(models.Problem.id.in_(pids))
         else:
             return []
-    problems = q.order_by(models.Problem.title.asc(), models.Problem.id.asc()).offset(skip).limit(limit).all()
+    if search and search_service.normalize(search):
+        # Ranked, typo-tolerant search (app/services/search.py): score every
+        # candidate's title, then page through the ranked ids.
+        rows = q.with_entities(models.Problem.id, models.Problem.title, models.Problem.leetcode_slug).all()
+        page_ids = search_service.rank(search, rows)[skip:skip + limit]
+        if not page_ids:
+            return []
+        by_id = {p.id: p for p in db.query(models.Problem).filter(models.Problem.id.in_(page_ids)).all()}
+        problems = [by_id[pid] for pid in page_ids if pid in by_id]
+    else:
+        problems = q.order_by(models.Problem.title.asc(), models.Problem.id.asc()).offset(skip).limit(limit).all()
     # pattern filtering done in python for JSON compatibility across DBs
     if pattern:
         problems = [p for p in problems if p.patterns and pattern in p.patterns]

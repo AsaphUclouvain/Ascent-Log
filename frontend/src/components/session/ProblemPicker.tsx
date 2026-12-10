@@ -19,7 +19,7 @@ interface Props {
   onSelect: (p: Problem) => void;
   /** Some lists surface fetched_tags before patterns; others only have patterns. */
   tagsOf?: (p: Problem) => string[];
-  /** True once the debounced search prefix actually differs from "show everything". */
+  /** True once the debounced search query actually differs from "show everything". */
   isFiltered?: boolean;
 }
 

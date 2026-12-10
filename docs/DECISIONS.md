@@ -321,3 +321,27 @@ The newest decisions come first. 17 still holds; 18 is kept for its reasoning bu
 - **Sliding ring window:** hides earlier milestones instead of letting rings grow for uncapped patterns.
 - **Linear ring spacing (5, 10, 15, 20, ...):** keeps early and later rings at the same spacing instead of keeping early milestones close and spreading later ones out.
 - **Dotted lines for new rings:** solid rings are cleaner; ceiling-reached patterns are distinguished in green.
+
+## Search
+
+### 30. Ranked search with Levenshtein typo tolerance (replaces prefix-only search)
+
+**What.** The problem search (Problems page and the session picker, both through `GET /problems/?search=`) scores every problem title in Python (`backend/app/services/search.py`) and returns them best first. Each title gets a tier, and a lower tier ranks first:
+
+1. **Exact:** the title (or its slug) equals the query. "two sum" → Two Sum.
+2. **Prefix:** the title starts with the query. "two s".
+3. **Word starts, any order:** every query word starts some title word. "sum two", "lin cyc".
+4. **Inside a word:** every query word appears somewhere in the title, or the query appears with its spaces removed. "ycle", "twosum".
+5. **Typo:** every query word is within a small Levenshtein distance of a title word, or of the start of one (for half-typed words). Words of 1 to 3 letters must be exact, 4 to 7 letters may be 1 edit off, 8 or more may be 2 off. A swap of two neighbouring letters counts as one edit ("lsit" → list), the optimal-string-alignment form of Levenshtein. "palindorme", "lnked lsit", "netwrok delay".
+
+Inside a tier: fewer typos first, then an earlier match, then a shorter title, then alphabetical. Case and punctuation are ignored. Difficulty and list filters apply first; paging (`skip`, `limit`) runs over the ranked list. An empty search still lists A to Z.
+
+**Why.** Prefix-only search missed the obvious cases: "sum" did not find Combination Sum, "cycle" did not find Linked List Cycle, and one typo found nothing. Tiers keep the best match on top, so typo tolerance never pushes a correct title down. Plain Levenshtein counts a swap as two edits, which is the most common typo, so a swap costs one here. The short-word rule stops "sub" from matching "sum". On the full LeetCode dataset (3,549 titles) a search takes about 20 to 65 ms; the distance between a query word and a title word is cached, since titles share most of their words.
+
+**Rejected.**
+- **Prefix only (old):** misses words in the middle of a title and any typo.
+- **SQL `ILIKE '%q%'`:** finds substrings but no typos and no ranking.
+- **Postgres `pg_trgm` trigram similarity:** good, but needs an extension on Neon and behaves differently from the SQLite the tests use.
+- **A search service (Meilisearch, Elasticsearch, Typesense):** another service to host and keep in sync, for a catalog of a few thousand titles.
+- **Subsequence ("fuzzy finder") scoring:** too loose on short queries; "sm" matches almost everything.
+- **One combined score instead of tiers:** harder to explain, and a close typo could outrank an exact word.
