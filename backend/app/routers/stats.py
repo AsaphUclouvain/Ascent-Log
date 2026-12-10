@@ -43,21 +43,6 @@ def _quality_score(attempt) -> float:
     return 0.05  # tier 4
 
 
-def _effective_tier_for_correlation(attempt) -> int:
-    """Tier for correlation: unresolved/gave_up treated as worse than tier 4 (5) to penalize."""
-    outcome = getattr(attempt, "outcome", None)
-    out = outcome.value if hasattr(outcome, "value") else str(outcome) if outcome is not None else "solved"
-    tier = getattr(attempt, "tier_reached", 4)
-    try:
-        tier = int(tier)
-    except Exception:
-        tier = 4
-    if out in ("unresolved", "gave_up"):
-        # Penalize beyond tier 4 so overconfident unresolved is clearly miscalibrated
-        return 5
-    return tier
-
-
 def _recency_weight(attempted_at: datetime | None, now: datetime) -> float:
     """Exponential recency weight with ~30-day decay (half-life ~21 days).
     Recent attempts matter more; principled and explainable.
@@ -319,9 +304,7 @@ def calibration_stats(
     - mean_abs_error = mean|conf_norm - quality| (0 = perfect, <0.20 well calibrated)
     - well_calibrated_rate = fraction with |error|<=0.25
     - over/under-confidence rates use 0.30 threshold
-    - correlation is Pearson(confidence, quality) (positive = good, ~0.4-0.7 well calibrated),
-      but we also keep legacy tier correlation for compat (negative good). We report quality correlation
-      as `correlation` to avoid misleading raw tier averages.
+    - correlation is Pearson(confidence, quality) (positive = good, ~0.4-0.7 well calibrated).
     - avg_confidence_when_tier01/34 are now **solved-only** to avoid mixing unresolved.
     Requires n>=5 for correlation to avoid false precision; else null.
     """
@@ -355,25 +338,7 @@ def calibration_stats(
     confs = []
     conf_norms = []
     for p in points:
-        # Find original attempt for quality (need tier+outcome)
-        # Use point's tier/outcome
-        # Mimic _quality_score but for point dict
-        out = str(p.outcome)
-        tier = int(p.tier_reached)
-        if out in ("unresolved", "gave_up"):
-            qv = 0.0
-        else:
-            if tier == 0:
-                qv = 1.0
-            elif tier == 1:
-                qv = 0.85
-            elif tier == 2:
-                qv = 0.55
-            elif tier == 3:
-                qv = 0.20
-            else:
-                qv = 0.05
-        qualities.append(qv)
+        qualities.append(_quality_score(p))
         confs.append(int(p.confidence_before))
         conf_norms.append((int(p.confidence_before) - 1) / 4.0)
 

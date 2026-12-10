@@ -50,6 +50,9 @@ function Grid({ points }: { points: Calibration["points"] }) {
   );
 }
 
+/** Four stat cards: two per row on phones, one row from large screens up. */
+const STATS_GRID = "grid grid-cols-2 lg:grid-cols-4 gap-3";
+
 function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
   return (
     <div className="rounded-lg border border-line bg-white px-4 py-3">
@@ -68,7 +71,7 @@ export default function CalibrationPage() {
       <InsightsTabs />
       {isLoading ? (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">{[0, 1, 2].map((i) => <SkeletonBox key={i} className="h-[84px]" />)}</div>
+          <div className={STATS_GRID}>{[0, 1, 2, 3].map((i) => <SkeletonBox key={i} className="h-[84px]" />)}</div>
           <div className="rounded-lg border border-line bg-white p-4"><SkeletonList rows={5} /></div>
         </div>
       ) : error ? (
@@ -77,11 +80,16 @@ export default function CalibrationPage() {
         <div className="rounded-lg border border-line bg-white"><EmptyIcon kind="chart" label="No data yet" className="py-16" /></div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className={STATS_GRID}>
+            <Stat
+              label="Well calibrated"
+              value={data.well_calibrated_rate != null ? `${Math.round(data.well_calibrated_rate * 100)}%` : "—"}
+              hint="guess matched the result, aim above 60%"
+            />
             <Stat
               label="Calibration"
               value={data.correlation != null ? data.correlation.toFixed(2) : "—"}
-              hint="aim for −0.4 to −0.7"
+              hint={data.correlation != null ? "aim for 0.4 to 0.7" : "needs 5 ascents"}
             />
             <Stat label="Confidence when clean" value={data.avg_confidence_when_tier01 != null ? String(data.avg_confidence_when_tier01) : "—"} hint="T0–T1, higher is better" />
             <Stat label="Confidence when stuck" value={data.avg_confidence_when_tier34 != null ? String(data.avg_confidence_when_tier34) : "—"} hint="T3–T4, lower is better" />

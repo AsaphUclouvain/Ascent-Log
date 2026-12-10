@@ -414,3 +414,16 @@ One endpoint feeds all of it: `GET /stats/activity?start&end&tz` (`backend/app/s
 
 **What.** The tier colours were written in two places (the badge CSS and the new tier bar), and the `--tier-0…4` CSS variables held an old palette nothing used. The variables now hold the badge text colours; the `.tier-N` badges and the tier bar both read them. The day tooltip text (`dayTitle`) moved from the heatmap component into `lib/activity.ts`, so the month calendar no longer imports from the heatmap.
 **Why.** One source for each colour and each piece of day logic; components only draw.
+
+## Calibration page (December 10)
+
+### 40. Calibration aims for a positive correlation and leads with the well-calibrated rate
+
+**What.** The Calibration card's hint now says "aim for 0.4 to 0.7" (it said −0.4 to −0.7) and, below 5 ascents, "needs 5 ascents". A new first card, **Well calibrated**, shows `well_calibrated_rate` as a percentage: the share of ascents where the confidence guess (1–5 scaled to 0–1) lands within 0.25 of the outcome-aware quality, with the hint "aim above 60%". The stat row is two cards per row on phones and four in one row from large screens.
+**Why.** The backend correlates confidence with *quality* (higher is better), so a good guesser gets a positive number; the old hint came from an earlier tier-based correlation, where lower tiers are better and the sign flips. A percentage of good guesses is easier to read at a glance than a correlation.
+**Rejected.** Flipping the backend back to a negative tier correlation to match the old text: quality already counts unresolved and gave-up attempts as zero, which the raw tier cannot.
+
+### 41. Refactor review: one quality score
+
+**What.** `calibration_stats` copied the tier → quality table inline; it now calls `_quality_score`, the same function the pattern stats use. The unused `_effective_tier_for_correlation` (left from the tier-based correlation) and the docstring line claiming a legacy correlation is still kept are removed.
+**Why.** One table for quality, so calibration and pattern stats cannot drift apart.
