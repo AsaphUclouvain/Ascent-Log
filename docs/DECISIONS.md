@@ -403,9 +403,14 @@ One endpoint feeds all of it: `GET /stats/activity?start&end&tz` (`backend/app/s
 - **A streak counter as a headline.** A strict streak breaks on one missed day and punishes rest; "active days" in the period shows consistency without that. Can come back later as something softer.
 - **A weight-evolution graph.** There is no meaningful overall weight to plot yet, so the line would not say anything.
 - **Counting days in UTC.** Late-evening attempts would land on the wrong day for anyone outside UTC.
-- **Building the heatmap from the full attempts list on the client.** Fine today, but it grows with every attempt; the endpoint returns at most one row per active day.
+- **Building the heatmap from the full attempts list on the client.** Fine today, but it grows with every attempt; the endpoint returns at most one row per active day. (The picked day's list does reuse the attempts list the home page already loads for its stats and recent ascents.)
 
 ### 38. Shared card and difficulty helpers
 
 **What.** `components/ui/Card.tsx` is the white card with a one-line header (icon, title, action) used by every home card. The difficulty list and colours live in `lib/difficulty.ts`; the Problems page, the problem picker and Add Problem now import them instead of keeping their own copies. `lib/dates.ts` gains `addDays`, `dayOf` and an exported `fromIsoDay` (now noon-anchored so day arithmetic does not slip across daylight-saving changes); `lib/activity.ts` holds the heatmap and calendar day maths.
 **Why.** The home cards repeated the same header markup, and the difficulty colours were copied in three files.
+
+### 39. Refactor review of the activity dashboard
+
+**What.** The tier colours were written in two places (the badge CSS and the new tier bar), and the `--tier-0…4` CSS variables held an old palette nothing used. The variables now hold the badge text colours; the `.tier-N` badges and the tier bar both read them. The day tooltip text (`dayTitle`) moved from the heatmap component into `lib/activity.ts`, so the month calendar no longer imports from the heatmap.
+**Why.** One source for each colour and each piece of day logic; components only draw.

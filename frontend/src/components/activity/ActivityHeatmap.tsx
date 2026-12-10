@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { DayCount, DayRange, LEVEL_FILL, activityLevel, heatmapWeeks, plural } from "@/lib/activity";
-import { fromIsoDay, longDate } from "@/lib/dates";
+import { DayCount, DayRange, LEVEL_FILL, activityLevel, dayTitle, heatmapWeeks } from "@/lib/activity";
+import { fromIsoDay } from "@/lib/dates";
 
 const GAP = 3;
 const MIN_STEP = 14; // cell + gap; below this the heatmap scrolls sideways
@@ -9,11 +9,6 @@ const MAX_STEP = 22;
 const LABEL_W = 28; // weekday label column, kept outside the scroller so it stays visible
 const TOP = 18; // month labels
 const WEEKDAY_LABELS: [number, string][] = [[0, "Mon"], [2, "Wed"], [4, "Fri"]];
-
-export function dayTitle(day: string, count?: DayCount): string {
-  if (!count || count.attempts === 0) return `${longDate(day)} · no ascents`;
-  return `${longDate(day)} · ${plural(count.attempts, "ascent")}, ${count.solved} solved`;
-}
 
 /**
  * A year of days as LeetCode-style squares, one column per week (Monday on top),

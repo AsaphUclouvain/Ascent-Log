@@ -1,7 +1,6 @@
 "use client";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { DayCount, LEVEL_FILL, activityLevel, monthGrid } from "@/lib/activity";
-import { dayTitle } from "./ActivityHeatmap";
+import { DayCount, LEVEL_FILL, activityLevel, dayTitle, monthGrid } from "@/lib/activity";
 
 const WEEKDAYS = ["M", "T", "W", "T", "F", "S", "S"];
 

@@ -1,13 +1,11 @@
 import { tierLabel } from "@/components/ui/TierBadge";
 
-// The tier badge text colours (globals.css .tier-N), so bar and badges match.
-const TIER_HEX = ["#1A7F37", "#0969DA", "#9A6700", "#BC4C00", "#CF222E"];
 const UNRESOLVED_HEX = "#C4CCD4";
 
 /** How much help the period's attempts needed: one stacked bar, T0 to T4, then unresolved. */
 export default function TierMix({ tiers, unresolved }: { tiers: number[]; unresolved: number }) {
   const parts = [
-    ...tiers.map((n, t) => ({ key: `T${t}`, n, color: TIER_HEX[t], title: tierLabel(t) })),
+    ...tiers.map((n, t) => ({ key: `T${t}`, n, color: `var(--tier-${t})`, title: tierLabel(t) })),
     { key: "–", n: unresolved, color: UNRESOLVED_HEX, title: "Unresolved or gave up" },
   ];
   const total = parts.reduce((s, p) => s + p.n, 0);

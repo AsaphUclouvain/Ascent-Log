@@ -2,7 +2,7 @@
  * Day arithmetic for the activity dashboard (year heatmap and month calendar).
  * Days are YYYY-MM-DD strings in the user's own time zone; weeks start on Monday.
  */
-import { addDays, fromIsoDay, localDateString } from "./dates";
+import { addDays, fromIsoDay, localDateString, longDate } from "./dates";
 
 /** "past-year" is the last 365 days ending today; a number is that calendar year. */
 export type Period = "past-year" | number;
@@ -82,4 +82,10 @@ export const LEVEL_FILL = ["#EBEEF2", "#FBD3BC", "#F4A06C", "#E8590C", "#A93A06"
 
 export function plural(n: number, word: string): string {
   return `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
+}
+
+/** "Wed, Dec 2 · 7 ascents, 5 solved": a day's tooltip on the heatmap and calendar. */
+export function dayTitle(day: string, count?: DayCount): string {
+  if (!count || count.attempts === 0) return `${longDate(day)} · no ascents`;
+  return `${longDate(day)} · ${plural(count.attempts, "ascent")}, ${count.solved} solved`;
 }

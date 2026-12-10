@@ -10,11 +10,12 @@
   --line: #E5E7EB;
   --line-strong: #D0D7DE;
   --accent: #E8590C;
-  --tier-0: #7C9A7A;
-  --tier-1: #8FB8A8;
-  --tier-2: #C2B28A;
-  --tier-3: #C9A88A;
-  --tier-4: #B8A0A0;
+  /* Tier text colours: the badges below and the activity tier bar use them. */
+  --tier-0: #1A7F37;
+  --tier-1: #0969DA;
+  --tier-2: #9A6700;
+  --tier-3: #BC4C00;
+  --tier-4: #CF222E;
 }
 
 * { font-variant-ligatures: common-ligatures; }
@@ -34,11 +35,11 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
 .paper { background-color: var(--paper); }
 
 /* tier badges - restrained */
-.tier-0 { background: #DAFBE1; color: #1A7F37; border-color: #ACEEBB; }
-.tier-1 { background: #DDF4FF; color: #0969DA; border-color: #B6E3FF; }
-.tier-2 { background: #FFF8C5; color: #9A6700; border-color: #EAD48A; }
-.tier-3 { background: #FFF1E5; color: #BC4C00; border-color: #FFD8B5; }
-.tier-4 { background: #FFEBE9; color: #CF222E; border-color: #FFCECB; }
+.tier-0 { background: #DAFBE1; color: var(--tier-0); border-color: #ACEEBB; }
+.tier-1 { background: #DDF4FF; color: var(--tier-1); border-color: #B6E3FF; }
+.tier-2 { background: #FFF8C5; color: var(--tier-2); border-color: #EAD48A; }
+.tier-3 { background: #FFF1E5; color: var(--tier-3); border-color: #FFD8B5; }
+.tier-4 { background: #FFEBE9; color: var(--tier-4); border-color: #FFCECB; }
 
 /* gentle pulse for active timer */
 @keyframes gentle-pulse {
