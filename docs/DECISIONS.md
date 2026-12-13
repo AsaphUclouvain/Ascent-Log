@@ -453,3 +453,17 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **A native `title` tooltip only** (what the button had besides the line). It never appears on a phone or tablet, and on desktop it takes about a second to show.
 - **A real `disabled` button.** A disabled button receives no hover, focus or click events, so it could never explain itself. The button is `aria-disabled="true"` and does nothing when pressed except show the bubble.
 - **Keeping the line but placing it beside the button.** Still costs header width on phones, where the title already truncates.
+
+## Session page on phones (December 13)
+
+### 44. Phones and tablets stack the session panes in the order the work happens
+
+**What.** Below the desktop breakpoint (1024 px) the session page is one scrolling column: timer, problem, intake (Input / Output / Constraints / Examples), scratchpad, Brute force / Optimized / Code, outcome. Before, it was the desktop's left column followed by its right column, so Brute force / Optimized / Code sat straight under the problem, before the intake. The page builds each pane once as a constant; the desktop branch places them in its two columns exactly as before (screenshot identical pixel for pixel), the phone branch in one vertical group with its own saved sizes (`session.stack`).
+**Why.** A session starts by writing down the input, output, constraints and examples, then thinking in the scratchpad, then the approach and code, then logging the outcome. The column should follow those steps instead of the desktop's columns.
+**Rejected.** CSS `order` on the existing two nested groups: the panes live in two separate groups (left and right), so `order` cannot interleave them. Dropping the drag handles on phones: kept, so a pane can still be made taller.
+
+### 45. Editors focus the intake on load, not whichever editor mounts last
+
+**What.** `TabbedMarkdownEditor` no longer always autofocuses its field. A new `focusOnMount` prop (set on the intake editor only) focuses it on load; switching tabs still focuses the new tab's field. The unused `height` and `showPreview` props, and the approach editor's `defaultTabId="input"` (no such tab there), are removed.
+**Why.** Both editors autofocused, so the last one mounted won. With the new phone order that was Brute force, and the page opened scrolled about 1,000 px down past the problem and the intake. Desktop focus is unchanged: Input on load, as before.
+**Rejected.** Keeping the old mount order on phones just for focus: it would tie the visual order to a side effect.

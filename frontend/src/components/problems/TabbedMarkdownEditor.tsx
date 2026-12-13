@@ -20,22 +20,22 @@ interface TabbedMarkdownEditorProps {
   tabs: EditorTab[];
   defaultTabId?: string;
   warn?: boolean;
-  height?: number;
   className?: string;
-  showPreview?: boolean;
   imageController: MarkdownImageController;
+  /** Focus the open tab's field on mount. Switching tabs always focuses the new tab's field. */
+  focusOnMount?: boolean;
 }
 
 export default function TabbedMarkdownEditor({
   tabs,
   defaultTabId,
   warn = false,
-  height = 220,
   className = "",
-  showPreview = false,
   imageController,
+  focusOnMount = false,
 }: TabbedMarkdownEditorProps) {
   const [activeTabId, setActiveTabId] = useState(defaultTabId ?? tabs[0]?.id);
+  const [switched, setSwitched] = useState(false);
   const active = tabs.find(t => t.id === activeTabId) ?? tabs[0];
 
   if (!active) return null;
@@ -48,7 +48,10 @@ export default function TabbedMarkdownEditor({
           return (
             <button
               key={t.id}
-              onClick={() => setActiveTabId(t.id)}
+              onClick={() => {
+                setActiveTabId(t.id);
+                setSwitched(true);
+              }}
               className={`group relative flex items-center gap-2 px-2.5 py-2 text-[13px] whitespace-nowrap transition-colors
                 ${isActive ? "text-ink font-semibold" : "text-ink-muted hover:text-ink"}`}
             >
@@ -75,7 +78,7 @@ export default function TabbedMarkdownEditor({
             onChange={active.onChange}
             placeholder={active.placeholder}
             height="full"
-            autoFocus
+            autoFocus={focusOnMount || switched}
             imageController={imageController}
           />
         }

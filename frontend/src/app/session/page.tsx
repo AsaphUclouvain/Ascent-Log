@@ -192,6 +192,97 @@ function SessionInner() {
     return <DoneScreen result={done} onLogAnother={logAnother} />;
   }
 
+  // The session's panes, built once and placed by the layout below.
+  const timerBar = (
+    <TimerBar
+      phase={draft.phase}
+      intakeSec={draft.intakeSec}
+      solveSec={draft.solveSec}
+      intakeGateOk={intakeGateOk}
+      canStart={!!selected}
+      outcome={draft.outcome}
+      onStart={() => {
+        if (!selected) return;
+        // Resume where the session was paused; a fresh start begins with intake.
+        if (draft.solveSec > 0) patch({ phase: "solve" });
+        else patch({ phase: "intake" });
+      }}
+      onSolve={() => intakeGateOk && patch({ phase: "solve" })}
+      onPause={() => patch({ phase: "idle" })}
+      onReset={() => patch({ phase: "idle", intakeSec: 0, solveSec: 0, outcome: draft.outcome === "unresolved" ? "solved" : draft.outcome })}
+      onMarkUnresolved={() => patch({ outcome: "unresolved" })}
+    />
+  );
+  const problemPanel = (
+    <ProblemPanel
+      selected={selected}
+      onBack={clearSelection}
+      tabs={tabs}
+      mode={activeTab}
+      onModeChange={(mode) => patch({ mode })}
+      confidence={draft.confidence}
+      onConfidenceChange={(confidence) => patch({ confidence })}
+      query={draft.query}
+      onQueryChange={(query) => patch({ query })}
+      isFiltered={Boolean(searchPrefix)}
+      problems={problems}
+      loading={problemsLoading}
+      loadingMore={problemsLoadingMore}
+      hasNextPage={Boolean(hasNextPage)}
+      onFetchNextPage={() => fetchNextPage()}
+      onSelect={selectProblem}
+    />
+  );
+  const intakeEditor = (
+    <TabbedMarkdownEditor
+      warn={!intakeGateOk && draft.phase === "intake"}
+      defaultTabId="input"
+      focusOnMount
+      imageController={markdownImages}
+      tabs={[
+        { id: "input", label: "Input", value: draft.intakeInput, onChange: (v: string) => patch({ intakeInput: v }), placeholder: "Arguments and types" },
+        { id: "output", label: "Output", value: draft.intakeOutput, onChange: (v: string) => patch({ intakeOutput: v }), placeholder: "Return value" },
+        { id: "constraints", label: "Constraints", value: draft.intakeConstraints, onChange: (v: string) => patch({ intakeConstraints: v }), placeholder: "Limits" },
+        { id: "examples", label: "Examples", value: draft.intakeExamples, onChange: (v: string) => patch({ intakeExamples: v }), placeholder: "1–2 examples, edge cases" },
+      ]}
+    />
+  );
+  const scratchpad = (
+    <ThinkingScratchpad thinkingLog={draft.thinkingLog} onAdd={addThought} />
+  );
+  const approachEditor = (
+    <TabbedMarkdownEditor
+      warn={!intakeGateOk && draft.phase === "intake"}
+      imageController={markdownImages}
+      tabs={[
+        { id: "brute force notes", label: "Brute force", value: draft.brute, onChange: (v: string) => patch({ brute: v }), placeholder: "First naive idea" },
+        { id: "optimized notes", label: "Optimized", value: draft.optimized, onChange: (v: string) => patch({ optimized: v }), placeholder: "Key insight" },
+        {
+          id: "final code",
+          label: "Code",
+          value: draft.code,
+          onChange: (v: string) => patch({ code: v }),
+          placeholder: "",
+          code: true,
+          language: selected?.groups?.includes("all-sql") ? "sql" : "python",
+        },
+      ]}
+    />
+  );
+  const tierPanel = (
+    <TierOutcomePanel
+      tier={draft.tier}
+      onTierChange={(tier) => patch({ tier })}
+      outcome={draft.outcome}
+      onOutcomeChange={(outcome) => patch({ outcome })}
+      debugCount={draft.debugCount}
+      earlierWrongTries={earlierWrongTries?.wrong_tries ?? 0}
+      earlierAttempts={earlierWrongTries?.attempts ?? 0}
+      showDebugPrompt={draft.showDebugPrompt}
+      onMarkWrong={handleMarkWrong}
+    />
+  );
+
   return (
     <div
       className={
@@ -207,122 +298,65 @@ function SessionInner() {
         </div>
       )}
 
+      {isDesktop ? (
+        // Desktop: a full-viewport workspace like LeetCode. The split fills the
+        // space under the nav edge to edge, and each pane scrolls on its own.
+        <ResizablePanelGroup direction="horizontal" persistId="session.columns" className="min-h-0 flex-1 p-1.5">
+          {/* ============================= LEFT COLUMN ============================= */}
+          <ResizablePanel id="left" defaultSize={50} minSize={320}>
+            <div className="flex h-full min-h-0 flex-col gap-1">
+              {timerBar}
+              <ResizablePanelGroup direction="vertical" persistId="session.left" className="flex-1">
+                <ResizablePanel id="problem" defaultSize={60} minSize={280}>
+                  {problemPanel}
+                </ResizablePanel>
+                <ResizablePanel id="approach" defaultSize={40} minSize={220}>
+                  {approachEditor}
+                </ResizablePanel>
+              </ResizablePanelGroup>
+            </div>
+          </ResizablePanel>
 
-      {/*
-        Desktop: a full-viewport workspace like LeetCode — the split fills the
-        space under the nav edge to edge, and each pane scrolls on its own.
-        Phones: the panes stack in a tall scrolling column instead (a 100dvh
-        split would leave each pane a few pixels high).
-      */}
-      <ResizablePanelGroup
-        direction={isDesktop ? "horizontal" : "vertical"}
-        persistId="session.columns"
-        className={isDesktop ? "min-h-0 flex-1 p-1.5" : "h-[1900px]"}
-      >
-        {/* ============================= LEFT COLUMN ============================= */}
-        <ResizablePanel id="left" defaultSize={50} minSize={320}>
-          <div className="flex h-full min-h-0 flex-col gap-1">
-            <TimerBar
-              phase={draft.phase}
-              intakeSec={draft.intakeSec}
-              solveSec={draft.solveSec}
-              intakeGateOk={intakeGateOk}
-              canStart={!!selected}
-              outcome={draft.outcome}
-              onStart={() => {
-                if (!selected) return;
-                // Resume where the session was paused; a fresh start begins with intake.
-                if (draft.solveSec > 0) patch({ phase: "solve" });
-                else patch({ phase: "intake" });
-              }}
-              onSolve={() => intakeGateOk && patch({ phase: "solve" })}
-              onPause={() => patch({ phase: "idle" })}
-              onReset={() => patch({ phase: "idle", intakeSec: 0, solveSec: 0, outcome: draft.outcome === "unresolved" ? "solved" : draft.outcome })}
-              onMarkUnresolved={() => patch({ outcome: "unresolved" })}
-            />
-
-            <ResizablePanelGroup direction="vertical" persistId="session.left" className="flex-1">
-              <ResizablePanel id="problem" defaultSize={60} minSize={280}>
-                <ProblemPanel
-                  selected={selected}
-                  onBack={clearSelection}
-                  tabs={tabs}
-                  mode={activeTab}
-                  onModeChange={(mode) => patch({ mode })}
-                  confidence={draft.confidence}
-                  onConfidenceChange={(confidence) => patch({ confidence })}
-                  query={draft.query}
-                  onQueryChange={(query) => patch({ query })}
-                  isFiltered={Boolean(searchPrefix)}
-                  problems={problems}
-                  loading={problemsLoading}
-                  loadingMore={problemsLoadingMore}
-                  hasNextPage={Boolean(hasNextPage)}
-                  onFetchNextPage={() => fetchNextPage()}
-                  onSelect={selectProblem}
-                />
+          {/* ============================= RIGHT COLUMN ============================= */}
+          <ResizablePanel id="right" defaultSize={50} minSize={320}>
+            <ResizablePanelGroup direction="vertical" persistId="session.right" className="h-full">
+              <ResizablePanel id="intake" defaultSize={38} minSize={200}>
+                {intakeEditor}
               </ResizablePanel>
-              <ResizablePanel id="approach" defaultSize={40} minSize={220}>
-                <TabbedMarkdownEditor
-                  warn={!intakeGateOk && draft.phase === "intake"}
-                  defaultTabId="input"
-                  showPreview={true}
-                  imageController={markdownImages}
-                  tabs={[
-                    { id: "brute force notes", label: "Brute force", value: draft.brute, onChange: (v: string) => patch({ brute: v }), placeholder: "First naive idea" },
-                    { id: "optimized notes", label: "Optimized", value: draft.optimized, onChange: (v: string) => patch({ optimized: v }), placeholder: "Key insight" },
-                    {
-                      id: "final code",
-                      label: "Code",
-                      value: draft.code,
-                      onChange: (v: string) => patch({ code: v }),
-                      placeholder: "",
-                      code: true,
-                      language: selected?.groups?.includes("all-sql") ? "sql" : "python",
-                    },
-                  ]}
-                />
+              <ResizablePanel id="scratchpad" defaultSize={31} minSize={180}>
+                {scratchpad}
+              </ResizablePanel>
+              <ResizablePanel id="tier" defaultSize={31} minSize={220}>
+                {tierPanel}
               </ResizablePanel>
             </ResizablePanelGroup>
-          </div>
-        </ResizablePanel>
-
-        {/* ============================= RIGHT COLUMN ============================= */}
-        <ResizablePanel id="right" defaultSize={50} minSize={320}>
-          <ResizablePanelGroup direction="vertical" persistId="session.right" className="h-full">
-            <ResizablePanel id="intake" defaultSize={38} minSize={200}>
-              <TabbedMarkdownEditor
-                warn={!intakeGateOk && draft.phase === "intake"}
-                defaultTabId="input"
-                showPreview={true}
-                imageController={markdownImages}
-                tabs={[
-                  { id: "input", label: "Input", value: draft.intakeInput, onChange: (v: string) => patch({ intakeInput: v }), placeholder: "Arguments and types" },
-                  { id: "output", label: "Output", value: draft.intakeOutput, onChange: (v: string) => patch({ intakeOutput: v }), placeholder: "Return value" },
-                  { id: "constraints", label: "Constraints", value: draft.intakeConstraints, onChange: (v: string) => patch({ intakeConstraints: v }), placeholder: "Limits" },
-                  { id: "examples", label: "Examples", value: draft.intakeExamples, onChange: (v: string) => patch({ intakeExamples: v }), placeholder: "1–2 examples, edge cases" },
-                ]}
-              />
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      ) : (
+        // Phones and tablets: one tall scrolling column in the order the work
+        // happens: problem, intake, scratchpad, approach and code, outcome.
+        // (A 100dvh split would leave each pane a few pixels high.)
+        <>
+          {timerBar}
+          <ResizablePanelGroup direction="vertical" persistId="session.stack" className="h-[1880px]">
+            <ResizablePanel id="problem" defaultSize={29} minSize={280}>
+              {problemPanel}
             </ResizablePanel>
-            <ResizablePanel id="scratchpad" defaultSize={31} minSize={180}>
-              <ThinkingScratchpad thinkingLog={draft.thinkingLog} onAdd={addThought} />
+            <ResizablePanel id="intake" defaultSize={19.5} minSize={200}>
+              {intakeEditor}
             </ResizablePanel>
-            <ResizablePanel id="tier" defaultSize={31} minSize={220}>
-              <TierOutcomePanel
-                tier={draft.tier}
-                onTierChange={(tier) => patch({ tier })}
-                outcome={draft.outcome}
-                onOutcomeChange={(outcome) => patch({ outcome })}
-                debugCount={draft.debugCount}
-                earlierWrongTries={earlierWrongTries?.wrong_tries ?? 0}
-                earlierAttempts={earlierWrongTries?.attempts ?? 0}
-                showDebugPrompt={draft.showDebugPrompt}
-                onMarkWrong={handleMarkWrong}
-              />
+            <ResizablePanel id="scratchpad" defaultSize={16} minSize={180}>
+              {scratchpad}
+            </ResizablePanel>
+            <ResizablePanel id="approach" defaultSize={19.5} minSize={220}>
+              {approachEditor}
+            </ResizablePanel>
+            <ResizablePanel id="tier" defaultSize={16} minSize={220}>
+              {tierPanel}
             </ResizablePanel>
           </ResizablePanelGroup>
-        </ResizablePanel>
-      </ResizablePanelGroup>
+        </>
+      )}
 
       <div
         className={
