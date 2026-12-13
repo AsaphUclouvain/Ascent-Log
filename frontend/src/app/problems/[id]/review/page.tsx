@@ -3,10 +3,11 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useSearchParams, useRouter } from "next/navigation";
 import { useReview, useRedoQueue, useRedoLock } from "@/lib/queries";
-import { shortDate } from "@/lib/dates";
+import { daysUntil, longDate } from "@/lib/dates";
 import { styleLeetCodeDescriptionHtml } from "@/lib/styleLeetCodeDescriptionHtml";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import TierBadge from "@/components/ui/TierBadge";
+import LockedButton from "@/components/ui/LockedButton";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 import Markdown from "@/components/markdown/Markdown";
 import { SkeletonBox, SkeletonLine } from "@/components/ui/Skeleton";
@@ -18,6 +19,12 @@ function formatSeconds(s?: number | null) {
   const m = Math.floor(s / 60);
   const sec = s % 60;
   return `${m}m ${sec}s`;
+}
+
+/** "Opens Thu, Dec 17 · in 4 days": why Retry timed is locked, shown on hover or tap. */
+function retryHint(dueIso: string) {
+  const n = daysUntil(dueIso);
+  return `Opens ${longDate(dueIso)} · ${n === 1 ? "tomorrow" : `in ${n} days`}`;
 }
 
 function formatDate(d?: string | null) {
@@ -183,17 +190,11 @@ export default function ReviewPage() {
             </button>
           )}
           {retryOpensOn ? (
-            <div className="flex flex-col items-end">
-              <button
-                disabled
-                aria-describedby="retry-opens-on"
-                title={`Not due yet. Wait until ${shortDate(retryOpensOn)} to retry.`}
-                className="rounded-md bg-accent text-white px-3 py-1.5 text-[13px] font-semibold opacity-40 cursor-not-allowed"
-              >
-                Retry timed
-              </button>
-              <span id="retry-opens-on" className="mt-0.5 text-[11px] text-ink-muted">Opens {shortDate(retryOpensOn)}</span>
-            </div>
+            <LockedButton
+              label="Retry timed"
+              hint={retryHint(retryOpensOn)}
+              className="rounded-md bg-accent text-white px-3 py-1.5 text-[13px] font-semibold"
+            />
           ) : (
             <Link href={`/session?problem=${problem.id}`} title="New timed attempt; reschedules the redo" className="rounded-md bg-accent text-white px-3 py-1.5 text-[13px] font-semibold hover:bg-accent-dark">
               Retry timed

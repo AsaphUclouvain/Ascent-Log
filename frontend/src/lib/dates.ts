@@ -34,6 +34,11 @@ export function longDate(iso: string): string {
   return fromIsoDay(iso).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 }
 
+/** Whole days from the user's today to a YYYY-MM-DD day (negative once it has passed). */
+export function daysUntil(iso: string): number {
+  return Math.round((fromIsoDay(iso).getTime() - fromIsoDay(localDateString()).getTime()) / 86_400_000);
+}
+
 /** True while a YYYY-MM-DD day is still ahead of the user's today. */
 export function isAfterToday(iso: string): boolean {
   return iso > localDateString();

@@ -442,3 +442,14 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **A React portal for the drawer.** Works, but leaves the containing-block trap in place for every other fixed element on every page.
 - **`height: 100dvh` / `top: scrollY` on the drawer.** Patches one element and breaks again with any change to the shell.
 - **Dropping the page fade-in.** The animation is fine; only the fill mode was wrong.
+
+## Locked Retry timed (December 13)
+
+### 43. "Opens …" moves from under Retry timed into a bubble on hover, focus or tap
+
+**What.** On a problem's review page (opened from the redo queue), a redo that is not due yet showed "Opens Dec 20" as a second line under the greyed-out Retry timed button, which made the header's button column taller than the button and broke the row. The line is gone. `components/ui/LockedButton.tsx` draws the greyed-out button and a small dark bubble under it, "Opens Sun, Dec 20 · in 7 days" (or "tomorrow"). The bubble floats over the page (absolute, right-aligned to the button), so it never moves anything. It shows while the mouse is over the button or the button has keyboard focus, and on a tap or click, after which it closes by itself after 4 seconds; Escape closes it. `daysUntil` in `lib/dates.ts` gives the day count.
+**Why.** The date is only needed when someone wants to retry, which is exactly when they point at or press the button. Phones have no hover, so a tap has to show it too.
+**Rejected.**
+- **A native `title` tooltip only** (what the button had besides the line). It never appears on a phone or tablet, and on desktop it takes about a second to show.
+- **A real `disabled` button.** A disabled button receives no hover, focus or click events, so it could never explain itself. The button is `aria-disabled="true"` and does nothing when pressed except show the bubble.
+- **Keeping the line but placing it beside the button.** Still costs header width on phones, where the title already truncates.
