@@ -87,6 +87,7 @@ export default function ProblemsPage() {
   if (status === "error" && error) return <ApiErrorBanner error={(error as any).message || String(error)} onRetry={() => refetch()} />;
 
   return (
+    <>
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[24px] font-bold">Problems</h1>
@@ -149,11 +150,13 @@ export default function ProblemsPage() {
         <div ref={sentinelRef} className="h-1" />
         {isFetchingNextPage && <CenteredSpinner className="p-3" size={18} label="Loading more problems" />}
       </div>
-
-      {selectedId && (
-        <ProblemDrawer problem={selected} mastery={masteryById.get(selectedId)} onClose={() => setSelectedId(null)} problemId={selectedId} />
-      )}
     </div>
+
+    {/* Outside the space-y-4 stack: its top margin would push the fixed drawer 16px down. */}
+    {selectedId && (
+      <ProblemDrawer problem={selected} mastery={masteryById.get(selectedId)} onClose={() => setSelectedId(null)} problemId={selectedId} />
+    )}
+    </>
   );
 }
 

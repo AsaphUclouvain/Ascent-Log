@@ -141,24 +141,20 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
   animation: fade-in 160ms ease-out;
 }
 
-/* sidebar — hamburger drawer */
-@keyframes slide-in-right {
-  from { transform: translateX(100%); }
-  to   { transform: translateX(0); }
-}
-@keyframes slide-out-right {
-  from { transform: translateX(0); }
-  to   { transform: translateX(100%); }
-}
+/* drawers (nav menu, problem history) */
+@keyframes slide-in-right { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fade-backdrop {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
-.animate-slide-in-right { animation: slide-in-right 300ms cubic-bezier(0.16,1,0.3,1) both; }
+.animate-slide-in-right { animation: slide-in-right 180ms ease-out both; }
 .animate-fade-backdrop  { animation: fade-backdrop 200ms ease-out both; }
 
-/* page shell */
-.page-enter { animation: fade-in-up 460ms cubic-bezier(0.16,1,0.3,1) both; }
+/* page shell
+ * Fill mode is "backwards", not "both": a transform kept on <main> after the
+ * animation makes it the containing block of every position:fixed child, so
+ * drawers and modals would size to the whole page instead of the screen. */
+.page-enter { animation: fade-in-up 460ms cubic-bezier(0.16,1,0.3,1) backwards; }
 
 /* mastery celebration: pieces burst out from the trophy and settle */
 @keyframes confetti-burst {
@@ -335,5 +331,3 @@ pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
 @keyframes timer-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 .timer-blink { animation: timer-blink 1s steps(2, jump-none) infinite; }
 @media (prefers-reduced-motion: reduce) { .timer-blink { animation: none; text-decoration: underline; } }
-@keyframes slide-in-right { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
-.animate-slide-in-right { animation: slide-in-right 180ms ease-out both; }

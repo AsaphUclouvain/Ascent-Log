@@ -427,3 +427,18 @@ One endpoint feeds all of it: `GET /stats/activity?start&end&tz` (`backend/app/s
 
 **What.** `calibration_stats` copied the tier → quality table inline; it now calls `_quality_score`, the same function the pattern stats use. The unused `_effective_tier_for_correlation` (left from the tier-based correlation) and the docstring line claiming a legacy correlation is still kept are removed.
 **Why.** One table for quality, so calibration and pattern stats cannot drift apart.
+
+## Problem history drawer height (December 13)
+
+### 42. The problem drawer fits the screen: no transform left on `<main>`, drawer outside the page's spacing stack
+
+**What.** Two causes made the drawer on the Problems page as tall as the whole list (about 14,500 px), so after scrolling deep into the list its Review and Start session buttons sat thousands of pixels above the screen:
+- `.page-enter` (the fade-in on `<main>`) used `animation-fill-mode: both`, which keeps `transform: translateY(0)` on `<main>` after the animation. Any transform makes the element the containing block of its `position: fixed` children, so `fixed inset-0` sized the drawer to `<main>`, not the screen. The fill mode is now `backwards`: the start frame still applies during the delay, and nothing is left behind once it ends.
+- The drawer was a child of the page's `space-y-4` stack, whose top margin pushed the fixed overlay 16 px down and cut 16 px off its bottom. It now renders beside the stack, in a fragment.
+
+The drawer itself is unchanged: header, Review / Start session row, and the attempts list scrolling on its own below them. The duplicated `slide-in-right` keyframes (the later copy overrode the first) and the unused `slide-out-right` are removed.
+**Why.** Keeps the side-panel design and fixes the cause rather than the symptom, which also fixes every other fixed element under `<main>` (the nav drawer, the session page's phone bottom bar, the redo lock toast) that was anchored to the page instead of the screen.
+**Rejected.**
+- **A React portal for the drawer.** Works, but leaves the containing-block trap in place for every other fixed element on every page.
+- **`height: 100dvh` / `top: scrollY` on the drawer.** Patches one element and breaks again with any change to the shell.
+- **Dropping the page fade-in.** The animation is fine; only the fill mode was wrong.
