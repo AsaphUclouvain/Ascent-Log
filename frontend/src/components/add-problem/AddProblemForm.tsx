@@ -5,8 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { ClipboardEvent, FormEvent } from "react";
 import { api, type SourceSlug } from "@/lib/api";
-import { SOURCES, sourceFromUrl } from "@/lib/sources";
-import { dataLemurSlugFromUrl, looksLikeDataLemurPage, parseDataLemurPage } from "@/lib/sources/datalemur";
+import { SOURCES, problemSlugFromUrl, sourceFromUrl, type ParseResult } from "@/lib/sources";
 import {
   getDescriptionSourceFromUrl,
   normalizeProblemDescriptionHtml,
@@ -14,6 +13,7 @@ import {
 } from "@/lib/styleLeetCodeDescriptionHtml";
 import AddProblemFields from "./AddProblemFields";
 import AddProblemSuccess from "./AddProblemSuccess";
+import PasteSourceDialog from "./PasteSourceDialog";
 import { ButtonBusy } from "@/components/ui/Spinner";
 import { DIFFICULTIES } from "@/lib/difficulty";
 
@@ -72,16 +72,16 @@ function defaultOnSubmit(payload: AddProblemPayload): Promise<{ ok: boolean; con
   return api.addProblem(payload);
 }
 
-/** The problem's slug in its URL: "two-sum" for ".../problems/two-sum/description/". */
-function slugFromUrl(source: SourceSlug, url: string) {
-  if (source === "datalemur") return dataLemurSlugFromUrl(url);
-  try {
-    const parts = new URL(url.includes("://") ? url.trim() : `https://${url.trim()}`).pathname.split("/").filter(Boolean);
-    const at = parts.indexOf("problems");
-    return at >= 0 && parts[at + 1] ? parts[at + 1] : parts[parts.length - 1] || "";
-  } catch {
-    return "";
-  }
+export type FetchState = "idle" | "loading" | "done" | "locked" | "failed";
+
+/** Wait this long after the URL stops changing before fetching it by itself. */
+const AUTO_FETCH_DELAY_MS = 400;
+
+/** What the user pasted in the dialog when it holds no problem the parser can read:
+ * a whole page (a bot check, a sign-in wall) is refused, anything else is taken as the
+ * statement itself, and the user fills the title and difficulty. */
+function looksLikeWholePage(text: string) {
+  return /<!doctype html|<html[\s>]/i.test(text);
 }
 
 export default function AddProblemForm({
@@ -92,7 +92,7 @@ export default function AddProblemForm({
 }: {
   onSubmit?: (payload: AddProblemPayload) => Promise<{ ok: boolean; conflict?: boolean }>;
   defaultSource?: SourceSlug;
-  fetchSourcePage?: (source: SourceSlug, slug: string) => Promise<{ html: string }>;
+  fetchSourcePage?: (source: SourceSlug, slug: string) => Promise<{ body: string }>;
   renderPreviewHtml?: (rawHtml: string) => string;
 }) {
   const [url, setUrl] = useState("");
@@ -102,7 +102,15 @@ export default function AddProblemForm({
   const [source, setSource] = useState<SourceSlug>(defaultSource);
   const [descriptionHtml, setDescriptionHtml] = useState("");
   const [category, setCategory] = useState("");
-  const [fetchState, setFetchState] = useState<"idle" | "loading" | "done" | "failed">("idle");
+  const [fetchState, setFetchState] = useState<FetchState>("idle");
+  /** Open when the automatic fetch failed or the problem is locked: the last resort. */
+  const [pasteOpen, setPasteOpen] = useState(false);
+  /** "source:slug" of the last fetch started, so one URL is fetched once by itself and a
+   * late answer for an older URL is dropped. */
+  const fetchKeyRef = useRef("");
+  /** "source:slug" of the problem whose fetch or paste filled the form, so a failed fetch for
+   * another problem does not leave that problem's fields behind. */
+  const filledFromRef = useRef("");
   const [draftHydrated, setDraftHydrated] = useState(false);
   const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const draft = useMemo<AddProblemDraft>(
@@ -123,7 +131,10 @@ export default function AddProblemForm({
       setTitle(typeof saved.title === "string" ? saved.title : "");
       setDifficulty(typeof saved.difficulty === "string" ? saved.difficulty : "");
       setTagsInput(typeof saved.tagsInput === "string" ? saved.tagsInput : "");
-      setSource(saved.source === "datalemur" || saved.source === "leetcode" ? saved.source : defaultSource);
+      const savedSource = saved.source === "datalemur" || saved.source === "leetcode" ? saved.source : defaultSource;
+      setSource(savedSource);
+      // A restored draft was already filled: do not fetch it again by itself.
+      if (typeof saved.url === "string") fetchKeyRef.current = `${savedSource}:${problemSlugFromUrl(savedSource, saved.url)}`;
       setCategory(typeof saved.category === "string" ? saved.category : "");
       setDescriptionHtml(
         typeof saved.descriptionHtml === "string"
@@ -153,7 +164,7 @@ export default function AddProblemForm({
     return () => window.removeEventListener("beforeunload", flushDraft);
   }, [draftHydrated]);
 
-  const slug = useMemo(() => slugFromUrl(source, url), [source, url]);
+  const slug = useMemo(() => problemSlugFromUrl(source, url), [source, url]);
   const urlSource = useMemo(() => (url.trim() ? sourceFromUrl(url) : null), [url]);
   const sourceInfo = SOURCES.find((s) => s.slug === source) ?? SOURCES[0];
   const descriptionSource = source === "datalemur" ? "datalemur" : getDescriptionSourceFromUrl(url);
@@ -197,44 +208,111 @@ export default function AddProblemForm({
     const html = event.clipboardData?.getData("text/html");
     const text = event.clipboardData?.getData("text/plain");
     const captured = html && html.trim() ? html : text;
-    // A whole DataLemur page pasted (View Source, copy all) is parsed like a fetched one.
-    if (captured && looksLikeDataLemurPage(captured)) {
-      if (applyDataLemurPage(captured)) return;
+    // A whole problem page pasted (View Source, copy all) fills the form like a fetch.
+    const parsed = captured ? sourceInfo.parse(captured, slug || undefined) : null;
+    if (parsed?.ok) {
+      applyResult(parsed);
+      return;
     }
     setDescriptionHtml(captured);
     setTouched((current) => ({ ...current, description: true }));
   }
 
-  /** Fill the form from a DataLemur page. Returns false when the page held no question. */
-  function applyDataLemurPage(html: string): boolean {
-    const question = parseDataLemurPage(html, slug || undefined);
-    if (!question) return false;
-    setTitle(question.title);
-    if (question.difficulty) setDifficulty(question.difficulty);
-    setTagsInput(question.tags.join(", "));
-    setCategory(question.category ?? "");
-    setDescriptionHtml(question.descriptionHtml);
-    setTouched((current) => ({ ...current, title: true, difficulty: true, description: true }));
-    return true;
+  /** Fill the form from what a parser read; open the paste dialog when it read no
+   * statement. */
+  function applyResult(result: ParseResult) {
+    if (result.ok) {
+      const p = result.problem;
+      filledFromRef.current = `${source}:${slug}`;
+      if (p.title) setTitle(p.title);
+      if (p.difficulty) setDifficulty(p.difficulty);
+      if (p.tags.length) setTagsInput(p.tags.join(", "));
+      setCategory(p.category ?? "");
+      setDescriptionHtml(p.descriptionHtml);
+      setTouched((current) => ({ ...current, title: true, difficulty: true, description: true }));
+      setFetchState("done");
+      setPasteOpen(false);
+    } else if (result.reason === "locked") {
+      const p = result.partial;
+      setTitle(p.title);
+      if (p.difficulty) setDifficulty(p.difficulty);
+      if (p.tags.length) setTagsInput(p.tags.join(", "));
+      setFetchState("locked");
+      setPasteOpen(true);
+    } else {
+      setFetchState("failed");
+      setPasteOpen(true);
+    }
   }
 
   async function fetchFromSource() {
-    if (!sourceInfo.canFetch || !slug || urlSource !== source) {
+    if (!slug || urlSource !== source) {
       setTouched((current) => ({ ...current, url: true }));
       return;
     }
+    const key = `${source}:${slug}`;
+    fetchKeyRef.current = key;
     setFetchState("loading");
+    let result: ParseResult;
     try {
       const page = await fetchSourcePage(source, slug);
-      setFetchState(applyDataLemurPage(page.html) ? "done" : "failed");
+      result = sourceInfo.parse(page.body, slug);
     } catch {
-      setFetchState("failed");
+      result = { ok: false, reason: "unreadable" };
     }
+    if (fetchKeyRef.current !== key) return;
+    if (!result.ok && filledFromRef.current && filledFromRef.current !== key) {
+      filledFromRef.current = "";
+      setDifficulty("");
+      setTitle("");
+      setTagsInput("");
+      setCategory("");
+      setDescriptionHtml("");
+    }
+    applyResult(result);
+  }
+
+  // Fetch by itself as soon as the URL names a problem: the user pastes the URL and the
+  // form fills. The Fetch button runs the same fetch again by hand.
+  useEffect(() => {
+    if (!draftHydrated || !slug || urlSource !== source || fetchKeyRef.current === `${source}:${slug}`) return;
+    const timer = setTimeout(fetchFromSource, AUTO_FETCH_DELAY_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs for a new problem URL only
+  }, [draftHydrated, source, slug, urlSource]);
+
+  /** What the user pasted in the dialog. Returns an error to show there, or "" when the
+   * form took it. */
+  function handleDialogPaste(captured: string): string {
+    const result = sourceInfo.parse(captured, slug || undefined);
+    if (result.ok) {
+      applyResult(result);
+      return "";
+    }
+    if (result.reason === "locked") {
+      return `The statement is still locked in that page. Log in to ${sourceInfo.name} with an account that can open it, then copy again.`;
+    }
+    if (looksLikeWholePage(captured)) {
+      return "That page holds no problem. It may be a sign-in or robot check: open the problem in your browser, then copy again.";
+    }
+    if (getPlainText(captured).trim().length < 20) return "That is too short to be the statement.";
+    setDescriptionHtml(captured);
+    setTouched((current) => ({ ...current, description: true }));
+    setPasteOpen(false);
+    return "";
+  }
+
+  function handleUrlChange(next: string) {
+    setUrl(next);
+    // A URL from another source switches the source, so a pasted DataLemur link just works.
+    const nextSource = next.trim() ? sourceFromUrl(next) : null;
+    if (nextSource && nextSource !== source) chooseSource(nextSource);
   }
 
   function chooseSource(next: SourceSlug) {
     setSource(next);
     setFetchState("idle");
+    setPasteOpen(false);
     if (next !== "datalemur") setCategory("");
   }
 
@@ -290,6 +368,9 @@ export default function AddProblemForm({
     setDescriptionHtml("");
     setCategory("");
     setFetchState("idle");
+    setPasteOpen(false);
+    fetchKeyRef.current = "";
+    filledFromRef.current = "";
     setTouched({});
     setStatus("idle");
   }
@@ -354,16 +435,16 @@ export default function AddProblemForm({
           tagsInput={tagsInput}
           source={source}
           sources={SOURCES}
-          canFetch={sourceInfo.canFetch}
           fetchState={fetchState}
           onFetch={fetchFromSource}
+          onOpenPaste={() => setPasteOpen(true)}
           descriptionHtml={descriptionHtml}
           descriptionSource={descriptionSource}
           previewHtml={previewHtml}
           wordCount={wordCount}
           errors={visibleErrors}
           difficulties={[...DIFFICULTIES]}
-          onUrlChange={setUrl}
+          onUrlChange={handleUrlChange}
           onTitleChange={setTitle}
           onDifficultyChange={setDifficulty}
           onTagsChange={setTagsInput}
@@ -386,6 +467,16 @@ export default function AddProblemForm({
           </button>
         </div>
       </form>
+
+      {pasteOpen && (fetchState === "failed" || fetchState === "locked") && (
+        <PasteSourceDialog
+          sourceName={sourceInfo.name}
+          problemUrl={url.trim()}
+          locked={fetchState === "locked"}
+          onPaste={handleDialogPaste}
+          onClose={() => setPasteOpen(false)}
+        />
+      )}
     </div>
   );
 }

@@ -1,6 +1,3 @@
-import urllib.error
-import urllib.request
-
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import or_
@@ -9,6 +6,7 @@ from ..core.dependencies import get_db
 from ..core.auth import get_admin_user, get_current_user, get_optional_user, is_admin
 from .. import models, schemas
 from ..services import search as search_service
+from ..services import source_fetch
 from ..core import groups as group_rules
 from ..core import sources as source_rules
 from datetime import datetime, timezone
@@ -64,26 +62,17 @@ def list_groups():
 
 @router.get("/source-page")
 def fetch_source_page(
-    source: str = Query(..., description="A source whose pages the Add Problem page can parse"),
+    source: str = Query(..., description="The problem's source: leetcode, datalemur"),
     slug: str = Query(..., pattern=r"^[A-Za-z0-9-]{1,120}$"),
     user: models.User = Depends(get_current_user),
 ):
-    """Fetch a problem's page on its source and return the raw HTML for the Add Problem
-    page to parse (browsers cannot read another site's pages themselves).
-    Only fixed hosts: the URL is built here from the source and the slug, never taken
-    from the request, so this cannot be pointed at any other site."""
-    if source != source_rules.DATALEMUR:
-        raise HTTPException(400, "Only DataLemur pages can be fetched")
-    url = source_rules.canonical_url(source, slug.lower())
-    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Ascent Log)", "Accept": "text/html"})
+    """Fetch a problem from its source and return the raw answer for the Add Problem
+    page to parse. Fixed hosts only (services/source_fetch.py)."""
     try:
-        with urllib.request.urlopen(request, timeout=10) as resp:
-            html = resp.read(3_000_000).decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as e:
-        raise HTTPException(404 if e.code == 404 else 502, f"DataLemur answered {e.code}")
-    except Exception:
-        raise HTTPException(502, "Could not reach DataLemur")
-    return {"url": url, "html": html}
+        page = source_fetch.fetch(source, slug)
+    except source_fetch.SourceFetchError as e:
+        raise HTTPException(e.status, e.message)
+    return {"url": page.url, "body": page.body}
 
 
 @router.get("/sources", response_model=List[schemas.SourceOut])

@@ -3,10 +3,19 @@
  * page and that is the only place sources appear: they are never session tabs or
  * filters (those are groups). The API holds the same list in app/core/sources.py.
  *
- * To add a source (HackerRank, ...): add it here and in app/core/sources.py, and give
- * it a parser like ./datalemur.ts when its pages can be read.
+ * Every source can be fetched: the API fetches the problem (app/services/source_fetch.py)
+ * and the source's parser here reads the answer. The same parser reads a page the user
+ * pastes when a fetch fails.
+ *
+ * To add a source (HackerRank, ...): add it here, in app/core/sources.py and in
+ * app/services/source_fetch.py, and give it a parser like ./leetcode.ts.
  */
 import type { Problem, SourceSlug } from "@/lib/api";
+import { parseDataLemur } from "./datalemur";
+import { parseLeetCode } from "./leetcode";
+import type { ParseResult } from "./problem";
+
+export type { ParsedProblem, ParseResult } from "./problem";
 
 export type SourceInfo = {
   slug: SourceSlug;
@@ -14,26 +23,44 @@ export type SourceInfo = {
   host: string;
   /** Example URL shown in the URL field. */
   example: string;
-  /** True when the Add Problem page can fetch and parse the problem page for the user. */
-  canFetch: boolean;
+  /** The path segment before the problem's slug: /problems/two-sum, /questions/... */
+  pathMarker: string;
+  /** Reads the API's fetch answer, or a page the user pasted. */
+  parse: (body: string, wantedSlug?: string) => ParseResult;
 };
 
 export const SOURCES: SourceInfo[] = [
-  { slug: "leetcode", name: "LeetCode", host: "leetcode.com", example: "https://leetcode.com/problems/two-sum/", canFetch: false },
-  { slug: "datalemur", name: "DataLemur", host: "datalemur.com", example: "https://datalemur.com/questions/sql-page-with-no-likes", canFetch: true },
+  { slug: "leetcode", name: "LeetCode", host: "leetcode.com", example: "https://leetcode.com/problems/two-sum/", pathMarker: "problems", parse: parseLeetCode },
+  { slug: "datalemur", name: "DataLemur", host: "datalemur.com", example: "https://datalemur.com/questions/sql-page-with-no-likes", pathMarker: "questions", parse: parseDataLemur },
 ];
 
 export const SOURCE_NAMES: Record<string, string> = Object.fromEntries(SOURCES.map((s) => [s.slug, s.name]));
 
-/** Which source a URL belongs to, or null for any other site. */
-export function sourceFromUrl(url: string): SourceSlug | null {
+function parseUrl(url: string): URL | null {
   try {
-    const host = new URL(url.includes("://") ? url.trim() : `https://${url.trim()}`).hostname.toLowerCase();
-    const hit = SOURCES.find((s) => host === s.host || host.endsWith(`.${s.host}`));
-    return hit ? hit.slug : null;
+    return new URL(url.includes("://") ? url.trim() : `https://${url.trim()}`);
   } catch {
     return null;
   }
+}
+
+/** Which source a URL belongs to, or null for any other site. */
+export function sourceFromUrl(url: string): SourceSlug | null {
+  const host = parseUrl(url)?.hostname.toLowerCase() ?? "";
+  const hit = SOURCES.find((s) => host === s.host || host.endsWith(`.${s.host}`));
+  return hit ? hit.slug : null;
+}
+
+/** The problem's slug in a URL of that source ("two-sum" for
+ * ".../problems/two-sum/description/"), or "" when the URL is not one of its problems. */
+export function problemSlugFromUrl(source: SourceSlug, url: string): string {
+  const info = SOURCES.find((s) => s.slug === source);
+  const parsed = parseUrl(url);
+  if (!info || !parsed || sourceFromUrl(url) !== source) return "";
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  const at = parts.indexOf(info.pathMarker);
+  const slug = at >= 0 ? parts[at + 1] ?? "" : "";
+  return /^[A-Za-z0-9-]{1,120}$/.test(slug) ? slug.toLowerCase() : "";
 }
 
 /** The problem's page on its source, named after the source ("DataLemur ↗"). */

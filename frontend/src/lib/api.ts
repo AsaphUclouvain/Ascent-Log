@@ -316,7 +316,7 @@ export const api = {
       });
       return { ok: true };
     } catch (error) {
-      if (error instanceof Error && error.message.startsWith("409 ")) {
+      if (error instanceof ApiError && error.status === 409) {
         return { ok: false, conflict: true };
       }
       throw error;
@@ -325,7 +325,7 @@ export const api = {
   listGroups: () => req<Group[]>(`/problems/groups`),
   /** A problem's page on its source, fetched by the API (browsers cannot read other sites). */
   fetchSourcePage: (source: SourceSlug, slug: string) =>
-    req<{ url: string; html: string }>(
+    req<{ url: string; body: string }>(
       `/problems/source-page?source=${encodeURIComponent(source)}&slug=${encodeURIComponent(slug)}`
     ),
   

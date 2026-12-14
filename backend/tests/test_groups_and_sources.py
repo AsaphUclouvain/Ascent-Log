@@ -197,6 +197,69 @@ def test_fill_shared_groups_seeds_neetcode_blind_and_sql():
 
 
 def test_source_page_only_fetches_fixed_hosts():
-    assert client.get("/problems/source-page?source=leetcode&slug=two-sum").status_code == 400
+    assert client.get("/problems/source-page?source=hackerrank&slug=two-sum").status_code == 400
+    assert client.get("/problems/source-page?source=leetcode&slug=two%20sum").status_code == 422
     assert client.get("/problems/source-page?source=datalemur&slug=../../etc").status_code == 422
     assert client.get("/problems/source-page?source=datalemur&slug=http:").status_code == 422
+
+
+class _FakeResponse:
+    def __init__(self, body):
+        self.body = body.encode()
+
+    def read(self, _limit):
+        return self.body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _capture_urlopen(monkeypatch, body="{}", error=None):
+    """Replace urlopen; return the list of requests the API made."""
+    from app.services import source_fetch
+    sent = []
+
+    def fake(request, timeout):
+        sent.append(request)
+        if error:
+            raise error
+        return _FakeResponse(body)
+
+    monkeypatch.setattr(source_fetch.urllib.request, "urlopen", fake)
+    return sent
+
+
+def test_source_page_leetcode_asks_graphql_for_the_slug(monkeypatch):
+    sent = _capture_urlopen(monkeypatch, body='{"data":{"question":{"title":"Two Sum"}}}')
+    resp = client.get("/problems/source-page?source=leetcode&slug=Two-Sum")
+    assert resp.status_code == 200
+    assert resp.json() == {"url": "https://leetcode.com/problems/two-sum/", "body": '{"data":{"question":{"title":"Two Sum"}}}'}
+    req = sent[0]
+    assert req.full_url == "https://leetcode.com/graphql"
+    assert req.get_method() == "POST"
+    import json
+    assert json.loads(req.data)["variables"] == {"titleSlug": "two-sum"}
+
+
+def test_source_page_datalemur_reads_the_question_page(monkeypatch):
+    sent = _capture_urlopen(monkeypatch, body="<html></html>")
+    resp = client.get("/problems/source-page?source=datalemur&slug=sql-page-with-no-likes")
+    assert resp.status_code == 200
+    assert resp.json()["body"] == "<html></html>"
+    assert sent[0].full_url == "https://datalemur.com/questions/sql-page-with-no-likes"
+    assert sent[0].get_method() == "GET"
+
+
+def test_source_page_reports_source_failures(monkeypatch):
+    import urllib.error
+    _capture_urlopen(monkeypatch, error=urllib.error.HTTPError("u", 403, "Forbidden", {}, None))
+    resp = client.get("/problems/source-page?source=leetcode&slug=two-sum")
+    assert resp.status_code == 502 and resp.json()["detail"] == "LeetCode answered 403"
+    _capture_urlopen(monkeypatch, error=urllib.error.HTTPError("u", 404, "Not found", {}, None))
+    assert client.get("/problems/source-page?source=datalemur&slug=nope").status_code == 404
+    _capture_urlopen(monkeypatch, error=TimeoutError())
+    resp = client.get("/problems/source-page?source=datalemur&slug=x")
+    assert resp.status_code == 502 and resp.json()["detail"] == "Could not reach DataLemur"

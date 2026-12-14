@@ -12,6 +12,7 @@ import type { SourceSlug } from "@/lib/api";
 import type { SourceInfo } from "@/lib/sources";
 import type { DescriptionSource } from "@/lib/styleLeetCodeDescriptionHtml";
 import Spinner from "@/components/ui/Spinner";
+import type { FetchState } from "./AddProblemForm";
 
 type AddProblemField = "url" | "title" | "difficulty";
 
@@ -22,9 +23,9 @@ interface AddProblemFieldsProps {
   tagsInput: string;
   source: SourceSlug;
   sources: SourceInfo[];
-  canFetch: boolean;
-  fetchState: "idle" | "loading" | "done" | "failed";
+  fetchState: FetchState;
   onFetch: () => void;
+  onOpenPaste: () => void;
   descriptionHtml: string;
   descriptionSource: DescriptionSource;
   previewHtml: string;
@@ -53,9 +54,9 @@ export default function AddProblemFields({
   tagsInput,
   source,
   sources,
-  canFetch,
   fetchState,
   onFetch,
+  onOpenPaste,
   descriptionHtml,
   descriptionSource,
   previewHtml,
@@ -71,6 +72,8 @@ export default function AddProblemFields({
   onDescriptionPaste,
   onClearDescription,
 }: AddProblemFieldsProps) {
+  const sourceInfo = sources.find((s) => s.slug === source) ?? sources[0];
+  const sourceName = sourceInfo.name;
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
       <div className="space-y-5">
@@ -98,7 +101,7 @@ export default function AddProblemFields({
 
         <div>
           <label htmlFor="problem-url" className="flex items-center gap-1.5 text-[13px] font-medium text-ink mb-1.5">
-            <Link2 className="w-3.5 h-3.5" /> {(sources.find((s) => s.slug === source) ?? sources[0]).name} URL
+            <Link2 className="w-3.5 h-3.5" /> {sourceName} URL
           </label>
           <div className="flex gap-2">
             <input
@@ -107,13 +110,12 @@ export default function AddProblemFields({
               value={url}
               onChange={(e) => onUrlChange(e.target.value)}
               onBlur={() => onFieldBlur("url")}
-              placeholder={(sources.find((s) => s.slug === source) ?? sources[0]).example}
+              placeholder={sourceInfo.example}
               className={`min-w-0 flex-1 border rounded-md px-3 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30 ${
                 errors.url ? "border-red-400" : "border-line-strong"
               }`}
             />
-            {canFetch && (
-              <button
+            <button
                 type="button"
                 onClick={onFetch}
                 disabled={fetchState === "loading"}
@@ -123,15 +125,20 @@ export default function AddProblemFields({
                 {fetchState === "loading" ? <Spinner size={14} label="Fetching" /> : <DownloadCloud className="h-3.5 w-3.5" />}
                 Fetch
               </button>
-            )}
           </div>
           {errors.url && <p className="text-xs text-red-600 mt-1">{errors.url}</p>}
-          {!errors.url && fetchState === "done" && (
-            <p className="text-xs text-ink-muted mt-1">Filled from the page. Check it, then add the problem.</p>
+          {!errors.url && fetchState === "loading" && (
+            <p className="text-xs text-ink-muted mt-1">Reading the problem from {sourceName}…</p>
           )}
-          {!errors.url && fetchState === "failed" && (
+          {!errors.url && fetchState === "done" && (
+            <p className="text-xs text-ink-muted mt-1">Filled from {sourceName}. Check it, then add the problem.</p>
+          )}
+          {!errors.url && (fetchState === "failed" || fetchState === "locked") && (
             <p className="text-xs text-red-600 mt-1">
-              Could not read that page. Open it, view its source, copy everything and paste it into the statement box.
+              {fetchState === "locked" ? "The statement is locked (Premium). " : `Could not read the problem from ${sourceName}. `}
+              <button type="button" onClick={onOpenPaste} className="font-medium underline underline-offset-2 hover:text-red-800">
+                Paste it instead
+              </button>
             </p>
           )}
         </div>

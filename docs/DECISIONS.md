@@ -486,3 +486,28 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **`line-clamp-2` with tap to expand.** Still hides the end of the quote by default, and adds a control for one sentence.
 - **Wrap only below a breakpoint, truncate on desktop.** A long quote can still overflow a desktop column next to the button; wrapping costs nothing when it fits.
 - **Moving the quote under the whole header row.** Separates it from the greeting it belongs to; the wrap of the button gives the same width on phones only.
+
+## Fetching problems on Add Problem (December 14)
+
+### 48. Every source fetches by itself; pasting the page is only the last resort
+
+**What.** On Add Problem (`/problems/add`) the form fills by itself as soon as the URL names a problem, for every source: LeetCode and DataLemur (before, only DataLemur had a Fetch button, and only when pressed). A pasted URL from the other source switches the source. The Fetch button stays, for every source, to read the problem again. When the fetch cannot read a problem, a dialog asks the user to copy the statement (or, on a computer, the whole page source) and paste it. For a LeetCode Premium problem the dialog says it is locked and asks the user to log in to LeetCode before copying; the public title, difficulty and tags are already filled.
+- **API:** `GET /problems/source-page?source=&slug=` now serves every source and returns `{url, body}` (was `{url, html}`). The requests are built in `backend/app/services/source_fetch.py` from the source and the slug only, so the endpoint still cannot be pointed at any other host. LeetCode is asked through its public GraphQL endpoint (`question(titleSlug)`: title, difficulty, `isPaidOnly`, content HTML, topic tags); DataLemur still through its question page.
+- **Parsers:** one per source in `frontend/src/lib/sources/` (`leetcode.ts`, `datalemur.ts`), each returning the same `ParseResult` (`problem.ts`): ok with the fields, `locked` with the public fields, or `unreadable`. The same parser reads the API's answer and whatever the user pastes. The LeetCode one reads the GraphQL JSON, a page source (`__NEXT_DATA__`, merging the question parts spread over several cached queries) and a copy of the open page (`description_content`). Each `SourceInfo` carries its parser and its URL path marker, so adding a source is one entry plus a parser.
+- **Behaviour details:** one URL is fetched by itself once (a restored draft is not fetched again, so edits survive a reload); a late answer for an older URL is dropped; when a fetch fails or is locked for a new problem, the fields filled from the previous problem are cleared so its statement cannot be saved under the new title.
+- **Tests:** `frontend/tests/sources.test.mts` runs the parsers with Node's own test runner (`npm test`) against real answers saved in `tests/fixtures/` (LeetCode two-sum, a Premium problem, a DataLemur question cut down to its JSON).
+**Why.** The fetch is what makes Add Problem worth keeping: pasting a URL should be enough, without DevTools or page source. LeetCode's problem page is behind a bot check (403 to the API), but its GraphQL endpoint answers, with the statement already as HTML. Premium statements are only sent to a signed-in Premium account, which the API cannot be, so only the user can get them.
+**Rejected.**
+- **Scraping LeetCode's problem page:** 403 (bot check) from a server.
+- **Calling LeetCode from the browser:** blocked by CORS.
+- **Third-party LeetCode APIs** (alfa-leetcode-api and similar): another service that can disappear or rate-limit; LeetCode's own endpoint is as easy.
+- **Sending the user's LeetCode session cookie to the API for Premium problems:** handing a login to our server; copy and paste is enough for the few locked problems.
+- **Fetch only on the button:** one more step for the common case. **Paste box always visible:** it made pasting look like the normal path.
+- **Vitest or Jest for the parser tests:** a framework for eight pure-function tests; Node's runner needs no dependency.
+
+### 49. A duplicate problem shows the overwrite prompt again
+
+**What.** `api.addProblem` checks `error instanceof ApiError && error.status === 409` for an existing problem. It checked the message for a leading "409 ", which `ApiError` messages never have, so adding a problem that already exists showed "Couldn't reach the server" instead of the "Overwrite its data?" prompt.
+**Why.** Found while testing the fetch: fetching a problem that is already in the catalog is now the easy path, so the prompt matters more.
+**Rejected.** Matching the backend's message text: breaks when the wording changes; the status is the contract.
+
