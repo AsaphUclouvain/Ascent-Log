@@ -177,6 +177,9 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-thumb { background: #D6CFBC; border-radius: 999px; }
 ::-webkit-scrollbar-track { background: transparent; }
+/* an inner list that scrolls: the same thin thumb in Firefox, and in Chrome, which
+   ignores the ::-webkit rules above once these are set */
+.scroll-thin { scrollbar-width: thin; scrollbar-color: #D6CFBC transparent; }
 
 /* markdown preview */
 .markdown-preview h1 { font-size: 1.5rem; font-weight: 700; margin: 1rem 0 0.5rem;  }

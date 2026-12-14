@@ -467,3 +467,11 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 **What.** `TabbedMarkdownEditor` no longer always autofocuses its field. A new `focusOnMount` prop (set on the intake editor only) focuses it on load; switching tabs still focuses the new tab's field. The unused `height` and `showPreview` props, and the approach editor's `defaultTabId="input"` (no such tab there), are removed.
 **Why.** Both editors autofocused, so the last one mounted won. With the new phone order that was Brute force, and the page opened scrolled about 1,000 px down past the problem and the intake. Desktop focus is unchanged: Input on load, as before.
 **Rejected.** Keeping the old mount order on phones just for focus: it would tie the visual order to a side effect.
+
+## Mastery map patterns list (December 14)
+
+### 46. The Patterns list scrolls inside its own card
+
+**What.** On the Mastery map page the Patterns list is a scrolling box under a fixed header that now also shows how many patterns the group has. Side by side (xl, 1280 px and up) the card is exactly as tall as the map card, and follows it when the map is zoomed: the list is positioned out of the flow, so only the map sets the row height. Stacked (tablet, phone) the card stops at 70% of the screen, at most 640 px. Hovering or focusing a pattern on the map scrolls its row into view inside the list (only the list moves, never the page; a row already in view stays put); hovering a row in the list never scrolls it. Changing the group remounts the list, so it starts at the top. A `.scroll-thin` class gives the list the app's thin beige scrollbar in Firefox and current Chrome.
+**Why.** With "All" selected the list has every pattern, and it made the page four to five screens long, pushing everything under the map far away. The map-to-row scroll is needed because the highlighted row could otherwise be hidden in the scrolled part.
+**Rejected.** A fixed pixel height on desktop: it would leave a gap or a mismatch next to the map, which changes height with zoom. Scrolling the row with `scrollIntoView`: on phones it can scroll the whole page too. Showing only the first N patterns with a "Show all" button: it hides most of a long group behind a click, and the page grows long again once opened.
