@@ -43,6 +43,9 @@ interface AddProblemFieldsProps {
   onTagsChange: (value: string) => void;
   onSourceChange: (value: SourceSlug) => void;
   onFieldBlur: (field: AddProblemField) => void;
+  /** A paste into the URL field. True when it took the text (a problem link, cut to its
+   * root), so the browser does not paste it too. */
+  onUrlPaste: (text: string) => boolean;
   onDescriptionPaste: (event: ClipboardEvent<HTMLDivElement>) => void;
   onClearDescription: () => void;
 }
@@ -69,6 +72,7 @@ export default function AddProblemFields({
   onTagsChange,
   onSourceChange,
   onFieldBlur,
+  onUrlPaste,
   onDescriptionPaste,
   onClearDescription,
 }: AddProblemFieldsProps) {
@@ -110,6 +114,9 @@ export default function AddProblemFields({
               value={url}
               onChange={(e) => onUrlChange(e.target.value)}
               onBlur={() => onFieldBlur("url")}
+              onPaste={(e) => {
+                if (onUrlPaste(e.clipboardData.getData("text/plain"))) e.preventDefault();
+              }}
               placeholder={sourceInfo.example}
               className={`min-w-0 flex-1 border rounded-md px-3 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30 ${
                 errors.url ? "border-red-400" : "border-line-strong"

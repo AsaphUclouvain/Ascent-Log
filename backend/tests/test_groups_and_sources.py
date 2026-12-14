@@ -107,6 +107,93 @@ def test_existing_problem_needs_force_and_admin():
     assert r.status_code == 201 and r.json()["title"] == "Dup v2"
 
 
+def test_problem_links_are_cut_to_their_root():
+    cases = {
+        "https://leetcode.com/problems/two-sum/description/?envType=study-plan-v2&envId=top-interview-150": "https://leetcode.com/problems/two-sum/",
+        "leetcode.com/problems/Two-Sum": "https://leetcode.com/problems/two-sum/",
+        "https://leetcode.com/problems/two-sum/solutions/1234/python-hash-map/#comments": "https://leetcode.com/problems/two-sum/",
+        "https://www.leetcode.com/problems/two-sum/editorial/": "https://leetcode.com/problems/two-sum/",
+        "https://leetcode.com/contest/weekly-contest-400/problems/minimum-number-of-chairs-in-a-waiting-room/": "https://leetcode.com/problems/minimum-number-of-chairs-in-a-waiting-room/",
+        "https://datalemur.com/questions/sql-page-with-no-likes/": "https://datalemur.com/questions/sql-page-with-no-likes",
+        "datalemur.com/questions/sql-page-with-no-likes?tab=solution#x": "https://datalemur.com/questions/sql-page-with-no-likes",
+    }
+    for raw, root in cases.items():
+        assert source_rules.canonicalize(raw) == root, raw
+    # Not a problem page: no marker, nothing after it, the wrong marker, another site.
+    for raw in ["https://leetcode.com/problemset/", "https://leetcode.com/problems/", "https://leetcode.com/two-sum/description/",
+                "https://datalemur.com/questions", "https://datalemur.com/problems/x", "https://example.com/problems/two-sum/", ""]:
+        assert source_rules.canonicalize(raw) is None, raw
+
+
+def test_add_stores_the_root_link_and_matches_it_whatever_the_tail():
+    _clear()
+    r = _add("leetcode", "https://leetcode.com/problems/two-sum/description/?envType=daily-question#top", "Two Sum")
+    assert r.status_code == 201
+    assert r.json()["source_url"] == r.json()["leetcode_url"] == "https://leetcode.com/problems/two-sum/"
+    r = _add("leetcode", "leetcode.com/problems/two-sum/solutions/", "Something Else")
+    assert r.status_code == 409
+    assert r.json()["detail"]["matches"][0]["fields"] == ["link"]
+
+
+def test_add_finds_a_problem_stored_with_an_old_link_tail():
+    _clear()
+    with TestingSessionLocal() as db:
+        db.add(models.Problem(title="Old Row", source="datalemur", difficulty="Easy",
+                              source_url="https://datalemur.com/questions/sql-old-row?x=1"))
+        db.commit()
+    r = _add("datalemur", "https://datalemur.com/questions/sql-old-row/", "New Name")
+    assert r.status_code == 409
+    assert r.json()["detail"]["matches"][0]["title"] == "Old Row"
+
+
+def test_add_conflicts_on_title_ignoring_case_and_spacing():
+    _clear()
+    assert _add("leetcode", "https://leetcode.com/problems/lc-title/", "Merge  Intervals").status_code == 201
+    r = _add("datalemur", "https://datalemur.com/questions/merge-intervals-sql", "  merge intervals ")
+    assert r.status_code == 409
+    detail = r.json()["detail"]
+    assert detail["code"] == "problem_exists" and detail["can_overwrite"] is True
+    assert detail["matches"] == [{"id": detail["matches"][0]["id"], "title": "Merge Intervals", "source": "leetcode",
+                                  "url": "https://leetcode.com/problems/lc-title/", "fields": ["title"]}]
+    # Overwriting a title match makes that row this problem, with no LeetCode link left behind.
+    r = _add("datalemur", "https://datalemur.com/questions/merge-intervals-sql", "Merge Intervals", force=True)
+    assert r.status_code == 201
+    body = r.json()
+    assert body["id"] == detail["matches"][0]["id"]
+    assert body["source"] == "datalemur" and body["leetcode_url"] is None and body["title"] == "Merge Intervals"
+    assert _add("leetcode", "https://leetcode.com/problems/lc-title/", "Fresh").status_code == 201
+
+
+def test_link_and_title_matching_two_problems_cannot_be_overwritten():
+    _clear()
+    assert _add("leetcode", "https://leetcode.com/problems/lc-a/", "Problem A").status_code == 201
+    assert _add("leetcode", "https://leetcode.com/problems/lc-b/", "Problem B").status_code == 201
+    r = _add("leetcode", "https://leetcode.com/problems/lc-a/description/", "Problem B")
+    assert r.status_code == 409
+    detail = r.json()["detail"]
+    assert detail["can_overwrite"] is False
+    assert [(m["title"], m["fields"]) for m in detail["matches"]] == [("Problem A", ["link"]), ("Problem B", ["title"])]
+    assert _add("leetcode", "https://leetcode.com/problems/lc-a/", "Problem B", force=True).status_code == 409
+
+
+def test_non_admin_conflict_cannot_overwrite():
+    _clear()
+    reset_rate_limit()
+    assert _add("leetcode", "https://leetcode.com/problems/lc-shared/", "Shared").status_code == 201
+    other = TestClient(app)
+    assert other.post("/auth/register", json={"email": "conflict-other@example.com", "password": "longenough1"}).status_code == 201
+    body = {"source": "leetcode", "url": "https://leetcode.com/problems/lc-shared/", "title": "Shared", "difficulty": "Easy"}
+    r = other.post("/problems/add", json=body)
+    assert r.status_code == 409 and r.json()["detail"]["can_overwrite"] is False
+    assert other.post("/problems/add", json={**body, "force": True}).status_code == 403
+
+
+def test_add_rejects_a_link_with_no_problem_in_it():
+    _clear()
+    assert _add("leetcode", "https://leetcode.com/problemset/", "X").status_code == 400
+    assert _add("leetcode", "https://leetcode.com/problems/two-sum/", "   ").status_code == 400
+
+
 def test_old_manual_entry_path_still_works():
     _clear()
     r = client.post("/problems/manual-entry", json={"source": "leetcode", "url": "https://leetcode.com/problems/old-path/", "title": "Old Path"})

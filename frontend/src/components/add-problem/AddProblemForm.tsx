@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import type { ClipboardEvent, FormEvent } from "react";
-import { api, type SourceSlug } from "@/lib/api";
-import { SOURCES, problemSlugFromUrl, sourceFromUrl, type ParseResult } from "@/lib/sources";
+import { api, type AddProblemResult, type ProblemConflict, type SourceSlug } from "@/lib/api";
+import { SOURCES, SOURCE_NAMES, canonicalProblemUrl, problemSlugFromUrl, sourceFromUrl, type ParseResult } from "@/lib/sources";
 import {
   getDescriptionSourceFromUrl,
   normalizeProblemDescriptionHtml,
@@ -68,7 +68,7 @@ function getPlainText(html: string) {
   }
 }
 
-function defaultOnSubmit(payload: AddProblemPayload): Promise<{ ok: boolean; conflict?: boolean }> {
+function defaultOnSubmit(payload: AddProblemPayload): Promise<AddProblemResult> {
   return api.addProblem(payload);
 }
 
@@ -90,7 +90,7 @@ export default function AddProblemForm({
   fetchSourcePage = api.fetchSourcePage,
   renderPreviewHtml = styleLeetCodeDescriptionHtml,
 }: {
-  onSubmit?: (payload: AddProblemPayload) => Promise<{ ok: boolean; conflict?: boolean }>;
+  onSubmit?: (payload: AddProblemPayload) => Promise<AddProblemResult>;
   defaultSource?: SourceSlug;
   fetchSourcePage?: (source: SourceSlug, slug: string) => Promise<{ body: string }>;
   renderPreviewHtml?: (rawHtml: string) => string;
@@ -123,11 +123,13 @@ export default function AddProblemForm({
   const [touched, setTouched] = useState<{ [key: string]: boolean }>({});
   const [status, setStatus] = useState<"idle" | "submitting" | "conflict" | "success" | "error">("idle");
   const [errorMsg, setErrorMsg] = useState("");
+  /** What the API said the entry duplicates, while status is "conflict". */
+  const [conflict, setConflict] = useState<ProblemConflict | null>(null);
 
   useEffect(() => {
     const saved = readAddProblemDraft();
     if (saved) {
-      setUrl(typeof saved.url === "string" ? saved.url : "");
+      setUrl(typeof saved.url === "string" ? canonicalProblemUrl(saved.url) ?? saved.url : "");
       setTitle(typeof saved.title === "string" ? saved.title : "");
       setDifficulty(typeof saved.difficulty === "string" ? saved.difficulty : "");
       setTagsInput(typeof saved.tagsInput === "string" ? saved.tagsInput : "");
@@ -309,6 +311,23 @@ export default function AddProblemForm({
     if (nextSource && nextSource !== source) chooseSource(nextSource);
   }
 
+  /** A pasted problem link replaces the field with its root link, so the field shows
+   * what gets checked and stored. Anything else pastes as usual. */
+  function handleUrlPaste(text: string): boolean {
+    const root = canonicalProblemUrl(text);
+    if (!root) return false;
+    handleUrlChange(root);
+    return true;
+  }
+
+  function handleFieldBlur(field: "url" | "title" | "difficulty") {
+    if (field === "url") {
+      const root = canonicalProblemUrl(url);
+      if (root && root !== url) setUrl(root);
+    }
+    setTouched((current) => ({ ...current, [field]: true }));
+  }
+
   function chooseSource(next: SourceSlug) {
     setSource(next);
     setFetchState("idle");
@@ -319,7 +338,7 @@ export default function AddProblemForm({
   function buildPayload(force = false): AddProblemPayload {
     return {
       source,
-      url: url.trim(),
+      url: canonicalProblemUrl(url) ?? url.trim(),
       title: title.trim(),
       difficulty,
       topics: tagsInput
@@ -349,6 +368,7 @@ export default function AddProblemForm({
         } catch {}
         setStatus("success");
       } else if (result.conflict) {
+        setConflict(result.conflict);
         setStatus("conflict");
       } else {
         setStatus("error");
@@ -395,27 +415,39 @@ export default function AddProblemForm({
       </div>
 
       <form onSubmit={handleSubmit} className="rounded-lg border border-line bg-white px-5 py-5 space-y-5">
-        {status === "conflict" && (
+        {status === "conflict" && conflict && (
           <div className="border border-amber-300 bg-amber-50 rounded-md p-4 flex items-start gap-3">
             <TriangleAlert className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
-            <div className="flex-1">
-              <p className="text-sm text-ink">
-                This problem is already in Ascent Log for everyone. Overwrite its data with this entry?
-              </p>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm text-ink">{conflictMessage(conflict)}</p>
+              <ul className="mt-2 space-y-1">
+                {conflict.matches.map((m) => (
+                  <li key={m.id} className="text-[13px] text-ink-muted break-words">
+                    <Link href={`/problems?problem=${m.id}`} className="font-medium text-ink hover:text-accent">
+                      {m.title}
+                    </Link>
+                    {m.source && SOURCE_NAMES[m.source] ? ` on ${SOURCE_NAMES[m.source]}` : ""}
+                    {" · "}
+                    {matchedFields(m.fields)}
+                  </li>
+                ))}
+              </ul>
               <div className="mt-3 flex gap-3">
-                <button
-                  type="button"
-                  onClick={() => handleSubmit(undefined, true)}
-                  className="text-sm font-medium px-3 py-1.5 bg-accent text-white rounded-md hover:bg-accent-dark"
-                >
-                  Overwrite
-                </button>
+                {conflict.canOverwrite && (
+                  <button
+                    type="button"
+                    onClick={() => handleSubmit(undefined, true)}
+                    className="text-sm font-medium px-3 py-1.5 bg-accent text-white rounded-md hover:bg-accent-dark"
+                  >
+                    Overwrite
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => setStatus("idle")}
                   className="text-sm font-medium px-3 py-1.5 text-ink-muted hover:text-ink"
                 >
-                  Cancel
+                  {conflict.canOverwrite ? "Cancel" : "Close"}
                 </button>
               </div>
             </div>
@@ -449,7 +481,8 @@ export default function AddProblemForm({
           onDifficultyChange={setDifficulty}
           onTagsChange={setTagsInput}
           onSourceChange={chooseSource}
-          onFieldBlur={(field) => setTouched((current) => ({ ...current, [field]: true }))}
+          onFieldBlur={handleFieldBlur}
+          onUrlPaste={handleUrlPaste}
           onDescriptionPaste={handlePaste}
           onClearDescription={() => {
             setDescriptionHtml("");
@@ -479,4 +512,17 @@ export default function AddProblemForm({
       )}
     </div>
   );
+}
+
+function conflictMessage(conflict: ProblemConflict): string {
+  if (conflict.canOverwrite) return "This problem is already in Ascent Log for everyone. Overwrite its data with this entry?";
+  if (conflict.matches.length > 1) {
+    return "This entry matches more than one problem already in Ascent Log, so it can't replace one of them. Check the link and the title.";
+  }
+  return "This problem is already in Ascent Log for everyone. Only an admin can change a shared problem.";
+}
+
+function matchedFields(fields: ("link" | "title")[]): string {
+  if (fields.includes("link") && fields.includes("title")) return "same link and title";
+  return fields.includes("link") ? "same link" : "same title";
 }

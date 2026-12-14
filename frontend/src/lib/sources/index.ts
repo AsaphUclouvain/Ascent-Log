@@ -51,16 +51,34 @@ export function sourceFromUrl(url: string): SourceSlug | null {
   return hit ? hit.slug : null;
 }
 
+/** A problem's name in its URL. The API's copy is PROBLEM_SLUG in app/core/sources.py. */
+const PROBLEM_SLUG = /^[a-z0-9-]{1,120}$/;
+
 /** The problem's slug in a URL of that source ("two-sum" for
- * ".../problems/two-sum/description/"), or "" when the URL is not one of its problems. */
+ * ".../problems/two-sum/description/?envType=..."), or "" when the URL is not one of its
+ * problems. Only the segment right after the source's marker counts. */
 export function problemSlugFromUrl(source: SourceSlug, url: string): string {
   const info = SOURCES.find((s) => s.slug === source);
   const parsed = parseUrl(url);
   if (!info || !parsed || sourceFromUrl(url) !== source) return "";
   const parts = parsed.pathname.split("/").filter(Boolean);
   const at = parts.indexOf(info.pathMarker);
-  const slug = at >= 0 ? parts[at + 1] ?? "" : "";
-  return /^[A-Za-z0-9-]{1,120}$/.test(slug) ? slug.toLowerCase() : "";
+  const slug = at >= 0 ? (parts[at + 1] ?? "").toLowerCase() : "";
+  return PROBLEM_SLUG.test(slug) ? slug : "";
+}
+
+/** A problem's root link, the form its own site links to: LeetCode keeps a trailing
+ * slash, DataLemur has none. Same as canonical_url in app/core/sources.py. */
+export function canonicalUrl(source: SourceSlug, slug: string): string {
+  return source === "leetcode" ? `https://leetcode.com/problems/${slug}/` : `https://datalemur.com/questions/${slug}`;
+}
+
+/** The root link for any link to a problem page (/description, /solutions/..., queries
+ * and fragments dropped), or null when it is not one. */
+export function canonicalProblemUrl(url: string): string | null {
+  const source = sourceFromUrl(url);
+  const slug = source ? problemSlugFromUrl(source, url) : "";
+  return source && slug ? canonicalUrl(source, slug) : null;
 }
 
 /** The problem's page on its source, named after the source ("DataLemur ↗"). */

@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { parseLeetCode } from "../src/lib/sources/leetcode";
 import { parseDataLemur } from "../src/lib/sources/datalemur";
-import { problemSlugFromUrl, sourceFromUrl } from "../src/lib/sources";
+import { canonicalProblemUrl, problemSlugFromUrl, sourceFromUrl } from "../src/lib/sources";
 
 // The pasted-page path reads HTML with DOMParser, which browsers have and Node does not.
 (globalThis as { DOMParser?: unknown }).DOMParser = new JSDOM("").window.DOMParser;
@@ -95,4 +95,20 @@ test("problem URLs: source and slug", () => {
   assert.equal(problemSlugFromUrl("leetcode", "https://datalemur.com/questions/x"), "");
   assert.equal(problemSlugFromUrl("leetcode", "https://leetcode.com/problemset/"), "");
   assert.equal(problemSlugFromUrl("leetcode", "https://leetcode.com/problems/two%20sum/"), "");
+});
+
+test("problem URLs: cut to the root link the site itself uses, same as the API", () => {
+  const cases: [string, string][] = [
+    ["https://leetcode.com/problems/two-sum/description/?envType=study-plan-v2&envId=top-interview-150", "https://leetcode.com/problems/two-sum/"],
+    ["leetcode.com/problems/Two-Sum", "https://leetcode.com/problems/two-sum/"],
+    ["https://leetcode.com/problems/two-sum/solutions/1234/python-hash-map/#comments", "https://leetcode.com/problems/two-sum/"],
+    ["https://www.leetcode.com/problems/two-sum/editorial/", "https://leetcode.com/problems/two-sum/"],
+    ["https://datalemur.com/questions/sql-page-with-no-likes/", "https://datalemur.com/questions/sql-page-with-no-likes"],
+    ["datalemur.com/questions/sql-page-with-no-likes?tab=solution#x", "https://datalemur.com/questions/sql-page-with-no-likes"],
+  ];
+  for (const [raw, root] of cases) assert.equal(canonicalProblemUrl(raw), root, raw);
+  for (const raw of ["https://leetcode.com/problemset/", "https://leetcode.com/problems/", "https://leetcode.com/two-sum/description/",
+    "https://datalemur.com/questions", "https://example.com/problems/two-sum/", "not a url", ""]) {
+    assert.equal(canonicalProblemUrl(raw), null, raw);
+  }
 });

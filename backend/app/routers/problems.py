@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from typing import List, Optional
 from ..core.dependencies import get_db
 from ..core.auth import get_admin_user, get_current_user, get_optional_user, is_admin
@@ -80,15 +80,37 @@ def list_sources():
     """The sources the Add Problem page offers. Sources are never tabs or filters."""
     return [schemas.SourceOut(slug=s.slug, name=s.name) for s in source_rules.SOURCES]
 
-def _slug_from_url(url: str) -> str:
-    return url.rstrip("/").rsplit("/", 1)[-1].lower()
+def _norm_title(title: Optional[str]) -> str:
+    """A title as the duplicate check compares it: case and spacing do not count."""
+    return " ".join((title or "").split()).casefold()
 
 
-def _normalize_leetcode_url(url: str) -> str:
-    url = url.strip()
-    if not url.endswith("/"):
-        url = url + "/"
-    return url
+def find_conflicts(db: Session, source: str, slug: str, title: str) -> list[tuple[models.Problem, list[str]]]:
+    """The problems a new one would duplicate, each with what matched: "link" (the same
+    problem on the same source, compared by root link, so an old row stored with
+    /description/ or a query still matches) and/or "title" (case and spacing ignored).
+    Link matches come first."""
+    url = source_rules.canonical_url(source, slug)
+    title_key = _norm_title(title)
+    link_filters = [models.Problem.source_url.ilike(f"%/{slug}%"), models.Problem.leetcode_url.ilike(f"%/{slug}%")]
+    if source == source_rules.LEETCODE:
+        link_filters.append(models.Problem.leetcode_slug == slug)
+    filters = link_filters + ([func.lower(func.trim(models.Problem.title)) == title_key] if title_key else [])
+    conflicts = []
+    for p in db.query(models.Problem).filter(or_(*filters)).order_by(models.Problem.id).all():
+        fields = []
+        if (
+            source_rules.canonicalize(p.source_url) == url
+            or source_rules.canonicalize(p.leetcode_url) == url
+            or (source == source_rules.LEETCODE and p.leetcode_slug == slug)
+        ):
+            fields.append("link")
+        if title_key and _norm_title(p.title) == title_key:
+            fields.append("title")
+        if fields:
+            conflicts.append((p, fields))
+    conflicts.sort(key=lambda c: "link" not in c[1])
+    return conflicts
 
 
 @router.post("/quick-add", response_model=schemas.ProblemOut, status_code=201)
@@ -99,10 +121,10 @@ def quick_add(payload: schemas.QuickAddRequest, db: Session = Depends(get_db), u
     - Else create it from the Kaggle dataset when the slug is there, or as a minimal stub.
     LeetCode is a source, not a list: no list membership is written.
     """
-    norm_url = _normalize_leetcode_url(payload.leetcode_url)
-    if source_rules.source_from_url(norm_url) != source_rules.LEETCODE or "/problems/" not in norm_url:
+    norm_url = source_rules.canonicalize(payload.leetcode_url)
+    if not norm_url or source_rules.source_from_url(norm_url) != source_rules.LEETCODE:
         raise HTTPException(400, "Invalid leetcode_url — must be https://leetcode.com/problems/<slug>/")
-    slug = _slug_from_url(norm_url)
+    slug = source_rules.slug_from_url(norm_url)
 
     existing = (
         db.query(models.Problem)
@@ -230,40 +252,50 @@ def add_problem(payload: schemas.AddProblemRequest, db: Session = Depends(get_db
     must belong to it. Every added problem is shared with everyone and stores its source
     as its source. The problem also goes into the user's own Manual entries group, and
     into All SQL when it is an SQL problem. Sources are never groups.
-    - A problem that already exists (same source and slug) is only replaced with force=true,
-      and only by an admin, because every account sees it.
+    - The URL is cut to the problem's root link (core/sources.py) before anything else, so
+      the check and the stored link never carry /description, a query or a fragment.
+    - A problem that already exists, by root link or by title (find_conflicts), answers 409
+      with what matched. It is only replaced with force=true, only by an admin (every
+      account sees it), and only when one problem matched: replacing one of two would
+      leave the other a duplicate.
     ("/manual-entry" is the old path of this endpoint, kept so old clients keep working.)
     """
     source = payload.source
     if source_rules.source_from_url(payload.url) != source:
         name = source_rules.SOURCES_BY_SLUG[source].name
         raise HTTPException(400, f"That URL is not a {name} problem page")
-    slug = source_rules.slug_from_url(payload.url).lower()
+    slug = source_rules.slug_from_url(payload.url)
     if not slug:
         raise HTTPException(400, "The URL has no problem name in it")
     url = source_rules.canonical_url(source, slug)
+    title = " ".join(payload.title.split())
+    if not title:
+        raise HTTPException(400, "The problem needs a title")
 
-    if source == source_rules.LEETCODE:
-        existing = (
-            db.query(models.Problem)
-            .filter(or_(models.Problem.leetcode_slug == slug, models.Problem.leetcode_url == url, models.Problem.source_url == url))
-            .first()
-        )
-    else:
-        existing = db.query(models.Problem).filter(models.Problem.source_url == url).first()
-
+    conflicts = find_conflicts(db, source, slug, title)
     now = datetime.now(timezone.utc)
-    if existing:
-        if not payload.force:
-            raise HTTPException(409, "Problem already exists; confirm overwrite to replace its data")
-        if not is_admin(user):
+    if conflicts:
+        can_overwrite = is_admin(user) and len(conflicts) == 1
+        if payload.force and not is_admin(user):
             raise HTTPException(403, "This problem already exists for everyone; only an admin can overwrite it")
-        problem = existing
+        if not payload.force or not can_overwrite:
+            raise HTTPException(409, {
+                "code": "problem_exists",
+                "message": "Problem already exists; confirm overwrite to replace its data" if can_overwrite
+                else "Problem already exists",
+                "can_overwrite": can_overwrite,
+                "matches": [
+                    {"id": p.id, "title": p.title, "source": p.source,
+                     "url": p.source_url or p.leetcode_url, "fields": fields}
+                    for p, fields in conflicts
+                ],
+            })
+        problem = conflicts[0][0]
     else:
         problem = models.Problem(patterns=[], constraints_text="")
         db.add(problem)
 
-    problem.title = payload.title
+    problem.title = title
     problem.difficulty = payload.difficulty or "Medium"
     problem.description_html = payload.description_html
     problem.fetched_tags = payload.fetched_tags
@@ -272,9 +304,9 @@ def add_problem(payload: schemas.AddProblemRequest, db: Session = Depends(get_db
     problem.source_fetched_at = now
     problem.source = source
     problem.source_url = url
-    if source == source_rules.LEETCODE:
-        problem.leetcode_url = url
-        problem.leetcode_slug = slug
+    # A title match from another source becomes this problem, so no old LeetCode link stays.
+    problem.leetcode_url = url if source == source_rules.LEETCODE else None
+    problem.leetcode_slug = slug if source == source_rules.LEETCODE else None
     db.flush()
     # The user keeps track of what they added in their own Manual entries group.
     group_rules.add_to_group(db, problem.id, group_rules.MANUAL_ENTRIES, user)

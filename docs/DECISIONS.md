@@ -527,3 +527,23 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Each bone with its own shimmer animation:** many blocks shimmering out of step looked noisy.
 - **Rendering the real components with fake data and blurring them:** fake numbers can be read as real ones, and every component would need a fake-data path.
 - **Matching the exact height of variable content** (a problem's statement, a drill's Learn text): it depends on the problem; the skeletons use a typical length.
+
+## Problem links and duplicate checks on Add Problem (December 15)
+
+### 51. A problem link is cut to its root link before it is checked or stored
+
+**What.** Any link to a problem page becomes the problem's root link: the site, the source's marker segment, and the problem's name, nothing after it. `https://leetcode.com/problems/two-sum/description/?envType=study-plan-v2#top` becomes `https://leetcode.com/problems/two-sum/`; `datalemur.com/questions/sql-page-with-no-likes/?tab=solution` becomes `https://datalemur.com/questions/sql-page-with-no-likes`. Only the segment right after `/problems/` (LeetCode) or `/questions/` (DataLemur) counts, so `/solutions/1234/...`, `/editorial/`, a contest path and `www.` all give the same root, and a link with no name after the marker is refused. The API does it in `core/sources.py` (`canonicalize`) for `/problems/add` and `/problems/manual`; the page does the same in `lib/sources` (`canonicalProblemUrl`) when a link is pasted (the field shows the root link at once), when the field loses focus, when a saved draft is restored, and on submit.
+**Why.** The same problem pasted from its Description, Solutions or a study-plan link was a different string, so it passed the duplicate check and was stored with its tail. The root forms are what each site itself links to, checked on December 15: LeetCode's problem list links to `/problems/two-sum/` with the trailing slash (and the API's existing rows and seeded catalog use it), while DataLemur links to `/questions/<name>` with no slash and redirects the slash form there (308).
+**Rejected.**
+- **Dropping LeetCode's trailing slash** (as in `leetcode.com/problems/two-sum`): it is not the form LeetCode links to, and every stored LeetCode row would need a migration for no gain.
+- **Cutting the tail only on the API:** the field would show one link and store another.
+- **A migration to rewrite old rows:** the duplicate check reads old rows through `canonicalize`, so a row stored with a tail still matches; nothing else depends on the stored string.
+
+### 52. Add checks for a duplicate by link and by title, and says which matched
+
+**What.** `find_conflicts` looks for problems with the same root link (also in `leetcode_url`, `leetcode_slug`, and in old rows stored with a tail) or the same title, ignoring case and spacing. A 409 now carries `matches` (id, title, source, link, and whether `link`, `title` or both matched) and `can_overwrite`. The prompt lists each match with a link to it. An admin may overwrite only when one problem matched; when a link matches one problem and the title another, there is no Overwrite, because replacing one would leave the other a duplicate. A user who is not an admin sees the match without Overwrite (force still answers 403). Overwriting a title match from another source turns that row into the new problem and clears its old LeetCode link and slug. The title is stored with its spacing collapsed.
+**Why.** The check looked only at the exact link, so the same problem under a different link tail, or the same title on a different link, was added twice to the shared catalog.
+**Rejected.**
+- **Checking the slug against titles** ("two-sum" vs "Two Sum"): the root link already covers the same problem; a slug-to-title guess adds false matches.
+- **A unique index on title:** two sources can legitimately share a title after an admin decides so, and old data may already hold duplicates that would block the migration; the check is in Add, where the user can act on it.
+- **Overwriting the first of several matches:** silently leaves a duplicate.

@@ -8,6 +8,14 @@ import { localDateString } from "./dates";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "/api";
 
+/** An existing problem the Add Problem entry would duplicate (409 "problem_exists"):
+ * "link" is the same root link, "title" the same title (case and spacing ignored). */
+export type ProblemConflict = {
+  canOverwrite: boolean;
+  matches: { id: number; title: string; source: string | null; url: string | null; fields: ("link" | "title")[] }[];
+};
+export type AddProblemResult = { ok: true } | { ok: false; conflict?: ProblemConflict };
+
 export class ApiError extends Error {
   status: number;
   /** Machine-readable code when the backend sends one, e.g. "redo_locked". */
@@ -299,7 +307,7 @@ export const api = {
     description_html: string;
     category?: string | null;
     force?: boolean;
-  }): Promise<{ ok: boolean; conflict?: boolean }> => {
+  }): Promise<AddProblemResult> => {
     try {
       await req<Problem>(`/problems/add`, {
         method: "POST",
@@ -317,7 +325,14 @@ export const api = {
       return { ok: true };
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
-        return { ok: false, conflict: true };
+        const d = error.details ?? {};
+        return {
+          ok: false,
+          conflict: {
+            canOverwrite: d.can_overwrite === true,
+            matches: Array.isArray(d.matches) ? (d.matches as ProblemConflict["matches"]) : [],
+          },
+        };
       }
       throw error;
     }
