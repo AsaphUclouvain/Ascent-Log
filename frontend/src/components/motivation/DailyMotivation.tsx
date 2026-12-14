@@ -47,7 +47,7 @@ function useDailyMotivation() {
   });
 }
 
-/** The day's quote as one quiet italic line (used in the home greeting). */
+/** The day's quote as quiet italic text that wraps to show all of it (used in the home greeting). */
 export default function DailyMotivation() {
   const { data, isError } = useDailyMotivation();
   const [another, setAnother] = useState<Line | null>(null);
@@ -64,16 +64,16 @@ export default function DailyMotivation() {
     }
   };
   return (
-    <div className="flex items-center gap-2 min-w-0 text-[13px] text-ink-muted">
-      <p className="min-w-0 flex-1 truncate italic" title={`"${shown.quote}" — ${shown.author}`}>
-        &ldquo;{shown.quote.replace(/^["“”\s]+|["“”\s]+$/g, "")}&rdquo; <span className="not-italic">— {shown.author}</span>
+    <div className="flex items-start gap-2 min-w-0 text-[13px] leading-5 text-ink-muted">
+      <p className="min-w-0 flex-1 break-words italic">
+        &ldquo;{shown.quote.replace(/^["“”\s]+|["“”\s]+$/g, "")}&rdquo; <span className="not-italic">—&nbsp;{shown.author}</span>
       </p>
       <button
         onClick={nextQuote}
         disabled={loading}
         title="New quote"
         aria-label="New quote"
-        className="shrink-0 w-6 h-6 rounded-full inline-flex items-center justify-center hover:text-ink hover:bg-white transition disabled:opacity-40"
+        className="shrink-0 -my-0.5 w-6 h-6 rounded-full inline-flex items-center justify-center hover:text-ink hover:bg-white transition disabled:opacity-40"
       >
         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
           <path d="M21 12a9 9 0 1 1-2.64-6.36" strokeLinecap="round" />

@@ -73,11 +73,12 @@ export default function Dashboard() {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
-        <div className="min-w-0 flex-1">
+        {/* Grows from 20rem, so on phones Start session wraps under the greeting and the quote gets the full width. */}
+        <div className="min-w-0 flex-1 basis-80">
           <h1 className="text-[24px] font-bold leading-tight">{greeting()}{name ? `, ${name}` : ""}</h1>
           <DailyMotivation />
         </div>
-        <Link href="/session" className="inline-flex items-center rounded-md bg-accent text-white px-4 py-2 text-sm font-semibold hover:bg-accent-dark transition">
+        <Link href="/session" className="inline-flex w-full sm:w-auto items-center justify-center rounded-md bg-accent text-white px-4 py-2 text-sm font-semibold hover:bg-accent-dark transition">
           Start session
         </Link>
       </div>
