@@ -83,8 +83,8 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard loading={loading} label="Due today" value={dueToday.length} sub={`${redo.length} in queue`} />
-        <StatCard loading={loading} label="Mastered" value={masteredCount} sub={`${(masteryData ?? []).length - masteredCount} in progress`} />
+        <StatCard loading={loading} label="Due today" value={dueToday.length} sub={loading ? undefined : `${redo.length} in queue`} />
+        <StatCard loading={loading} label="Mastered" value={masteredCount} sub={loading ? undefined : `${(masteryData ?? []).length - masteredCount} in progress`} />
         <StatCard loading={loading} label="Ascents" value={allAttempts.length} sub={avgSolve != null ? `avg solve ${minutes(avgSolve)}` : undefined} />
         <StatCard loading={loading} label="Most faded" value={<span className="text-[16px]">{faded?.pattern || "—"}</span>} sub={faded ? `${Math.round(faded.tier_0_1_rate * 100)}% clean` : undefined} />
       </div>

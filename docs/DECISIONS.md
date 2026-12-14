@@ -511,3 +511,19 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 **Why.** Found while testing the fetch: fetching a problem that is already in the catalog is now the easy path, so the prompt matters more.
 **Rejected.** Matching the backend's message text: breaks when the wording changes; the status is the contract.
 
+
+## Loading skeletons (December 14)
+
+### 50. A page's loading state draws the page's own layout, with bones only where data goes
+
+**What.** Every loading skeleton now draws the real page: the same cards, headings, tab bars, table headers, grids and row padding as the loaded page, with a grey bone only where data will appear. Static text (card titles like "Due", "Solved", "Description", tab names) stays real text. The Logbook, Mastery map, Calibration, Problems, Redo, problem review, Toolbox, a Toolbox drill and the Session page (route loading, the picker, and the statement while a `?problem=` link loads) were all redone.
+- **Primitives** (`components/ui/Skeleton.tsx`): `Bone` (one shape, sized by classes), `BoneText` (a text line that takes the real text's classes, so it is exactly that line's height, with a bar about as tall as the letters), `boneWidth` (varied widths so rows don't look stamped) and `Loading` (one `role="status"` region for screen readers; bones are `aria-hidden`). The old `SkeletonBox` / `SkeletonList` / `SkeletonRadar` are gone.
+- **One sweep of light:** `.skeleton-bone` in `globals.css` fixes its highlight to the viewport (`background-attachment: fixed`), so one band crosses every bone together instead of each block shimmering on its own. Real chrome drawn empty while its numbers load (the activity heatmap, the calibration grid, the mastery map's rings) pulses instead. Reduced motion turns both off (existing global rule).
+- **Shared row classes:** each list's row (`ROW`, column templates, card classes) is one constant used by both the loaded rows and the loading rows, so they can't drift apart. `StatCard` replaces the two copies of `Stat` (Logbook, Calibration) and draws its own loading state. The activity panel's cards take optional data and draw bones when it is missing, instead of a separate skeleton.
+- **Session:** `useProblemSelection` now reports `selecting` while the problem named by the URL or draft is being fetched, so the problem pane shows the statement's skeleton instead of flashing the picker.
+**Why.** The old skeletons were a few generic boxes (`h-[188px]`, three thin lines) that matched neither the size nor the shape of the sections, so the page jumped when data arrived. Measured at 1440 px before the change, the first screen's blocks moved by up to 567 px when data landed (toolbox drill 567, toolbox 487, calibration 384, Logbook 357). After it, on desktop, tablet and phone, the Logbook, Mastery map, Calibration and Session have 0 px movement; lists keep their header and first rows in place and only grow downward with more rows.
+**Rejected.**
+- **One generic skeleton per page shape:** it is what we had; it can't match each page.
+- **Each bone with its own shimmer animation:** many blocks shimmering out of step looked noisy.
+- **Rendering the real components with fake data and blurring them:** fake numbers can be read as real ones, and every component would need a fake-data path.
+- **Matching the exact height of variable content** (a problem's statement, a drill's Learn text): it depends on the problem; the skeletons use a typical length.

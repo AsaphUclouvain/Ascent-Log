@@ -77,7 +77,7 @@ export default function ToolboxPage() {
       <Loading label="Loading drills" className="space-y-4">
         {header}
         <div className="flex flex-wrap gap-1.5">
-          {[36, 62, 92, 104, 62, 132, 62, 58, 132, 76, 104, 64, 50, 46, 84].map((w, i) => <Bone key={i} className="h-[28px] rounded-full" style={{ width: w }} />)}
+          {CHIP_WIDTHS.map((w, i) => <Bone key={i} className="h-[30px] rounded-full" style={{ width: w }} />)}
         </div>
         <div className="rounded-lg border border-line bg-white overflow-hidden">
           {Array.from({ length: 14 }, (_, i) => (
@@ -145,6 +145,9 @@ export default function ToolboxPage() {
     </div>
   );
 }
+
+// The group chips' widths as drawn (px), so the loading row wraps like the real one.
+const CHIP_WIDTHS = [40, 63, 101, 118, 66, 156, 69, 63, 146, 84, 112, 66, 58, 54, 99];
 
 /** One drill row; the loading rows use it too. */
 const ROW = "grid grid-cols-[20px_1fr_auto] sm:grid-cols-[20px_1fr_150px_110px_90px] items-center gap-3 px-4 py-2.5";

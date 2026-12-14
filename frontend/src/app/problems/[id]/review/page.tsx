@@ -86,6 +86,7 @@ function ReviewBones() {
             <Bone className="mt-4 h-[88px] w-full rounded-md" />
             <Bone className="mt-3 h-[88px] w-full rounded-md" />
             <ProseBones lines={3} className="mt-4" />
+            <ProseBones lines={4} className="mt-4" />
           </div>
         </section>
         <section className={SECTION}>

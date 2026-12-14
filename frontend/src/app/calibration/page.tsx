@@ -78,7 +78,7 @@ export default function CalibrationPage() {
               loading={!data}
               label="Calibration"
               value={data?.correlation != null ? data.correlation.toFixed(2) : "—"}
-              sub={data?.correlation != null ? "aim for 0.4 to 0.7" : "needs 5 ascents"}
+              sub={!data ? undefined : data.correlation != null ? "aim for 0.4 to 0.7" : "needs 5 ascents"}
             />
             <StatCard loading={!data} label="Confidence when clean" value={data?.avg_confidence_when_tier01 != null ? String(data.avg_confidence_when_tier01) : "—"} sub="T0–T1, higher is better" />
             <StatCard loading={!data} label="Confidence when stuck" value={data?.avg_confidence_when_tier34 != null ? String(data.avg_confidence_when_tier34) : "—"} sub="T3–T4, lower is better" />
