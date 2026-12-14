@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useToolboxTopics } from "@/lib/queries";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
-import { SkeletonList } from "@/components/ui/Skeleton";
+import { Bone, BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 
 const STATUS_TEXT: Record<string, string> = {
@@ -54,7 +54,9 @@ export default function ToolboxPage() {
   const header = (
     <div className="flex flex-wrap items-center gap-3">
       <h1 className="text-[24px] font-bold" title="Small implementations, repeated until automatic">Toolbox</h1>
-      <span className="text-[13px] text-ink-muted">{topics.length} drills</span>
+      {isLoading
+        ? <BoneText className="text-[13px] w-14" />
+        : <span className="text-[13px] text-ink-muted">{topics.length} drills</span>}
       <div className="flex-1" />
       <label className="inline-flex items-center gap-2 text-[13px] text-ink-muted cursor-pointer select-none">
         <input type="checkbox" checked={dueOnly} onChange={(e) => setDueOnly(e.target.checked)} className="accent-[#E8590C]" />
@@ -71,7 +73,28 @@ export default function ToolboxPage() {
   );
 
   if (isLoading) {
-    return <div className="space-y-4">{header}<SkeletonList rows={8} /></div>;
+    return (
+      <Loading label="Loading drills" className="space-y-4">
+        {header}
+        <div className="flex flex-wrap gap-1.5">
+          {[36, 62, 92, 104, 62, 132, 62, 58, 132, 76, 104, 64, 50, 46, 84].map((w, i) => <Bone key={i} className="h-[28px] rounded-full" style={{ width: w }} />)}
+        </div>
+        <div className="rounded-lg border border-line bg-white overflow-hidden">
+          {Array.from({ length: 14 }, (_, i) => (
+            <div key={i} className={`${ROW} ${i % 2 ? "bg-[#FBFBFC]" : ""}`}>
+              <Bone className="h-3 w-3 rounded-full mx-auto" />
+              <div className="min-w-0">
+                <BoneText className="text-[14px] font-medium" w={boneWidth(i, 30, 35)} />
+                <BoneText className="text-[12px] sm:hidden" w="35%" />
+              </div>
+              <BoneText className="hidden sm:block text-[13px]" w={boneWidth(i + 2, 45, 40)} />
+              <BoneText className="hidden sm:block text-[12px] w-12" />
+              <BoneText className="text-[12px] w-14 justify-self-end" />
+            </div>
+          ))}
+        </div>
+      </Loading>
+    );
   }
 
   return (
@@ -101,7 +124,7 @@ export default function ToolboxPage() {
                 <Link
                   href={`/toolbox/${t.slug}`}
                   title={t.description}
-                  className={`grid grid-cols-[20px_1fr_auto] sm:grid-cols-[20px_1fr_150px_110px_90px] items-center gap-3 px-4 py-2.5 hover:bg-paper ${i % 2 ? "bg-[#FBFBFC]" : ""}`}
+                  className={`${ROW} hover:bg-paper ${i % 2 ? "bg-[#FBFBFC]" : ""}`}
                 >
                   <StatusDot status={t.status ?? "New"} />
                   <div className="min-w-0">
@@ -122,6 +145,9 @@ export default function ToolboxPage() {
     </div>
   );
 }
+
+/** One drill row; the loading rows use it too. */
+const ROW = "grid grid-cols-[20px_1fr_auto] sm:grid-cols-[20px_1fr_150px_110px_90px] items-center gap-3 px-4 py-2.5";
 
 function StatusDot({ status }: { status: string }) {
   if (status === "Reliable") return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A7F37" strokeWidth="2.2" aria-label="Reliable"><path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;

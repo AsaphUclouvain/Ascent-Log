@@ -4,6 +4,7 @@ import type { Problem } from "@/lib/api";
 import { styleLeetCodeDescriptionHtml } from "@/lib/styleLeetCodeDescriptionHtml";
 import { ProblemPicker } from "./ProblemPicker";
 import EmptyIcon from "@/components/ui/EmptyIcon";
+import { Bone, BoneText, Loading } from "@/components/ui/Skeleton";
 import { sourceLink } from "@/lib/sources";
 import type { SessionMode } from "@/hooks/useSessionDraft";
 
@@ -18,6 +19,8 @@ function tabConfig(tab: SessionTab): { listLabel: string; placeholder: string; t
 
 interface Props {
   selected: Problem | null;
+  /** The problem named by the URL or the draft is still loading. */
+  selecting?: boolean;
   onBack: () => void;
   tabs: SessionTab[];
   mode: SessionMode;
@@ -37,6 +40,7 @@ interface Props {
 
 export function ProblemPanel({
   selected,
+  selecting = false,
   onBack,
   tabs,
   mode,
@@ -58,13 +62,14 @@ export function ProblemPanel({
 
   return (
     <div className="rounded-lg border border-line bg-white p-4 h-full overflow-y-auto">
-      {selected ? (
+      {selected || selecting ? (
         <div className="flex items-center gap-2">
           <span className="text-[12px] text-ink-muted shrink-0" title="How sure are you that you can solve it, before starting?">Confidence</span>
           <div className="flex gap-1">
             {[1, 2, 3, 4, 5].map((n) => (
               <button
                 key={n}
+                disabled={!selected}
                 onClick={() => onConfidenceChange(n)}
                 className={`w-7 h-7 rounded-md border text-xs font-medium transition ${
                   confidence === n ? "bg-ink text-white border-ink" : "bg-white border-line-strong hover:bg-paper"
@@ -97,6 +102,8 @@ export function ProblemPanel({
 
       {selected ? (
         <ProblemStatement selected={selected} onBack={onBack} />
+      ) : selecting ? (
+        <ProblemStatementBones />
       ) : (
         <ProblemPicker
           listLabel={cfg.listLabel}
@@ -117,10 +124,32 @@ export function ProblemPanel({
   );
 }
 
+const STATEMENT_HEAD = "mt-3 flex items-start gap-2";
+
+/** The statement while its problem loads: same header, bones for title and text. */
+function ProblemStatementBones() {
+  return (
+    <Loading label="Loading the problem" className="flex flex-col h-full">
+      <div className={STATEMENT_HEAD}>
+        <span className="p-2 shrink-0"><Bone className="h-4 w-4 rounded" /></span>
+        <div className="min-w-0 flex-1">
+          <BoneText className="text-[17px] font-bold" w="55%" />
+          <BoneText className="text-[12px]" w="40%" />
+        </div>
+      </div>
+      <div className="mt-3 text-[14px] leading-relaxed">
+        <BoneText w="95%" /><BoneText w="90%" /><BoneText w="62%" />
+        <Bone className="mt-4 h-[120px] w-full rounded-md" />
+        <div className="mt-4"><BoneText w="92%" /><BoneText w="70%" /></div>
+      </div>
+    </Loading>
+  );
+}
+
 function ProblemStatement({ selected, onBack }: { selected: Problem; onBack: () => void }) {
   return (
     <div className="flex flex-col h-full">
-      <div className="mt-3 flex items-start gap-2">
+      <div className={STATEMENT_HEAD}>
         <button onClick={onBack} aria-label="Pick another problem" title="Pick another problem" className="rounded-md p-2 hover:bg-paper shrink-0 text-ink-muted">
           <FaArrowLeft />
         </button>

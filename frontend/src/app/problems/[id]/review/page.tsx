@@ -10,7 +10,7 @@ import TierBadge from "@/components/ui/TierBadge";
 import LockedButton from "@/components/ui/LockedButton";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 import Markdown from "@/components/markdown/Markdown";
-import { SkeletonBox, SkeletonLine } from "@/components/ui/Skeleton";
+import { Bone, BoneText, Loading } from "@/components/ui/Skeleton";
 import CodeBlock from "@/components/markdown/CodeBlock";
 import { sourceLink } from "@/lib/sources";
 
@@ -30,6 +30,89 @@ function retryHint(dueIso: string) {
 function formatDate(d?: string | null) {
   if (!d) return "—";
   try { return new Date(d).toLocaleDateString(); } catch { return d; }
+}
+
+const SECTION = "rounded-lg border border-line bg-white overflow-hidden";
+const SECTION_HEAD = "px-4 h-10 flex items-center border-b border-line bg-[#FBFBFC] text-[13px] font-semibold";
+const DESCRIPTION_BODY = "p-4 overflow-auto max-h-[72vh]";
+const TAB_BAR = "flex items-center gap-1 px-3 border-b border-line bg-[#FBFBFC]";
+const ATTEMPT_META = "flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-muted";
+const LINE_WIDTHS = ["96%", "88%", "92%", "70%"];
+
+function PaneTab({ label, active, onClick }: { label: string; active: boolean; onClick?: () => void }) {
+  return (
+    <button
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      disabled={!onClick}
+      className={`relative px-2.5 py-2 text-[13px] ${active ? "text-ink font-semibold" : "text-ink-muted hover:text-ink"}`}
+    >
+      {label}
+      {active && <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-accent" />}
+    </button>
+  );
+}
+
+/** Lines of 14px prose. */
+function ProseBones({ lines, className = "" }: { lines: number; className?: string }) {
+  return (
+    <div className={`text-[14px] leading-relaxed ${className}`}>
+      {Array.from({ length: lines }, (_, i) => (
+        <BoneText key={i} w={i === lines - 1 ? "55%" : LINE_WIDTHS[i % LINE_WIDTHS.length]} />
+      ))}
+    </div>
+  );
+}
+
+/** The review page while it loads: the real header, sections and tabs, bones for the problem and the attempt. */
+function ReviewBones() {
+  return (
+    <Loading label="Loading the review" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <BoneText className="text-[22px] font-bold leading-tight" w="45%" />
+          <BoneText className="text-[13px] mt-0.5" w="30%" />
+          <BoneText className="text-[13px] sm:hidden" w="40%" />
+        </div>
+        <Bone className="h-[30px] w-[92px] rounded-md" />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <section className={SECTION}>
+          <div className={SECTION_HEAD}>Description</div>
+          <div className={DESCRIPTION_BODY}>
+            <ProseBones lines={5} />
+            <ProseBones lines={3} className="mt-4" />
+            <Bone className="mt-4 h-[88px] w-full rounded-md" />
+            <Bone className="mt-3 h-[88px] w-full rounded-md" />
+            <ProseBones lines={3} className="mt-4" />
+          </div>
+        </section>
+        <section className={SECTION}>
+          <div className={TAB_BAR}>
+            <PaneTab label="Approach" active />
+            <PaneTab label="Code" active={false} />
+          </div>
+          <div className="p-4">
+            <div className={ATTEMPT_META}>
+              <Bone className="h-[22px] w-7 rounded-md" />
+              <BoneText className="w-[45%]" />
+            </div>
+            <div className="mt-4 space-y-4">
+              <div>
+                <h3 className="text-[13px] font-semibold">Optimized</h3>
+                <ProseBones lines={4} className="mt-1" />
+              </div>
+              <div>
+                <h3 className="text-[13px] font-semibold">Brute force</h3>
+                <ProseBones lines={3} className="mt-1" />
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </Loading>
+  );
 }
 
 export default function ReviewPage() {
@@ -116,28 +199,7 @@ export default function ReviewPage() {
     return <EmptyIcon kind="search" label="Invalid problem" />;
   }
 
-  if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <div className="flex items-center gap-2">
-          <SkeletonBox className="h-6 w-32 rounded-full" />
-          <SkeletonBox className="h-4 w-48" />
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-          <div className="rounded-lg border border-line bg-white p-5">
-            <SkeletonLine w="50%" />
-            <SkeletonBox className="h-[340px] mt-4" />
-            <SkeletonLine w="90%" className="mt-3" />
-          </div>
-          <div className="rounded-lg border border-line bg-white p-5">
-            <SkeletonLine w="40%" />
-            <SkeletonBox className="h-[220px] mt-3" />
-            <SkeletonLine w="70%" className="mt-4" />
-          </div>
-        </div>
-      </div>
-    );
-  }
+  if (isLoading) return <ReviewBones />;
 
   if (error) {
     return (
@@ -157,16 +219,7 @@ export default function ReviewPage() {
   const selectorIds = allIds.length > 0 ? allIds : (attempt ? [attempt.id] : []);
 
   const tabBtn = (t: "approach" | "code", label: string) => (
-    <button
-      key={t}
-      role="tab"
-      aria-selected={pane === t}
-      onClick={() => setPane(t)}
-      className={`relative px-2.5 py-2 text-[13px] ${pane === t ? "text-ink font-semibold" : "text-ink-muted hover:text-ink"}`}
-    >
-      {label}
-      {pane === t && <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-accent" />}
-    </button>
+    <PaneTab key={t} label={label} active={pane === t} onClick={() => setPane(t)} />
   );
 
   return (
@@ -205,8 +258,8 @@ export default function ReviewPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <section className="rounded-lg border border-line bg-white overflow-hidden">
-          <div className="px-4 h-10 flex items-center border-b border-line bg-[#FBFBFC] text-[13px] font-semibold">Description</div>
-          <div className="p-4 overflow-auto max-h-[72vh]">
+          <div className={SECTION_HEAD}>Description</div>
+          <div className={DESCRIPTION_BODY}>
             {problem.description_html ? (
               <div className="max-w-none" dangerouslySetInnerHTML={{ __html: styleLeetCodeDescriptionHtml(problem.description_html) }} />
             ) : (
@@ -216,7 +269,7 @@ export default function ReviewPage() {
         </section>
 
         <section className="rounded-lg border border-line bg-white overflow-hidden">
-          <div className="flex items-center gap-1 px-3 border-b border-line bg-[#FBFBFC]" role="tablist">
+          <div className={TAB_BAR} role="tablist">
             {tabBtn("approach", "Approach")}
             {tabBtn("code", "Code")}
             {selectorIds.length > 1 && (
@@ -239,7 +292,7 @@ export default function ReviewPage() {
             </EmptyIcon>
           ) : (
             <div className="p-4">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-muted">
+              <div className={ATTEMPT_META}>
                 <TierBadge tier={attempt!.tier_reached} size="xs" />
                 <span>{formatDate(attempt!.attempted_at)}</span>
                 <span>· intake {formatSeconds(attempt!.intake_seconds)}</span>

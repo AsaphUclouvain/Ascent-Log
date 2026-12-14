@@ -8,10 +8,10 @@ import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
-import { SkeletonList } from "@/components/ui/Skeleton";
+import { Bone, BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
 import Markdown from "@/components/markdown/Markdown";
 import CodeBlock from "@/components/markdown/CodeBlock";
-import Spinner, { CenteredSpinner } from "@/components/ui/Spinner";
+import { CenteredSpinner } from "@/components/ui/Spinner";
 import { sourceLink } from "@/lib/sources";
 import { DIFF_COLOR } from "@/lib/difficulty";
 
@@ -25,6 +25,46 @@ function StatusIcon({ mastered, tried }: { mastered: boolean; tried: boolean }) 
   if (mastered) return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1A7F37" strokeWidth="2.2" aria-label="Mastered"><path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
   if (tried) return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#BF8700" strokeWidth="2" aria-label="Attempted"><circle cx="12" cy="12" r="7" /></svg>;
   return <span className="inline-block w-4" aria-hidden />;
+}
+
+/** The problem table's columns: header, rows and loading rows share them. */
+const COLS = "grid-cols-[28px_1fr_auto] sm:grid-cols-[28px_1fr_160px_80px_56px_48px]";
+const ROW = `grid ${COLS} gap-3 px-4 py-2.5 items-center text-[14px]`;
+const stripe = (i: number) => (i % 2 ? "bg-[#FBFBFC]" : "");
+
+function ProblemRowBones() {
+  return (
+    <Loading label="Loading problems">
+      {Array.from({ length: 14 }, (_, i) => (
+        <div key={i} className={`${ROW} ${stripe(i)}`}>
+          <Bone className="h-4 w-4 rounded-full" />
+          <BoneText className="font-medium" w={boneWidth(i, 35, 40)} />
+          <BoneText className="hidden sm:block text-[13px]" w={boneWidth(i + 1, 50, 40)} />
+          <BoneText className="text-[13px] w-12" />
+          <span className="hidden sm:block"><Bone className="h-[22px] w-7 rounded-md" /></span>
+          <BoneText className="hidden sm:block text-[13px] w-4 justify-self-end" />
+        </div>
+      ))}
+    </Loading>
+  );
+}
+
+function AttemptBones() {
+  return (
+    <Loading label="Loading attempts">
+      {[0, 1].map((i) => (
+        <div key={i} className="flex gap-3 pb-5 last:pb-0">
+          <Bone className="h-[22px] w-7 shrink-0 rounded-md" />
+          <div className="flex-1 min-w-0 rounded-lg border border-line">
+            <div className="px-3 py-2 border-b border-line"><BoneText className="text-[12px]" w="55%" /></div>
+            <div className="p-3 space-y-1 text-[14px] leading-relaxed">
+              <BoneText w="92%" /><BoneText w="80%" /><BoneText w={i ? "40%" : "65%"} />
+            </div>
+          </div>
+        </div>
+      ))}
+    </Loading>
+  );
 }
 
 export default function ProblemsPage() {
@@ -117,11 +157,11 @@ export default function ProblemsPage() {
       </div>
 
       <div className="rounded-lg border border-line bg-white overflow-hidden">
-        <div className="hidden sm:grid grid-cols-[28px_1fr_160px_80px_56px_48px] gap-3 px-4 h-9 items-center border-b border-line text-[12px] font-medium text-ink-muted">
+        <div className={`hidden sm:grid ${COLS} gap-3 px-4 h-9 items-center border-b border-line text-[12px] font-medium text-ink-muted`}>
           <span /><span>Title</span><span>Pattern</span><span>Difficulty</span><span>Best</span><span className="text-right">Tries</span>
         </div>
         {isLoading ? (
-          <div className="p-4"><SkeletonList rows={8} /></div>
+          <ProblemRowBones />
         ) : allProblems.length === 0 ? (
           <EmptyIcon kind="search" label="No matches" />
         ) : (
@@ -133,7 +173,7 @@ export default function ProblemsPage() {
                 <li key={p.id}>
                   <button
                     onClick={() => setSelectedId(p.id)}
-                    className={`w-full text-left grid grid-cols-[28px_1fr_auto] sm:grid-cols-[28px_1fr_160px_80px_56px_48px] gap-3 px-4 py-2.5 items-center text-[14px] hover:bg-paper ${i % 2 ? "bg-[#FBFBFC]" : ""} ${selectedId === p.id ? "!bg-[#FFF4EC]" : ""}`}
+                    className={`w-full text-left ${ROW} hover:bg-paper ${stripe(i)} ${selectedId === p.id ? "!bg-[#FFF4EC]" : ""}`}
                   >
                     <StatusIcon mastered={!!m?.mastered} tried={!!t} />
                     <span className="truncate font-medium">{p.title}</span>
@@ -174,7 +214,9 @@ function ProblemDrawer({ problem, problemId, mastery, onClose }: {
       <aside className="absolute right-0 top-0 h-full w-full sm:w-[600px] bg-white border-l border-line shadow-xl flex flex-col animate-slide-in-right">
         <div className="flex items-start gap-3 px-5 py-4 border-b border-line">
           <div className="min-w-0 flex-1">
-            <h2 className="text-[18px] font-bold truncate">{problem?.title ?? <Spinner size={16} label="Loading problem" />}</h2>
+            {problem
+              ? <h2 className="text-[18px] font-bold truncate">{problem.title}</h2>
+              : <Loading label="Loading problem"><BoneText className="text-[18px] font-bold" w="60%" /><BoneText className="text-[13px] mt-0.5" w="45%" /></Loading>}
             {problem && (
               <div className="text-[13px] text-ink-muted mt-0.5 flex flex-wrap items-center gap-x-2">
                 <span className={DIFF_COLOR[problem.difficulty ?? ""]}>{problem.difficulty}</span>
@@ -192,7 +234,7 @@ function ProblemDrawer({ problem, problemId, mastery, onClose }: {
         </div>
         <div className="flex-1 overflow-y-auto px-5 py-4">
           {error ? <ApiErrorBanner error={(error as any).message} onRetry={() => refetch()} /> :
-           isLoading ? <SkeletonList rows={3} /> :
+           isLoading ? <AttemptBones /> :
            attempts.length === 0 ? <EmptyIcon kind="attempts" label="No attempts yet" /> : (
             <ol className="relative">
               {attempts.map((a, idx) => (

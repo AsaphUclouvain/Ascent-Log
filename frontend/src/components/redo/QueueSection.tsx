@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 interface Props {
   title: string;
   hint?: ReactNode;
-  countLabel: string;
+  countLabel: ReactNode;
   className?: string;
   children: ReactNode;
 }

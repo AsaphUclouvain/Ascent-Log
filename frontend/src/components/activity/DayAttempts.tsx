@@ -2,13 +2,17 @@
 import Link from "next/link";
 import type { Attempt } from "@/lib/api";
 import TierBadge from "@/components/ui/TierBadge";
+import { BoneText } from "@/components/ui/Skeleton";
 
 function clock(ts?: string) {
   return ts ? new Date(ts).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "";
 }
 
-/** The attempts logged on one day, newest first. */
-export default function DayAttempts({ attempts }: { attempts: Attempt[] }) {
+/** The attempts logged on one day, newest first; undefined while they load. */
+export default function DayAttempts({ attempts }: { attempts?: Attempt[] }) {
+  if (!attempts) {
+    return <div className="py-3"><BoneText className="mx-auto w-20 text-[12px]" /></div>;
+  }
   if (attempts.length === 0) {
     return <p className="py-3 text-center text-[12px] text-[#8C959F]">No ascents</p>;
   }

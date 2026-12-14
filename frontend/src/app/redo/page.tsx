@@ -2,18 +2,27 @@
 import { useMemo, useState } from "react";
 import { useRedoQueue, useCompleteRedo, useSnoozeRedo } from "@/lib/queries";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
-import { SkeletonBox, SkeletonList } from "@/components/ui/Skeleton";
+import { BoneText } from "@/components/ui/Skeleton";
 import { QueueHeader } from "@/components/redo/QueueHeader";
 import { GroupSelect } from "@/components/groups/GroupSelect";
 import { StatusTabs } from "@/components/redo/StatusTabs";
 import { SnoozeDrawer } from "@/components/redo/SnoozeDrawer";
 import { QueueSection } from "@/components/redo/QueueSection";
-import { QueueCard } from "@/components/redo/QueueCard";
+import { QueueCard, QueueCardBones } from "@/components/redo/QueueCard";
 import { EmptyState } from "@/components/redo/EmptyState";
 import { AllClearState } from "@/components/redo/AllClearState";
 import { useRedoBuckets } from "@/hooks/useRedoBuckets";
 import { capDaysForTier } from "@/lib/redo/rules";
 import type { GroupFilter, RedoItem, SnoozeDraft, StatusTab } from "@/lib/redo/types";
+
+/** The sections each tab shows while the queue loads, and how many rows to draw in each. */
+const LOADING_SECTIONS: Record<StatusTab, [string, number][]> = {
+  all: [["Due", 4], ["Upcoming", 4]],
+  ready: [["Due", 6]],
+  upcoming: [["Upcoming", 6]],
+  snoozed: [["Snoozed", 4]],
+  completed: [["Completed", 6]],
+};
 
 export default function RedoQueue() {
   const [groupFilter, setGroupFilter] = useState<GroupFilter>("all");
@@ -128,10 +137,12 @@ export default function RedoQueue() {
       />
 
       {isLoading ? (
-        <div className="space-y-3">
-          <SkeletonBox className="h-6 w-32" />
-          <SkeletonList rows={3} />
-          <SkeletonList rows={2} />
+        <div className="space-y-4">
+          {LOADING_SECTIONS[activeTab].map(([title, rows]) => (
+            <QueueSection key={title} title={title} countLabel={<BoneText className="w-4" />}>
+              <QueueCardBones count={rows} />
+            </QueueSection>
+          ))}
         </div>
       ) : (
         <div className="space-y-4">

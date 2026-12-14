@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { PatternStat } from "@/lib/api";
+import { Bone } from "@/components/ui/Skeleton";
 
 /**
  * The mastery map: six fixed rings, one axis per pattern.
@@ -50,6 +51,30 @@ export function dotColor(s: PatternStat) {
   return ORANGE;
 }
 
+/**
+ * The map while its data loads: the zoom bar's place and the drawing box at
+ * the map's starting size, with the rings as faint outlines, so the card is
+ * already the loaded map's height.
+ */
+export function MasteryMapBones() {
+  const w = SIZE + PAD_X * 2;
+  const h = SIZE + PAD_Y * 2;
+  const c = SIZE / 2;
+  return (
+    <div className="relative min-w-0 max-w-full" aria-hidden>
+      <Bone className="absolute left-0 top-0 h-[38px] w-[170px] rounded-lg" />
+      <div className="overflow-hidden pt-12">
+        <svg viewBox={`${-PAD_X} ${-PAD_Y} ${w} ${h}`} style={{ width: "100%", minWidth: MIN_WIDTH }} className="block mx-auto skeleton-pulse">
+          {[1, 0.8, 0.6, 0.4, 0.2].map((f) => (
+            <circle key={f} cx={c} cy={c} r={RADIUS * f} fill="none" stroke="#E4E7EB" strokeWidth={1.5} />
+          ))}
+          <circle cx={c} cy={c} r={RADIUS * 0.35} fill="#E7EAEE" />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
 /** The colour key, the only legend the map has. */
 export function MasteryLegend({ className = "" }: { className?: string }) {
   const items = [
@@ -83,6 +108,13 @@ function ZoomButton({ label, onClick, disabled, children, wide }: { label: strin
     </button>
   );
 }
+
+// The map's drawing box, in map units: the rings, and room for the labels.
+const SIZE = 560;
+const RADIUS = 230;
+const PAD_X = 150; // room for the labels left and right
+const PAD_Y = 70; // and above and below
+const MIN_WIDTH = 520; // px at zoom 1
 
 const ZOOMS = [0.75, 1, 1.25, 1.5, 2];
 const START_ZOOM = 1;
@@ -121,11 +153,11 @@ export default function MasteryMap({
   const [pointer, setPointer] = useState<Tip | null>(null);
   const [dotTip, setDotTip] = useState<Tip | null>(null);
 
-  const size = 560;
+  const size = SIZE;
   const c = size / 2;
-  const R = 230;
-  const padX = 150; // room for the labels left and right
-  const padY = 70; // and above and below
+  const R = RADIUS;
+  const padX = PAD_X;
+  const padY = PAD_Y;
   const N = Math.max(1, data.length);
   const rings = ringCount(data[0] ?? ({} as PatternStat));
   const angle = (i: number) => (Math.PI * 2 * i) / N - Math.PI / 2;
@@ -185,7 +217,7 @@ export default function MasteryMap({
       <div ref={scrollRef} className="overflow-auto overscroll-contain pt-12" style={{ maxHeight: zoom > 1 ? 780 : undefined }}>
         <svg
           viewBox={`${-padX} ${-padY} ${size + padX * 2} ${size + padY * 2}`}
-          style={{ width: `${zoom * 100}%`, minWidth: zoom * 520 }}
+          style={{ width: `${zoom * 100}%`, minWidth: zoom * MIN_WIDTH }}
           className="block mx-auto"
           role="img"
           aria-label="Mastery map"

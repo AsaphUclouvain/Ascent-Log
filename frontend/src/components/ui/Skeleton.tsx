@@ -1,36 +1,41 @@
-"use client";
+import type { CSSProperties, ReactNode } from "react";
 
-export function SkeletonBox({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse rounded-xl bg-white/60 backdrop-blur border border-line/60 ${className}`} />;
+/*
+ * Loading placeholders. The rule for every page: draw the real layout (cards,
+ * headings, tabs, row padding) and put a bone only where data will go, so the
+ * page keeps its shape when the data arrives. Static text such as a card title
+ * stays real text, not a bone.
+ */
+
+/** One grey shape. Size it with classes; all bones share one sweep of light. */
+export function Bone({ className = "", style }: { className?: string; style?: CSSProperties }) {
+  return <span aria-hidden className={`skeleton-bone block ${className}`} style={style} />;
 }
 
-export function SkeletonLine({ w = "100%", className = "" }: { w?: string; className?: string }) {
-  return <div className={`h-3 animate-pulse rounded-full bg-line/60 ${className}`} style={{ width: w }} />;
-}
-
-export function SkeletonList({ rows = 5 }: { rows?: number }) {
+/**
+ * A line of text that is not loaded yet. Give it the real text's classes
+ * (font size, line height, margins): it takes exactly that line's height, and
+ * the bar inside is about as tall as the letters.
+ */
+export function BoneText({ className = "", w = "100%" }: { className?: string; w?: string | number }) {
   return (
-    <div className="space-y-2">
-      {[...Array(rows)].map((_, i) => (
-        <div key={i} className="rounded-xl border border-line bg-paper/60 backdrop-blur px-3 py-3 flex items-center gap-3 animate-pulse" style={{ animationDelay: `${i*40}ms` }}>
-          <div className="flex-1 space-y-2">
-            <SkeletonLine w={`${70 + (i % 3) * 8}%`} className="h-4 bg-white" />
-            <SkeletonLine w={`${52 + (i % 4) * 6}%`} className="h-3" />
-          </div>
-          <SkeletonBox className="h-6 w-16 rounded-full shrink-0" />
-        </div>
-      ))}
-    </div>
+    <span aria-hidden className={`relative block ${className}`}>
+      &nbsp;
+      <span className="skeleton-bone absolute left-0 top-1/2 h-[0.62em] -translate-y-1/2 rounded" style={{ width: w }} />
+    </span>
   );
 }
 
-export function SkeletonRadar() {
+/** The width of the i-th bone in a list, varied so rows don't look stamped. */
+export function boneWidth(i: number, min = 45, spread = 35): string {
+  return `${min + ((i * 37) % spread)}%`;
+}
+
+/** Marks a loading region for screen readers; the bones inside are hidden from them. */
+export function Loading({ label, className = "", children }: { label: string; className?: string; children: ReactNode }) {
   return (
-    <div className="rounded-[14px] border border-line bg-white p-5 animate-pulse">
-      <SkeletonLine w="48%" className="mx-auto" />
-      <SkeletonBox className="h-[320px] w-[320px] rounded-full mx-auto mt-4" />
-      <SkeletonLine w="72%" className="mx-auto mt-3" />
+    <div role="status" aria-busy="true" aria-label={label} className={className}>
+      {children}
     </div>
   );
 }
-

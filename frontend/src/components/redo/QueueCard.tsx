@@ -4,6 +4,7 @@ import MasteryMeter from "@/components/ui/MasteryMeter";
 import type { QueueTone, RedoItem } from "@/lib/redo/types";
 import { capLabelForTier } from "@/lib/redo/rules";
 import { isAfterToday, localDateString, shortDate } from "@/lib/dates";
+import { Bone, BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
 
 interface Props {
   item: RedoItem;
@@ -22,6 +23,7 @@ function dueLabel(iso: string) {
   return shortDate(iso);
 }
 
+const ROW = "grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_44px_80px_76px_104px] items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0";
 const iconBtn = "w-8 h-8 inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-paper transition";
 
 /** One redo as a table row: title, tier, mastery bar, due date, and icon actions. */
@@ -36,7 +38,7 @@ export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta
   const notDueYet = isAfterToday(r.due_date);
 
   return (
-    <div className="group grid grid-cols-[1fr_auto] sm:grid-cols-[1fr_44px_80px_76px_104px] items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0 hover:bg-paper">
+    <div className={`group ${ROW} hover:bg-paper`}>
       <Link href={href} className="min-w-0">
         <div className={`text-[14px] font-medium truncate group-hover:text-accent ${isCompleted ? "text-ink-muted" : ""}`}>{r.problem_title}</div>
         <div className="text-[12px] text-ink-muted truncate">
@@ -78,5 +80,27 @@ export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta
         </div>
       )}
     </div>
+  );
+}
+
+/** Queue rows while the queue loads: the same grid, with bones for each cell. */
+export function QueueCardBones({ count }: { count: number }) {
+  return (
+    <Loading label="Loading the queue">
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} className={ROW}>
+          <div className="min-w-0">
+            <BoneText className="text-[14px] font-medium" w={boneWidth(i, 40, 40)} />
+            <BoneText className="text-[12px]" w={boneWidth(i + 3, 25, 25)} />
+          </div>
+          <span className="hidden sm:block"><Bone className="h-[22px] w-7 rounded-md" /></span>
+          <span className="hidden sm:block"><Bone className="h-1.5 w-14 rounded-full" /></span>
+          <BoneText className="hidden sm:block text-[13px] w-12" />
+          <div className="flex items-center justify-end gap-0.5">
+            {[0, 1, 2].map((b) => <span key={b} className="w-8 h-8 inline-flex items-center justify-center"><Bone className="h-4 w-4 rounded" /></span>)}
+          </div>
+        </div>
+      ))}
+    </Loading>
   );
 }

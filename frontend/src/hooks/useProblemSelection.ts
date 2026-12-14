@@ -59,6 +59,8 @@ export function useProblemSelection({
 }: Args) {
   const [selected, setSelectedState] = useState<Problem | null>(null);
   const [resolved, setResolved] = useState(false);
+  // A problem asked for by the URL or the draft that is still being fetched.
+  const [fetching, setFetching] = useState(false);
   const ignoreNextUrlSync = useRef(false);
 
   const setUrlParam = useCallback(
@@ -105,20 +107,22 @@ export function useProblemSelection({
       }
       const pid = Number(qp);
       if (!Number.isNaN(pid)) {
+        setFetching(true);
         api.getProblem(pid).then((p) => {
           if (!p) return;
           setSelectedState(p);
           onSelectedChange(p.id);
-        }).catch(() => {});
+        }).catch(() => {}).finally(() => setFetching(false));
       } else {
         // A slug that is not on the first page of the list: ask the API.
+        setFetching(true);
         api.listProblems({ search: qp, limit: "20" }).then((list: Problem[]) => {
           const p = findInList(list ?? [], qp);
           if (p) {
             setSelectedState(p);
             onSelectedChange(p.id);
           }
-        }).catch(() => {});
+        }).catch(() => {}).finally(() => setFetching(false));
       }
       setResolved(true);
       return;
@@ -127,7 +131,10 @@ export function useProblemSelection({
     if (draftSelectedId) {
       const fromDraft = problems.find((p) => p.id === draftSelectedId);
       if (fromDraft) setSelectedState(fromDraft);
-      else api.getProblem(draftSelectedId).then((p) => p && setSelectedState(p)).catch(() => {});
+      else {
+        setFetching(true);
+        api.getProblem(draftSelectedId).then((p) => p && setSelectedState(p)).catch(() => {}).finally(() => setFetching(false));
+      }
     }
     setResolved(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -164,5 +171,9 @@ export function useProblemSelection({
   const selectProblem = useCallback((p: Problem) => setSelected(p), [setSelected]);
   const clearSelection = useCallback(() => setSelected(null), [setSelected]);
 
-  return { selected, hydrated: resolved, selectProblem, clearSelection };
+  // True while the problem the URL or draft names is on its way, so the
+  // session can show the statement's skeleton instead of the picker.
+  const selecting = fetching || (!resolved && Boolean(readProblemParam(searchParams) || draftSelectedId));
+
+  return { selected, hydrated: resolved, selecting, selectProblem, clearSelection };
 }

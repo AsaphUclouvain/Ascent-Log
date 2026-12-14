@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useToolboxTopic, useToolboxAttempts, useToolboxRun, useToolboxRecordAttempt } from "@/lib/queries";
 import type { ToolboxRunResult } from "@/lib/api";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
-import { SkeletonBox, SkeletonList } from "@/components/ui/Skeleton";
+import { Bone, BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
 import CodeEditor from "@/components/problems/CodeEditor";
 import Markdown from "@/components/markdown/Markdown";
 import CodeBlock from "@/components/markdown/CodeBlock";
@@ -12,6 +12,95 @@ import EmptyIcon from "@/components/ui/EmptyIcon";
 import { ButtonBusy } from "@/components/ui/Spinner";
 
 const TABS = ["Learn", "History"] as const;
+const SECTION = "rounded-lg border border-line bg-white overflow-hidden";
+const LEFT_PANE = "lg:max-h-[calc(100dvh-88px)] flex flex-col";
+const TAB_BAR = "flex gap-1 border-b border-line px-3 bg-[#FBFBFC]";
+const CODE_HEAD = "flex items-center gap-2 px-3 h-10 border-b border-line bg-[#FBFBFC]";
+const TESTS_HEAD = "flex items-center gap-2 px-3 h-11 border-b border-line";
+
+function TopicTab({ label, active, onClick }: { label: string; active: boolean; onClick?: () => void }) {
+  return (
+    <button
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      disabled={!onClick}
+      className={`px-2.5 py-2 text-[13px] relative ${active ? "text-ink font-semibold" : "text-ink-muted hover:text-ink"}`}
+    >
+      {label}
+      {active && <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-accent" />}
+    </button>
+  );
+}
+
+/** A heading and a few lines of the Learn tab. */
+function LearnBones({ title, lines, first = false }: { title: string; lines: number; first?: boolean }) {
+  return (
+    <>
+      <h3 className={`text-[13px] font-semibold ${first ? "" : "mt-5"}`}>{title}</h3>
+      <div className="mt-1 leading-relaxed">
+        {Array.from({ length: lines }, (_, i) => <BoneText key={i} w={i === lines - 1 ? "50%" : boneWidth(i + lines, 80, 18)} />)}
+      </div>
+    </>
+  );
+}
+
+/** The topic page while it loads: its real cards, tabs and headings, with bones for the topic's text and code. */
+function TopicBones() {
+  return (
+    <Loading label="Loading the drill" className="space-y-4">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Link href="/toolbox" className="text-[13px] text-ink-muted hover:text-ink">Toolbox</Link>
+        <span className="text-ink-muted">/</span>
+        <BoneText className="text-[20px] font-bold w-48" />
+        <Bone className="h-[22px] w-[70px] rounded-full" />
+        <BoneText className="text-[12px] ml-auto w-16" />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <section className={`${SECTION} ${LEFT_PANE}`}>
+          <div className={TAB_BAR}>{TABS.map((t, i) => <TopicTab key={t} label={t} active={i === 0} />)}</div>
+          <div className="p-4 overflow-hidden text-[14px]">
+            <h3 className="text-[13px] font-semibold">What you write</h3>
+            <Bone className="mt-1.5 h-[46px] w-full rounded-md" />
+            <div className="mt-2 leading-relaxed"><BoneText w="94%" /><BoneText w="88%" /><BoneText w="60%" /></div>
+            <LearnBones title="Spot it when" lines={3} />
+            <LearnBones title="The rule that keeps it correct" lines={3} />
+            <LearnBones title="Cost" lines={1} />
+            <h3 className="text-[13px] font-semibold mt-5">Examples</h3>
+            <Bone className="mt-2 h-[120px] w-full rounded-md" />
+          </div>
+        </section>
+        <div className="space-y-4">
+          <section className={SECTION}>
+            <div className={CODE_HEAD}>
+              <span className="text-[13px] font-semibold">Code</span>
+              <span className="text-[12px] text-ink-muted">Python</span>
+            </div>
+            <div className="p-2"><Bone className="h-[120px] w-full rounded-[10px]" /></div>
+          </section>
+          <section className={SECTION}>
+            <div className={TESTS_HEAD}>
+              <span className="text-[13px] font-semibold">Tests</span>
+              <BoneText className="text-[12px] w-4" />
+              <Bone className="ml-auto h-[28px] w-[52px] rounded-md" />
+            </div>
+            <div className="h-[86px]" />
+          </section>
+          <section className="rounded-lg border border-line bg-white p-3">
+            <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+              <div className="flex items-center gap-1">
+                <span className="text-[12px] text-ink-muted mr-1">Confidence</span>
+                {[1, 2, 3, 4, 5].map((c) => <Bone key={c} className="w-7 h-7 rounded-md" />)}
+              </div>
+              <Bone className="flex-1 h-[34px] rounded-md" />
+              <Bone className="h-[34px] w-[84px] rounded-md" />
+            </div>
+          </section>
+        </div>
+      </div>
+    </Loading>
+  );
+}
 type Tab = (typeof TABS)[number];
 
 function fmtVal(v: any) {
@@ -85,13 +174,7 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
   }
 
   if (isLoading || !topic) {
-    return (
-      <div className="space-y-4">
-        <SkeletonBox className="h-8 w-64" />
-        <SkeletonBox className="h-[200px]" />
-        <SkeletonList rows={3} />
-      </div>
-    );
+    return <TopicBones />;
   }
 
   const lastRunPassed = runResult && runResult.status === "ok" && runResult.passed === runResult.total && runResult.total > 0;
@@ -114,20 +197,9 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         {/* Left: what to know */}
-        <section className="rounded-lg border border-line bg-white overflow-hidden lg:sticky lg:top-[68px] lg:max-h-[calc(100dvh-88px)] flex flex-col">
-          <div className="flex gap-1 border-b border-line px-3 bg-[#FBFBFC]" role="tablist" aria-label="Topic sections">
-            {TABS.map((t) => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={`px-2.5 py-2 text-[13px] relative ${tab === t ? "text-ink font-semibold" : "text-ink-muted hover:text-ink"}`}
-              >
-                {t}
-                {tab === t && <span className="absolute bottom-0 left-2 right-2 h-[2px] bg-accent" />}
-              </button>
-            ))}
+        <section className={`${SECTION} ${LEFT_PANE} lg:sticky lg:top-[68px]`}>
+          <div className={TAB_BAR} role="tablist" aria-label="Topic sections">
+            {TABS.map((t) => <TopicTab key={t} label={t} active={tab === t} onClick={() => setTab(t)} />)}
           </div>
 
           {tab === "Learn" && (
@@ -181,7 +253,17 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
               {histError ? (
                 <ApiErrorBanner error={(histError as any).message || String(histError)} onRetry={() => refetchHist()} />
               ) : histLoading ? (
-                <SkeletonList rows={4} />
+                <Loading label="Loading tries" className="space-y-3">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="rounded-lg border border-line p-3">
+                      <div className="flex items-center gap-2 justify-between">
+                        <Bone className="h-[22px] w-14 rounded-md" />
+                        <BoneText className="text-[12px] w-40" />
+                      </div>
+                      <Bone className="mt-2 h-[96px] w-full rounded-md" />
+                    </div>
+                  ))}
+                </Loading>
               ) : !attempts || attempts.length === 0 ? (
                 <EmptyIcon kind="attempts" label="No tries yet" />
               ) : (
@@ -202,8 +284,8 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
 
         {/* Right: write it */}
         <div className="space-y-4">
-          <section className="rounded-lg border border-line bg-white overflow-hidden">
-            <div className="flex items-center gap-2 px-3 h-10 border-b border-line bg-[#FBFBFC]">
+          <section className={SECTION}>
+            <div className={CODE_HEAD}>
               <span className="text-[13px] font-semibold">Code</span>
               <span className="text-[12px] text-ink-muted">Python</span>
               <button
@@ -219,8 +301,8 @@ export default function ToolboxTopicPage({ params }: { params: { slug: string } 
             </div>
           </section>
 
-          <section className="rounded-lg border border-line bg-white overflow-hidden">
-            <div className="flex items-center gap-2 px-3 h-11 border-b border-line">
+          <section className={SECTION}>
+            <div className={TESTS_HEAD}>
               <span className="text-[13px] font-semibold">Tests</span>
               {status ? (
                 <span className={`text-[12px] font-medium ${lastRunPassed ? "text-[#1A7F37]" : "text-[#CF222E]"}`}>{status}</span>

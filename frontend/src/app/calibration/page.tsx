@@ -5,7 +5,8 @@ import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 import TierBadge from "@/components/ui/TierBadge";
 import InsightsTabs from "@/components/insights/InsightsTabs";
-import { SkeletonBox, SkeletonList } from "@/components/ui/Skeleton";
+import { Bone, BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
+import StatCard from "@/components/ui/StatCard";
 
 /**
  * Confidence (across) against tier reached (down). Well calibrated = the
@@ -51,17 +52,8 @@ function Grid({ points }: { points: Calibration["points"] }) {
 }
 
 /** Four stat cards: two per row on phones, one row from large screens up. */
+const RECENT_ROW = "flex items-center gap-3 px-4 py-2 border-b border-line/70 last:border-0 text-[14px]";
 const STATS_GRID = "grid grid-cols-2 lg:grid-cols-4 gap-3";
-
-function Stat({ label, value, hint }: { label: string; value: string; hint: string }) {
-  return (
-    <div className="rounded-lg border border-line bg-white px-4 py-3">
-      <div className="text-[12px] text-ink-muted">{label}</div>
-      <div className="text-[22px] font-bold leading-tight mt-0.5 tabular-nums">{value}</div>
-      <div className="text-[12px] text-ink-muted">{hint}</div>
-    </div>
-  );
-}
 
 export default function CalibrationPage() {
   const { data, isLoading, error, refetch } = useCalibration();
@@ -69,48 +61,60 @@ export default function CalibrationPage() {
   return (
     <div className="space-y-4">
       <InsightsTabs />
-      {isLoading ? (
-        <div className="space-y-4">
-          <div className={STATS_GRID}>{[0, 1, 2, 3].map((i) => <SkeletonBox key={i} className="h-[84px]" />)}</div>
-          <div className="rounded-lg border border-line bg-white p-4"><SkeletonList rows={5} /></div>
-        </div>
-      ) : error ? (
+      {error ? (
         <ApiErrorBanner error={(error as any).message || String(error)} onRetry={() => refetch()} />
-      ) : !data || data.points.length === 0 ? (
+      ) : !isLoading && (!data || data.points.length === 0) ? (
         <div className="rounded-lg border border-line bg-white"><EmptyIcon kind="chart" label="No data yet" className="py-16" /></div>
       ) : (
         <>
           <div className={STATS_GRID}>
-            <Stat
+            <StatCard
+              loading={!data}
               label="Well calibrated"
-              value={data.well_calibrated_rate != null ? `${Math.round(data.well_calibrated_rate * 100)}%` : "—"}
-              hint="guess matched the result, aim above 60%"
+              value={data?.well_calibrated_rate != null ? `${Math.round(data.well_calibrated_rate * 100)}%` : "—"}
+              sub="guess matched the result, aim above 60%"
             />
-            <Stat
+            <StatCard
+              loading={!data}
               label="Calibration"
-              value={data.correlation != null ? data.correlation.toFixed(2) : "—"}
-              hint={data.correlation != null ? "aim for 0.4 to 0.7" : "needs 5 ascents"}
+              value={data?.correlation != null ? data.correlation.toFixed(2) : "—"}
+              sub={data?.correlation != null ? "aim for 0.4 to 0.7" : "needs 5 ascents"}
             />
-            <Stat label="Confidence when clean" value={data.avg_confidence_when_tier01 != null ? String(data.avg_confidence_when_tier01) : "—"} hint="T0–T1, higher is better" />
-            <Stat label="Confidence when stuck" value={data.avg_confidence_when_tier34 != null ? String(data.avg_confidence_when_tier34) : "—"} hint="T3–T4, lower is better" />
+            <StatCard loading={!data} label="Confidence when clean" value={data?.avg_confidence_when_tier01 != null ? String(data.avg_confidence_when_tier01) : "—"} sub="T0–T1, higher is better" />
+            <StatCard loading={!data} label="Confidence when stuck" value={data?.avg_confidence_when_tier34 != null ? String(data.avg_confidence_when_tier34) : "—"} sub="T3–T4, lower is better" />
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-4 items-start">
             <section className="rounded-lg border border-line bg-white overflow-hidden">
               <div className="flex items-center px-4 h-10 border-b border-line bg-[#FBFBFC]" title="Each cell counts ascents. Outlined cells are where a well-calibrated guess lands.">
                 <h2 className="text-[13px] font-semibold">Confidence vs tier</h2>
-                <span className="ml-auto text-[12px] text-ink-muted">{data.points.length} ascents</span>
+                {data
+                  ? <span className="ml-auto text-[12px] text-ink-muted">{data.points.length} ascents</span>
+                  : <BoneText className="ml-auto w-16 text-[12px]" />}
               </div>
-              <div className="p-4"><Grid points={data.points} /></div>
+              {/* While loading, the empty grid pulses in place of the counts. */}
+              <div className={`p-4 ${data ? "" : "skeleton-pulse"}`} aria-busy={!data}><Grid points={data?.points ?? []} /></div>
             </section>
 
             <section className="rounded-lg border border-line bg-white overflow-hidden">
               <div className="flex items-center px-4 h-10 border-b border-line bg-[#FBFBFC]">
                 <h2 className="text-[13px] font-semibold">Recent</h2>
               </div>
+              {!data ? (
+                <Loading label="Loading recent ascents" className="max-h-[340px] overflow-hidden">
+                  {Array.from({ length: 9 }, (_, i) => (
+                    <div key={i} className={RECENT_ROW}>
+                      <BoneText className="w-6 text-[12px]" />
+                      <span className="text-ink-muted/50">→</span>
+                      <Bone className="h-[22px] w-7 rounded-md" />
+                      <BoneText className="flex-1" w={boneWidth(i)} />
+                    </div>
+                  ))}
+                </Loading>
+              ) : (
               <ul className="max-h-[340px] overflow-auto">
                 {data.points.slice(0, 12).map((p) => (
-                  <li key={p.attempt_id} className="flex items-center gap-3 px-4 py-2 border-b border-line/70 last:border-0 text-[14px]">
+                  <li key={p.attempt_id} className={RECENT_ROW}>
                     <span className="mono text-[12px] text-ink-muted w-6" title="Confidence before">{p.confidence_before}</span>
                     <span className="text-ink-muted">→</span>
                     <TierBadge tier={p.tier_reached} size="xs" />
@@ -118,6 +122,7 @@ export default function CalibrationPage() {
                   </li>
                 ))}
               </ul>
+              )}
             </section>
           </div>
         </>

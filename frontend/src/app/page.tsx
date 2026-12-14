@@ -7,7 +7,8 @@ import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 import ApiErrorBanner from "@/components/ui/ApiErrorBanner";
-import { SkeletonBox, SkeletonList, SkeletonLine } from "@/components/ui/Skeleton";
+import { Bone, BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
+import StatCard from "@/components/ui/StatCard";
 import DailyMotivation from "@/components/motivation/DailyMotivation";
 import ActivityPanel from "@/components/activity/ActivityPanel";
 import Card from "@/components/ui/Card";
@@ -23,13 +24,23 @@ function greeting() {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
-function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: string }) {
+/** One row of the Due and Recent lists; RowBones draws the same row while loading. */
+const ROW = "flex items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0";
+const LIST_ROWS = 6;
+
+function RowBones({ label, trailing }: { label: string; trailing: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-line bg-white px-4 py-3">
-      <div className="text-[12px] text-ink-muted">{label}</div>
-      <div className="text-[22px] font-bold leading-tight mt-0.5 truncate">{value}</div>
-      {sub && <div className="text-[12px] text-ink-muted truncate">{sub}</div>}
-    </div>
+    <Loading label={label}>
+      {Array.from({ length: LIST_ROWS }, (_, i) => (
+        <div key={i} className={ROW}>
+          <div className="flex-1 min-w-0">
+            <BoneText className="text-[14px] font-medium" w={boneWidth(i, 40, 40)} />
+            <BoneText className="text-[12px]" w={boneWidth(i + 2, 20, 20)} />
+          </div>
+          {trailing}
+        </div>
+      ))}
+    </Loading>
   );
 }
 
@@ -42,7 +53,7 @@ export default function Dashboard() {
   const redo = redoData ?? [];
   const patterns = patternsData ?? [];
   const allAttempts = attemptsAll ?? [];
-  const attempts = allAttempts.slice(0, 6);
+  const attempts = allAttempts.slice(0, LIST_ROWS);
   const masteredCount = (masteryData ?? []).filter((m) => m.mastered).length;
 
   const loading = redoLoading || patLoading || attLoading;
@@ -56,19 +67,7 @@ export default function Dashboard() {
   const avgSolve = solveTimes.length ? solveTimes.reduce((a, b) => a + b, 0) / solveTimes.length : null;
   const name = user?.display_name || "";
 
-  if (loading) return (
-    <div className="space-y-6">
-      <SkeletonLine w="30%" className="h-7" />
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {[0, 1, 2, 3].map((i) => <SkeletonBox key={i} className="h-[76px]" />)}
-      </div>
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">
-        <div className="rounded-lg border border-line bg-white p-4"><SkeletonList rows={4} /></div>
-        <div className="rounded-lg border border-line bg-white p-4"><SkeletonList rows={4} /></div>
-      </div>
-    </div>
-  );
-  if (error) return <ApiErrorBanner error={error} onRetry={refetchAll} />;
+  if (error && !loading) return <ApiErrorBanner error={error} onRetry={refetchAll} />;
 
   return (
     <div className="space-y-5">
@@ -84,23 +83,25 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <Stat label="Due today" value={dueToday.length} sub={`${redo.length} in queue`} />
-        <Stat label="Mastered" value={masteredCount} sub={`${(masteryData ?? []).length - masteredCount} in progress`} />
-        <Stat label="Ascents" value={allAttempts.length} sub={avgSolve != null ? `avg solve ${minutes(avgSolve)}` : undefined} />
-        <Stat label="Most faded" value={<span className="text-[16px]">{faded?.pattern || "—"}</span>} sub={faded ? `${Math.round(faded.tier_0_1_rate * 100)}% clean` : undefined} />
+        <StatCard loading={loading} label="Due today" value={dueToday.length} sub={`${redo.length} in queue`} />
+        <StatCard loading={loading} label="Mastered" value={masteredCount} sub={`${(masteryData ?? []).length - masteredCount} in progress`} />
+        <StatCard loading={loading} label="Ascents" value={allAttempts.length} sub={avgSolve != null ? `avg solve ${minutes(avgSolve)}` : undefined} />
+        <StatCard loading={loading} label="Most faded" value={<span className="text-[16px]">{faded?.pattern || "—"}</span>} sub={faded ? `${Math.round(faded.tier_0_1_rate * 100)}% clean` : undefined} />
       </div>
 
-      <ActivityPanel attempts={allAttempts} />
+      <ActivityPanel attempts={attLoading ? undefined : allAttempts} />
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">
         <Card title="Due" icon={ListChecks} action={<Link href="/redo" className="text-[13px] text-ink-muted hover:text-accent">Open queue →</Link>}>
-          {redo.length === 0 ? (
+          {loading ? (
+            <RowBones label="Loading the queue" trailing={<><span className="inline-flex items-center gap-2"><Bone className="h-1.5 w-14 rounded-full" /><BoneText className="text-[11px] w-9" /></span><BoneText className="text-[12px] w-14" /><Bone className="h-[22px] w-7 rounded-md" /></>} />
+          ) : redo.length === 0 ? (
             <EmptyIcon kind="queue" label="Queue empty" />
           ) : (
             <ul>
-              {redo.slice(0, 6).map((r) => (
+              {redo.slice(0, LIST_ROWS).map((r) => (
                 <li key={r.id}>
-                  <Link href={`/problems/${r.problem_id}/review?attempt_id=${r.attempt_id}`} className="flex items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0 hover:bg-paper">
+                  <Link href={`/problems/${r.problem_id}/review?attempt_id=${r.attempt_id}`} className={`${ROW} hover:bg-paper`}>
                     <div className="flex-1 min-w-0">
                       <div className="text-[14px] font-medium truncate">{r.problem_title}</div>
                       <div className="text-[12px] text-ink-muted truncate">{(r.patterns || [])[0] || r.difficulty || ""}</div>
@@ -118,13 +119,15 @@ export default function Dashboard() {
         </Card>
 
         <Card title="Recent ascents" icon={History} action={<Link href="/problems" className="text-[13px] text-ink-muted hover:text-accent">All problems →</Link>}>
-          {attempts.length === 0 ? (
+          {loading ? (
+            <RowBones label="Loading recent ascents" trailing={<Bone className="h-[22px] w-7 rounded-md" />} />
+          ) : attempts.length === 0 ? (
             <EmptyIcon kind="attempts" label="No ascents yet" />
           ) : (
             <ul>
               {attempts.map((a) => (
                 <li key={a.id}>
-                  <Link href={`/problems?problem=${a.problem_id}`} className="flex items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0 hover:bg-paper">
+                  <Link href={`/problems?problem=${a.problem_id}`} className={`${ROW} hover:bg-paper`}>
                     <div className="flex-1 min-w-0">
                       <div className="text-[14px] font-medium truncate">{a.problem_title || `Problem #${a.problem_id}`}</div>
                       <div className="text-[12px] text-ink-muted">

@@ -67,7 +67,7 @@ function SessionInner() {
   const problems = useMemo(() => problemsData?.pages.flatMap((page: Problem[]) => page) ?? [], [problemsData]);
   const createAttemptMut = useCreateAttempt();
 
-  const { selected, hydrated: selectionHydrated, selectProblem, clearSelection } = useProblemSelection({
+  const { selected, hydrated: selectionHydrated, selecting, selectProblem, clearSelection } = useProblemSelection({
     problems,
     draftHydrated,
     draftSelectedId: draft.selectedId,
@@ -216,6 +216,7 @@ function SessionInner() {
   const problemPanel = (
     <ProblemPanel
       selected={selected}
+      selecting={selecting}
       onBack={clearSelection}
       tabs={tabs}
       mode={activeTab}
