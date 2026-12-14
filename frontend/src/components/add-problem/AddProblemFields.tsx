@@ -116,15 +116,15 @@ export default function AddProblemFields({
               }`}
             />
             <button
-                type="button"
-                onClick={onFetch}
-                disabled={fetchState === "loading"}
-                title="Read the problem from its page"
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line-strong px-3 py-2 text-[13px] font-medium text-ink hover:border-[#E8590C] hover:text-[#E8590C] disabled:opacity-60"
-              >
-                {fetchState === "loading" ? <Spinner size={14} label="Fetching" /> : <DownloadCloud className="h-3.5 w-3.5" />}
-                Fetch
-              </button>
+              type="button"
+              onClick={onFetch}
+              disabled={fetchState === "loading"}
+              title="Read the problem from its page"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line-strong px-3 py-2 text-[13px] font-medium text-ink hover:border-[#E8590C] hover:text-[#E8590C] disabled:opacity-60"
+            >
+              {fetchState === "loading" ? <Spinner size={14} label="Fetching" /> : <DownloadCloud className="h-3.5 w-3.5" />}
+              Fetch
+            </button>
           </div>
           {errors.url && <p className="text-xs text-red-600 mt-1">{errors.url}</p>}
           {!errors.url && fetchState === "loading" && (
