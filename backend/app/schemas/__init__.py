@@ -23,7 +23,7 @@ from .attempt import (
     ThinkingEntry,
 )
 from .redo import RedoOut, RedoQueueItem, SnoozeRequest
-from .stats import ActivityDay, ActivityOut, CalibrationPoint, CalibrationStats, MapRing, PatternStat
+from .stats import ActivityDay, ActivityOut, CalibrationPoint, CalibrationStats, MapRing, PatternStat, StreakOut
 from .toolbox import (
     ToolboxAttemptCreate,
     ToolboxAttemptOut,
@@ -64,6 +64,7 @@ __all__ = [
     "RedoQueueItem",
     "SnoozeRequest",
     "PatternStat",
+    "StreakOut",
     "MapRing",
     "CalibrationPoint",
     "CalibrationStats",

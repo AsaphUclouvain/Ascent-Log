@@ -17,6 +17,7 @@ import { RedoLockToast } from "@/components/session/RedoLockToast";
 import { useSessionDraft, readDraftUrlOverrides } from "@/hooks/useSessionDraft";
 import { useMarkdownImages } from "@/hooks/useMarkdownImages";
 import { useSessionTimer } from "@/hooks/useSessionTimer";
+import { usePracticeDay } from "@/hooks/usePracticeDay";
 import { useProblemSelection } from "@/hooks/useProblemSelection";
 import { useScrollRestoration } from "@/hooks/useScrollRestoration";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
@@ -110,6 +111,8 @@ function SessionInner() {
 
   useScrollRestoration(selected?.id ?? null, ready, !!done);
   useSessionTimer(draft.phase, (field) => patch((d) => ({ [field]: d[field] + 1 })));
+  // Starting the timer on a problem counts today toward the streak, solved or not.
+  usePracticeDay(draft.phase !== "idle" && !!selected);
 
   const isDesktop = useMediaQuery("(min-width: 1024px)", true);
 

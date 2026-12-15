@@ -1,6 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useRedoQueue, usePatternStats, useAttempts, useMastery } from "@/lib/queries";
+import { useRedoQueue, usePatternStats, useAttempts, useMastery, useStreak } from "@/lib/queries";
+import { userTimeZone } from "@/lib/activity";
+import type { Streak } from "@/lib/api";
 import { localDateString, shortDate } from "@/lib/dates";
 import { useAuth } from "@/components/layout/AuthProvider";
 import TierBadge from "@/components/ui/TierBadge";
@@ -23,6 +25,20 @@ function greeting() {
   const h = new Date().getHours();
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
+
+function days(n: number) {
+  return `${n} ${n === 1 ? "day" : "days"}`;
+}
+
+/** The line under the streak: whether today already counts, and the best run. */
+function streakSub(s: Streak) {
+  if (s.best === 0) return "Any session counts";
+  if (s.today_counted) return `Today counts · best ${days(s.best)}`;
+  if (s.current > 0) return `Not yet today · best ${days(s.best)}`;
+  return `Best ${days(s.best)}`;
+}
+
+const STREAK_HELP = "Days in a row you worked on a problem: a logged attempt, solved or not, or a session you started. A day not over yet never breaks it.";
 
 /** One row of the Due and Recent lists; RowBones draws the same row while loading. */
 const ROW = "flex items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0";
@@ -50,6 +66,7 @@ export default function Dashboard() {
   const { data: patternsData, isLoading: patLoading, error: patError, refetch: refetchPat } = usePatternStats();
   const { data: attemptsAll, isLoading: attLoading, error: attError, refetch: refetchAtt } = useAttempts();
   const { data: masteryData } = useMastery();
+  const { data: streak, isLoading: streakLoading } = useStreak(userTimeZone());
   const redo = redoData ?? [];
   const patterns = patternsData ?? [];
   const allAttempts = attemptsAll ?? [];
@@ -82,11 +99,20 @@ export default function Dashboard() {
         </Link>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <StatCard loading={loading} label="Due today" value={dueToday.length} sub={loading ? undefined : `${redo.length} in queue`} />
         <StatCard loading={loading} label="Mastered" value={masteredCount} sub={loading ? undefined : `${(masteryData ?? []).length - masteredCount} in progress`} />
         <StatCard loading={loading} label="Ascents" value={allAttempts.length} sub={avgSolve != null ? `avg solve ${minutes(avgSolve)}` : undefined} />
         <StatCard loading={loading} label="Most faded" value={<span className="text-[16px]">{faded?.pattern || "—"}</span>} sub={faded ? `${Math.round(faded.tier_0_1_rate * 100)}% clean` : undefined} />
+        {/* Full width under the 2×2 grid on phones and tablets, a fifth column on desktop. */}
+        <StatCard
+          className="col-span-2 lg:col-span-1"
+          loading={streakLoading}
+          label="Streak"
+          value={days(streak?.current ?? 0)}
+          sub={streak ? streakSub(streak) : undefined}
+          title={STREAK_HELP}
+        />
       </div>
 
       <ActivityPanel attempts={attLoading ? undefined : allAttempts} />

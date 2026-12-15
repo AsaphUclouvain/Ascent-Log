@@ -84,6 +84,8 @@ Two clocks run **independently** per attempt:
 
 Wrong-answer / TLE → exactly **2 debug attempts (~5 min each)** before Tier 4. Tier 4 soft **20-min cap** → “unresolved — revisit tomorrow” is first-class, not failure. Missed days **shift forward**, never reset. **No streak-shaming UI.**
 
+**Practice streak:** the Logbook shows how many days in a row you worked on a problem: a logged attempt with any outcome, or a session you started (pressing Start). Solving is not required and there is no minimum time. A day that is not over yet never shows the streak as broken (`GET /stats/streak`, decision 54).
+
 ---
 
 ## Data model
@@ -186,5 +188,5 @@ LeetCodeDataBase/
 4. Approach diff
 5. Pattern radar + calibration
 
-*No streak flames, XP, badges — only deliberate practice.*
+*No streak flames, XP, badges — only deliberate practice. The one streak counts days worked, not solves.*
 # Ascent-Log

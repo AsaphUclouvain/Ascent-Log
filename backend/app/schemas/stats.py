@@ -63,6 +63,16 @@ class ActivityOut(BaseModel):
     first_day: Optional[date] = None  # the user's first logged day ever, for the year picker
 
 
+class StreakOut(BaseModel):
+    """The practice streak in the user's time zone (services/streak.py): days with
+    a logged attempt (any outcome) or a session started."""
+
+    current: int
+    best: int
+    today_counted: bool
+    last_day: Optional[date] = None
+
+
 class CalibrationPoint(BaseModel):
     attempt_id: int
     problem_id: int

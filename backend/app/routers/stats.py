@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from typing import List, Optional
 from datetime import date, datetime, timezone
 from collections import defaultdict
@@ -12,6 +13,7 @@ from ..core import groups as group_rules
 from ..services.mastery import compute_mastery
 from ..services.mastery_map import RING_COUNT, average_peak_weight, position
 from ..services import activity as activity_service
+from ..services.streak import compute_streak
 
 router = APIRouter(prefix="/stats", tags=["stats"])
 
@@ -467,3 +469,56 @@ def activity(
         first_day=activity_service.local_day(first, zone) if first else None,
         **summary.__dict__,
     )
+
+
+# --- practice streak ---------------------------------------------------------
+
+def _streak_out(db: Session, user: models.User, zone) -> schemas.StreakOut:
+    """Days with a logged attempt (any outcome) or a started session, on the
+    user's calendar, folded into the current and best streak."""
+    attempt_days = {
+        activity_service.local_day(at, zone)
+        for (at,) in db.query(models.Attempt.attempted_at).filter(models.Attempt.user_id == user.id)
+        if at is not None
+    }
+    session_days = {
+        day for (day,) in db.query(models.PracticeDay.day).filter(models.PracticeDay.user_id == user.id)
+    }
+    today = datetime.now(zone).date()
+    return schemas.StreakOut(**compute_streak(attempt_days | session_days, today).__dict__)
+
+
+@router.get("/streak", response_model=schemas.StreakOut)
+def streak(
+    tz: Optional[str] = Query(None, description="IANA time zone of the user; UTC if missing"),
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """The signed-in user's practice streak: consecutive days with a logged
+    attempt, solved or not, or a session started."""
+    return _streak_out(db, user, activity_service.resolve_zone(tz))
+
+
+@router.post("/practice-days", response_model=schemas.StreakOut)
+def mark_practice_day(
+    tz: Optional[str] = Query(None, description="IANA time zone of the user; UTC if missing"),
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """Today, in the user's zone, counts toward the streak: the user started work
+    in a session. Trust-based, no minimum time. Calling it again the same day
+    changes nothing. Returns the streak after the mark."""
+    zone = activity_service.resolve_zone(tz)
+    today = datetime.now(zone).date()
+    exists = (
+        db.query(models.PracticeDay.id)
+        .filter(models.PracticeDay.user_id == user.id, models.PracticeDay.day == today)
+        .first()
+    )
+    if not exists:
+        db.add(models.PracticeDay(user_id=user.id, day=today))
+        try:
+            db.commit()
+        except IntegrityError:  # the same day marked by a second tab at the same moment
+            db.rollback()
+    return _streak_out(db, user, zone)

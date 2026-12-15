@@ -10,14 +10,17 @@ const SUB = "text-[12px] text-ink-muted";
  * the line under it stays when it is known text, else it is a bone too, so the
  * card does not resize when the number arrives.
  */
-export default function StatCard({ label, value, sub, loading = false }: {
+export default function StatCard({ label, value, sub, loading = false, title, className = "" }: {
   label: string;
   value?: ReactNode;
   sub?: ReactNode;
   loading?: boolean;
+  /** Hover text that says what the figure counts. */
+  title?: string;
+  className?: string;
 }) {
   return (
-    <div className="rounded-lg border border-line bg-white px-4 py-3">
+    <div className={`rounded-lg border border-line bg-white px-4 py-3 ${className}`} title={title}>
       <div className="text-[12px] text-ink-muted">{label}</div>
       {loading
         ? <BoneText className={VALUE} w="40%" />

@@ -211,6 +211,15 @@ export type Activity = {
   first_day?: string | null;
 };
 
+/** The practice streak (GET /stats/streak): consecutive days with a logged attempt, solved or not, or a session started. */
+export type Streak = {
+  current: number;
+  best: number;
+  /** Today already counts. When false, `current` is the run that ended yesterday, still unbroken. */
+  today_counted: boolean;
+  last_day?: string | null;
+};
+
 export type PatternStat = {
   pattern: string;
   total_attempts: number;
@@ -374,6 +383,9 @@ export const api = {
   },
   activity: (start: string, end: string, tz: string) =>
     req<Activity>(`/stats/activity?start=${start}&end=${end}&tz=${encodeURIComponent(tz)}`),
+  streak: (tz: string) => req<Streak>(`/stats/streak?tz=${encodeURIComponent(tz)}`),
+  /** Today counts toward the streak: the user started work in a session. Same day again changes nothing. */
+  markPracticeDay: (tz: string) => req<Streak>(`/stats/practice-days?tz=${encodeURIComponent(tz)}`, { method: "POST" }),
   calibration: (group?: string) => {
     const qs = group ? `?group=${encodeURIComponent(group)}` : "";
     return req<Calibration>(`/stats/calibration${qs}`);

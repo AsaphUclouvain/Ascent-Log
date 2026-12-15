@@ -547,3 +547,37 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Checking the slug against titles** ("two-sum" vs "Two Sum"): the root link already covers the same problem; a slug-to-title guess adds false matches.
 - **A unique index on title:** two sources can legitimately share a title after an admin decides so, and old data may already hold duplicates that would block the migration; the check is in Add, where the user can act on it.
 - **Overwriting the first of several matches:** silently leaves a duplicate.
+
+## Toolbox hidden, practice streak (December 15)
+
+### 53. The unfinished Toolbox stays in the code but has no route and no link
+
+**What.** The Toolbox link is gone from the nav (desktop and the phone drawer share one list in `components/ui/Nav.tsx`), and its pages moved from `app/toolbox` to `app/_toolbox`. A folder starting with `_` is private in the Next.js app router, so `/toolbox` and `/toolbox/<topic>` now answer 404, while the pages still type-check and lint with the rest of the app. The API (`/toolbox/*`), the model and the data are unchanged. `app/_toolbox/README.md` says how to bring it back: rename the folder and add the link.
+**Why.** The Toolbox is not ready for users. Hiding the link alone would leave the pages reachable by URL; deleting them would throw the work away.
+**Rejected.**
+- **Only removing the nav link:** the pages would still be served to anyone with the URL.
+- **A feature flag:** more code for one switch that only the developer flips; renaming the folder is the switch.
+- **Deleting the pages and keeping them in git history:** harder to pick up again, and they would stop being type-checked as the shared components change.
+- **Unregistering the backend router too:** nothing links to it, and keeping it keeps its tests running, so the Toolbox still works when it comes back.
+
+### 54. A practice streak counts every day you worked on a problem, solved or not
+
+**What.** A day counts toward the streak when the user logged an attempt that day with any outcome (solved, unresolved or gave up), or started work in a session: pressing Start on a problem (the session timer running) marks the day. It is trust-based: no minimum time, no check of what was typed. Days are the user's own calendar days, like the activity dashboard (decision 37).
+- **Backend:** `practice_days` (one row per user and day, migration `20261215_practice_days`) holds the session days. `services/streak.py` (`compute_streak`) folds the attempt days and the session days into the current run and the best run. `GET /stats/streak?tz=` returns `{current, best, today_counted, last_day}`; `POST /stats/practice-days?tz=` marks today (a second mark the same day changes nothing, also from two tabs at once) and returns the new streak.
+- **Today not counted yet does not break the streak:** until the day is over, the current streak is the run that ended yesterday. A missed full day starts it again at 0; the best run stays.
+- **Frontend:** `hooks/usePracticeDay.ts` marks the day once per page the first time the session timer runs on a selected problem, including a problem whose redo is not due yet (it can be practised, not logged). The Logbook gets a fifth figure card, "Streak": the current run in days, and under it "Today counts · best N days", "Not yet today · best N days", "Best N days" once a run ended, or "Any session counts" before the first one. It sits last: a fifth column on desktop, full width under the 2×2 cards on tablets and phones. Logging an attempt refreshes it.
+- **The heatmap and calendar still count logged attempts only.** A day with a started session but no logged attempt counts for the streak and stays blank on the heatmap.
+**Why.** The app is for coming back to problems and checking whether the learning lasted, without judging a failed attempt. A streak that only counted solves would reward picking easy problems and punish an honest "unresolved". Counting the day you sat down and worked shows consistency, which is what a streak is for. This is the softer streak decision 37 left for later: it is a figure among the others, not a headline, and an unfinished day never shows as broken.
+**Rejected.**
+- **Counting solved attempts only:** the opposite of the app's purpose, as above.
+- **A minimum time or a check that real work was done:** the user's choice is trust-based; policing it would add rules and false misses for nothing.
+- **Marking the day when the Session page opens:** opening a page is not working on a problem; pressing Start is the smallest step that is.
+- **Counting the day on the client only (local storage):** the streak would differ between the phone and the computer.
+- **Adding session days to the heatmap:** the heatmap's shades are attempts per day; a day with no attempt has no count to shade.
+- **Rest days or a grace day that keep a streak alive:** not asked for; the best run stays visible, so a missed day costs nothing that was earned.
+
+### 55. A test keeps the migration history to one head
+
+**What.** `backend/tests/test_migrations.py` fails when Alembic has more than one head.
+**Why.** Render runs `alembic upgrade head` on every deploy, and that command fails with two heads. Several branches were adding migrations on the same parent at once (`20261215_practice_days` here, the walkthrough's `20261215_attempt_code_links`); the backend tests build the schema with `create_all`, so nothing caught it before a deploy. When the test fails after a merge, point the newer migration's `down_revision` at the other head.
+**Rejected.** A merge migration for every collision: an empty revision each time, where re-pointing one line keeps the history straight.

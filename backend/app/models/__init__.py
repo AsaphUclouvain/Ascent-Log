@@ -7,6 +7,7 @@ from .sync import SyncState
 from .image import MarkdownImage
 from .user import User, UserSession
 from .map_progress import PatternMapProgress
+from .practice_day import PracticeDay
 
 __all__ = [
     "Difficulty",
@@ -25,4 +26,5 @@ __all__ = [
     "User",
     "UserSession",
     "PatternMapProgress",
+    "PracticeDay",
 ]

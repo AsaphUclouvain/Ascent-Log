@@ -6,13 +6,14 @@ import { useAuth } from "@/components/layout/AuthProvider";
 import Logo, { LogoMark } from "@/components/ui/Logo";
 
 // Manual entry lives under Problems ("+ Add problem"); Mastery map and
-// Calibration share the Insights tab.
+// Calibration share the Insights tab. The Toolbox is unfinished: its pages sit in
+// app/_toolbox (a private folder, so Next serves no route) and it has no link here
+// until it is ready (DECISIONS 51).
 const links = [
   { href: "/", label: "Logbook", match: ["/"] },
   { href: "/session", label: "Session", match: ["/session"] },
   { href: "/redo", label: "Redo", match: ["/redo"] },
   { href: "/problems", label: "Problems", match: ["/problems", "/manual-entry"] },
-  { href: "/toolbox", label: "Toolbox", match: ["/toolbox"] },
   { href: "/patterns", label: "Insights", match: ["/patterns", "/calibration"] },
 ];
 

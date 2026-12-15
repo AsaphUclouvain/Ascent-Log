@@ -11,6 +11,7 @@ export const qk = {
   patternStats: () => ["patternStats"] as const,
   calibration: () => ["calibration"] as const,
   activity: (start: string, end: string, tz: string) => ["activity", start, end, tz] as const,
+  streak: (tz: string) => ["streak", tz] as const,
   health: () => ["health"] as const,
 };
 
@@ -105,6 +106,7 @@ export function useCreateAttempt() {
       qc.invalidateQueries({ queryKey: ["redoLock"] });
       qc.invalidateQueries({ queryKey: ["problemHistory"] });
       qc.invalidateQueries({ queryKey: ["activity"] });
+      qc.invalidateQueries({ queryKey: ["streak"] });
     },
   });
 }
@@ -194,6 +196,17 @@ export function useActivity(start: string, end: string, tz: string) {
     queryFn: () => api.activity(start, end, tz),
     placeholderData: keepPreviousData,
     staleTime: 60_000,
+  });
+}
+export function useStreak(tz: string) {
+  return useQuery({ queryKey: qk.streak(tz), queryFn: () => api.streak(tz), staleTime: 60_000 });
+}
+/** Marks today as a practice day; the answer is the new streak, so the cache takes it as is. */
+export function useMarkPracticeDay() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (tz: string) => api.markPracticeDay(tz),
+    onSuccess: (streak, tz) => qc.setQueryData(qk.streak(tz), streak),
   });
 }
 export function usePatternStats(group?: string) {
