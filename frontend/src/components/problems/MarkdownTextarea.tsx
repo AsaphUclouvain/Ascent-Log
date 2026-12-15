@@ -3,8 +3,9 @@
 import { useState, useRef, useCallback, useEffect, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 import {
   Bold, Italic, Strikethrough, Code, SquareCode, Link, ImagePlus, List, Heading2,
-  Ellipsis, ListOrdered, ListTodo, Quote, Table, Minus, PenLine, Eye, Columns2,
+  Ellipsis, ListOrdered, ListTodo, Quote, Table, Minus, PenLine, Eye, Columns2, Shapes,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Markdown from "@/components/markdown/Markdown";
 import type { MarkdownImageController } from "@/hooks/useMarkdownImages";
 import { CODE_BLOCK_LANGUAGES, languageLabel, resolveLanguage } from "@/lib/highlight";
@@ -13,6 +14,9 @@ import {
   type Edit, type InlineMark, type LineMark, type BlockKind,
 } from "@/lib/markdownEditing";
 import Spinner from "@/components/ui/Spinner";
+
+// Loaded on first use, so the editor does not carry the sketch code.
+const SketchDialog = dynamic(() => import("@/components/sketch/SketchDialog"), { ssr: false });
 
 type TabView = "editor" | "preview" | "splitted";
 type Menu = "code" | "more" | null;
@@ -64,6 +68,8 @@ export default function MarkdownTextarea({
   const toolbarRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<TabView>("editor");
   const [menu, setMenu] = useState<Menu>(null);
+  const [sketching, setSketching] = useState(false);
+  const sketchAtRef = useRef({ start: 0, end: 0 });
   const { addImage, loading: uploadingImage, error: imageError, resolveSrc } = imageController;
 
   const valueRef = useRef(value);
@@ -112,30 +118,44 @@ export default function MarkdownTextarea({
   const codeBlock = (lang: string) => run((t, s, e) => insertCodeBlock(t, s, e, lang));
   const link = () => run(insertLink);
 
+  /** The current selection, read before a dialog or file picker takes the focus. */
+  const selection = useCallback(() => {
+    const el = ref.current;
+    return { start: el?.selectionStart ?? valueRef.current.length, end: el?.selectionEnd ?? valueRef.current.length };
+  }, []);
+
+  /** Caches an image and puts its markdown on its own line where the selection was. */
+  const insertImage = useCallback(async (file: File, at: { start: number; end: number }, width?: number) => {
+    const image = await addImage(file);
+    const displayWidth = width ?? (image.width ? Math.min(image.width, 640) : 640);
+    const snippet = `![${image.alt}](${image.token} =${displayWidth})`;
+    run((text) => {
+      const before = text.slice(0, at.start);
+      const after = text.slice(at.end);
+      const prefix = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
+      const insertion = `${prefix}${snippet}\n`;
+      const pos = at.start + insertion.length;
+      return { value: before + insertion + after, start: pos, end: pos };
+    });
+    if (view === "preview") setView("editor");
+  }, [addImage, run, view]);
+
   const handleImageSelected = useCallback(async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    const el = ref.current;
-    const start = el?.selectionStart ?? valueRef.current.length;
-    const end = el?.selectionEnd ?? valueRef.current.length;
     try {
-      const image = await addImage(file);
-      const displayWidth = image.width ? Math.min(image.width, 640) : 640;
-      const snippet = `![${image.alt}](${image.token} =${displayWidth})`;
-      run((text) => {
-        const before = text.slice(0, start);
-        const after = text.slice(end);
-        const prefix = before.length > 0 && !before.endsWith("\n") ? "\n" : "";
-        const insertion = `${prefix}${snippet}\n`;
-        const pos = start + insertion.length;
-        return { value: before + insertion + after, start: pos, end: pos };
-      });
-      if (view === "preview") setView("editor");
+      await insertImage(file, selection());
     } catch {
       return;
     }
-  }, [addImage, run, view]);
+  }, [insertImage, selection]);
+
+  const openSketch = () => {
+    sketchAtRef.current = selection();
+    setMenu(null);
+    setSketching(true);
+  };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && !e.metaKey && !e.ctrlKey) {
@@ -221,6 +241,17 @@ export default function MarkdownTextarea({
               ? <Spinner size={12} label="Uploading image" />
               : <ImagePlus size={14} />}
           </button>
+          <button
+            type="button"
+            className={btn}
+            title="Quick sketch: draw a tree or an array and insert it as an image"
+            aria-label="Quick sketch"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={openSketch}
+            disabled={uploadingImage}
+          >
+            <Shapes size={14} />
+          </button>
           <Divider />
           <button type="button" className={btn} disabled={!editing} title="Bulleted list" onMouseDown={(e) => e.preventDefault()} onClick={() => line("ul")}><List size={14} /></button>
           <div className="relative">
@@ -293,6 +324,12 @@ export default function MarkdownTextarea({
           {textarea}
           {preview}
         </div>
+      )}
+      {sketching && (
+        <SketchDialog
+          onInsert={(file, width) => insertImage(file, sketchAtRef.current, width)}
+          onClose={() => setSketching(false)}
+        />
       )}
     </div>
   );
