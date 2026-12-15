@@ -131,7 +131,7 @@ def _map_fields(db: Session, user, filter_key: str, problems, attempts) -> dict:
 
 @router.get("/patterns", response_model=List[schemas.PatternStat])
 def pattern_stats(
-    group_slug: str = Query("neetcode-150", alias="group", description="Filter by group: all, neetcode-150, blind-75, all-sql or manual-entries; default neetcode-150"),
+    group_slug: str = Query("neetcode-150", alias="group", description="Filter: all or a group, except all-sql and manual-entries (group_rules.NOT_ON_MAP); default neetcode-150"),
     db: Session = Depends(get_db),
     user: models.User = Depends(get_current_user),
 ):
@@ -148,12 +148,21 @@ def pattern_stats(
     """
     # resolve the group filter (all or one group)
     group_slug = group_rules.normalize_slug(group_slug)
-    problems = group_rules.filter_by_group(db.query(models.Problem), db, user, group_slug).all()
+    if group_slug in group_rules.NOT_ON_MAP:
+        raise HTTPException(422, f"The mastery map has no {group_slug} filter")
+    q = db.query(models.Problem)
+    if group_slug == group_rules.ALL:
+        # All = this user's catalogue, not every user's manual entries, and
+        # without SQL problems, which have no patterns (decision 82).
+        sql = group_rules.problem_ids_for_group(db, user, group_rules.ALL_SQL)
+        q = q.filter(group_rules.in_users_catalogue(db, user), ~models.Problem.id.in_(sql))
+    problems = group_rules.filter_by_group(q, db, user, group_slug).all()
     pids = [p.id for p in problems]
-    attempts_q = db.query(models.Attempt).filter(models.Attempt.user_id == user.id)
-    if group_slug != group_rules.ALL:
-        attempts_q = attempts_q.filter(models.Attempt.problem_id.in_(pids)) if pids else attempts_q.filter(False)
-    attempts = attempts_q.all()
+    attempts = (
+        db.query(models.Attempt)
+        .filter(models.Attempt.user_id == user.id, models.Attempt.problem_id.in_(pids))
+        .all()
+    )
 
     # map problem_id -> patterns
     problem_patterns = {p.id: (p.patterns or []) for p in problems}
@@ -464,11 +473,21 @@ def activity(
         .filter(models.Attempt.user_id == user.id)
         .scalar()
     )
+    totals = dict(
+        db.query(models.Problem.difficulty, func.count(models.Problem.id))
+        .filter(group_rules.in_users_catalogue(db, user))
+        .group_by(models.Problem.difficulty)
+        .all()
+    )
     return schemas.ActivityOut(
         start=start,
         end=end,
         tz=zone.key,
         first_day=activity_service.local_day(first, zone) if first else None,
+        # A solved problem outside the catalogue still counts, so solved <= total.
+        total_by_difficulty={
+            d: max(totals.get(d, 0), summary.solved_by_difficulty.get(d, 0)) for d in activity_service.DIFFICULTIES
+        },
         **summary.__dict__,
     )
 

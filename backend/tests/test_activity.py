@@ -117,3 +117,48 @@ def test_summary_counts_a_problem_once_and_skips_out_of_range():
     assert s.tiers == [1, 0, 0, 1, 0]
     assert s.unresolved == 1
     assert [d["day"] for d in s.days] == [date(2026, 3, 1), date(2026, 3, 9)]
+
+
+def _member(pid, slug, user_id=None):
+    db = TestingSessionLocal()
+    try:
+        g = db.query(models.Group).filter(models.Group.slug == slug).first()
+        if g is None:
+            g = models.Group(slug=slug, name=slug)
+            db.add(g)
+            db.flush()
+        db.add(models.GroupMembership(problem_id=pid, group_id=g.id, user_id=user_id))
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_solved_bars_count_against_the_users_catalogue():
+    """One easy solve no longer fills the Easy bar: the bar is solved out of
+    the easy problems the user can work through (D81). Another user's manual
+    entry isn't in this user's catalogue."""
+    _clear()
+    me = client.get("/auth/me").json()["id"]
+    easy = [_problem(f"Catalogue easy {i}", "Easy") for i in range(4)]
+    medium = _problem("Catalogue medium", "Medium")
+    for pid in easy[:3] + [medium]:
+        _member(pid, "neetcode-150")
+    _member(easy[3], "manual-entries", user_id=me)          # my own entry counts
+    theirs = _problem("Someone else's easy", "Easy")
+    db = TestingSessionLocal()
+    try:
+        other = models.User(email="catalogue-other@example.com", password_hash="x")
+        db.add(other)
+        db.commit()
+        other_id = other.id
+    finally:
+        db.close()
+    _member(theirs, "manual-entries", user_id=other_id)
+    stray = _problem("Not in any group", "Hard")
+    _attempt(easy[0], _utc(2026, 12, 2, 10, 0))
+    _attempt(stray, _utc(2026, 12, 3, 10, 0))
+
+    body = client.get("/stats/activity?start=2026-12-01&end=2026-12-31").json()
+    assert body["solved_by_difficulty"] == {"Easy": 1, "Medium": 0, "Hard": 1}
+    # Hard: the solved problem outside every group still counts, so solved <= total.
+    assert body["total_by_difficulty"] == {"Easy": 4, "Medium": 1, "Hard": 1}

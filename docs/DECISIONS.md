@@ -814,3 +814,17 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Writing the numbers into the code block's text:** Copy and selection would pick them up.
 - **A separate number column next to code blocks:** with wrapping, its rows stop lining up with the code's; per-line counters can't drift.
 - **CSS counters for the editor:** a textarea has no per-line elements to number.
+### 81. A Solved bar is solved out of that difficulty's problems in your catalogue
+
+**What.** On the Logbook, each difficulty bar under Solved is the problems you solved in the period divided by the problems of that difficulty in your catalogue: members of a shared group (NeetCode 150, Blind 75, All SQL) or of your own Manual entries. The count beside it reads "1/412". `GET /stats/activity` returns `total_by_difficulty`; a solved problem outside every group still counts, so the bar never passes 100%. The catalogue filter is `groups.in_users_catalogue()`, which shares `_visible_memberships()` with `groups_for()`.
+**Why.** Audit (Logbook): each bar was sized against the biggest of the three solved counts, so one easy solve filled the Easy bar. The user asked for it to be fixed; solved out of available is how LeetCode's profile reads, the reference the user practises on.
+**Rejected.**
+- **A fixed scale (e.g. 100 problems):** arbitrary, and it overflows.
+- **Out of every problem in the database:** that includes other users' manual entries.
+
+### 82. The mastery map leaves out SQL and Manual entries, and "All" is your catalogue
+
+**What.** The Patterns page's filter offers All, NeetCode 150 and Blind 75. `GET /stats/patterns` refuses `all-sql` and `manual-entries` (422, `groups.NOT_ON_MAP`). "All" counts your catalogue (decision 81) without SQL problems, and only your attempts on those problems.
+**Why.** The user saw SQL on the map, and SQL problems have no algorithm patterns; Manual entries is a mix of anything. The audit had also flagged that "All" counted every user's problems (Stack showed 3%): it used the whole problems table and every attempt of the user, even on problems outside it.
+**Rejected.**
+- **Hiding only the "SQL" pattern name:** SQL problems would still sit in "All" and in counts.

@@ -51,6 +51,10 @@ GROUPS: tuple[GroupSpec, ...] = (
 )
 GROUPS_BY_SLUG = {g.slug: g for g in GROUPS}
 
+# Groups the mastery map doesn't offer. SQL problems have no algorithm patterns,
+# and Manual entries is a mix of anything, so neither is a map of patterns (decision 82).
+NOT_ON_MAP: frozenset[str] = frozenset({ALL_SQL, MANUAL_ENTRIES})
+
 # Filter values from before groups. Old links and saved filters keep working.
 LEGACY_SLUGS = {
     "daily": ALL,
@@ -114,6 +118,25 @@ def filter_by_group(query: Query, db: Session, user, slug: Optional[str]) -> Que
     return query.filter(models.Problem.id.in_(_members_query(db, group, user)))
 
 
+def _visible_memberships(user):
+    """Memberships this user sees: shared ones and their own."""
+    from sqlalchemy import or_
+
+    from .. import models
+
+    shared = models.GroupMembership.user_id.is_(None)
+    return shared if user is None else or_(shared, models.GroupMembership.user_id == user.id)
+
+
+def in_users_catalogue(db: Session, user):
+    """A filter over ``Problem``: the problems this user can work through, i.e.
+    members of a shared group or of one of the user's own groups. Unlike ``all``,
+    it leaves out other users' manual entries."""
+    from .. import models
+
+    return models.Problem.id.in_(db.query(models.GroupMembership.problem_id).filter(_visible_memberships(user)))
+
+
 def problem_ids_for_group(db: Session, user, slug: Optional[str]) -> list[int]:
     from .. import models
 
@@ -122,8 +145,6 @@ def problem_ids_for_group(db: Session, user, slug: Optional[str]) -> list[int]:
 
 def groups_for(db: Session, user, problems: Iterable) -> dict[int, list[str]]:
     """The groups each problem is in, for this user, in ``GROUPS`` order."""
-    from sqlalchemy import or_
-
     from .. import models
 
     problems = list(problems)
@@ -131,9 +152,7 @@ def groups_for(db: Session, user, problems: Iterable) -> dict[int, list[str]]:
     if not ids:
         return {}
     result: dict[int, set[str]] = {pid: set() for pid in ids}
-    visible = models.GroupMembership.user_id.is_(None)
-    if user is not None:
-        visible = or_(visible, models.GroupMembership.user_id == user.id)
+    visible = _visible_memberships(user)
     for pid, slug in (
         db.query(models.GroupMembership.problem_id, models.Group.slug)
         .join(models.Group, models.Group.id == models.GroupMembership.group_id)

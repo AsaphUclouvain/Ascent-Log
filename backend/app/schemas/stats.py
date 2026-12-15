@@ -59,6 +59,9 @@ class ActivityOut(BaseModel):
     solved_attempts: int
     problems_solved: int
     solved_by_difficulty: Dict[str, int]
+    # Problems of each difficulty the user can work through (their catalogue):
+    # what a full Solved bar means, as on LeetCode's profile (decision 81).
+    total_by_difficulty: Dict[str, int] = {}
     tiers: List[int]                # solved attempts reached at T0..T4
     unresolved: int                 # unresolved + gave up
     first_day: Optional[date] = None  # the user's first logged day ever, for the year picker

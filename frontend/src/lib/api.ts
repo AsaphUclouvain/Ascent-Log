@@ -202,6 +202,7 @@ export type Activity = {
   /** Distinct problems with a solved attempt in the range. */
   problems_solved: number;
   solved_by_difficulty: Record<string, number>;
+  total_by_difficulty: Record<string, number>; // the user's catalogue: what a full bar means
   /** Solved attempts that reached T0..T4. */
   tiers: number[];
   /** Unresolved and given-up attempts. */

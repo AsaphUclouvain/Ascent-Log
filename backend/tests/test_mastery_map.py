@@ -309,3 +309,27 @@ def test_locked_ring_with_partial_credit_stays_on_the_locked_ring():
     assert p.progress == 8
     # Above the floor, partial credit moves it again.
     assert position(40, 7, locked_ring=3, unmastered_peaks=[60, 60]).progress == pytest.approx(8.5)
+
+
+def test_map_all_is_my_catalogue_without_sql_or_other_users_entries():
+    """D82: "All" on the map counts the user's catalogue: shared groups and
+    their own entries, minus SQL problems (no patterns). All SQL and Manual
+    entries aren't map filters."""
+    _wipe()
+    mine = _create_problem("Map all mine", ["Stack"], list_slug="neetcode-150")
+    sql = _create_problem("Map all sql", ["SQL"], list_slug="all-sql")
+    stray = _create_problem("Map all stray", ["Stack"], list_slug="nowhere")
+    db = TestingSessionLocal()
+    try:   # "nowhere" stands for another user's entries: drop its shared membership
+        db.query(models.GroupMembership).filter(models.GroupMembership.problem_id == stray).delete()
+        db.commit()
+    finally:
+        db.close()
+    _add_attempt(mine, 0, days_ago=1)
+    rows = client.get("/stats/patterns?group=all").json()
+    names = {r["pattern"] for r in rows}
+    assert "SQL" not in names
+    stack = _pattern(rows, "Stack")
+    assert stack["problem_count"] == 1         # the stray problem isn't counted
+    for slug in ("all-sql", "manual-entries"):
+        assert client.get(f"/stats/patterns?group={slug}").status_code == 422

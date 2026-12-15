@@ -133,7 +133,7 @@ export default function ActivityPanel({ attempts }: { attempts?: Attempt[] }) {
 
         <div className="grid grid-cols-1 gap-4">
           <Card title={<>Solved <span className="font-normal text-ink-muted">· {periodName}</span></>} icon={CircleCheck} bodyClassName="p-4">
-            <SolvedByDifficulty total={data?.problems_solved} byDifficulty={data?.solved_by_difficulty} />
+            <SolvedByDifficulty total={data?.problems_solved} byDifficulty={data?.solved_by_difficulty} outOf={data?.total_by_difficulty} />
           </Card>
           <Card title={<>Help needed <span className="font-normal text-ink-muted">· {periodName}</span></>} icon={Layers} bodyClassName="p-4">
             <TierMix tiers={data?.tiers} unresolved={data?.unresolved} />

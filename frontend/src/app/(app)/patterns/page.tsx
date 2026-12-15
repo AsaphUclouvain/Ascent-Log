@@ -7,6 +7,9 @@ import EmptyIcon from "@/components/ui/EmptyIcon";
 import InsightsTabs from "@/components/insights/InsightsTabs";
 import { Bone, BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
 import { GroupSelect } from "@/components/groups/GroupSelect";
+
+// SQL problems have no patterns and Manual entries is a mix: not maps (D82, groups.NOT_ON_MAP).
+const NOT_ON_MAP = ["all-sql", "manual-entries"] as const;
 import MasteryMap, { MasteryLegend, MasteryMapBones, dotColor } from "@/components/insights/MasteryMap";
 import { masteryPercent } from "@/lib/masteryMap";
 
@@ -58,7 +61,7 @@ export default function PatternsPage() {
     else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
   }, [active]);
 
-  const picker = <GroupSelect value={group} onChange={setGroup} />;
+  const picker = <GroupSelect value={group} onChange={setGroup} exclude={NOT_ON_MAP} />;
 
   return (
     <div className="space-y-4">
