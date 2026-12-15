@@ -43,6 +43,8 @@ class AttemptBase(BaseModel):
     confidence_before: Optional[int] = Field(None, ge=1, le=5)
     code_submission: Optional[str] = None
     code_links: Optional[List[CodeLink]] = Field(None, max_length=MAX_LINKS)
+    # The earlier attempt on this problem whose solution the editors started from.
+    based_on_attempt_id: Optional[int] = None
 
 
 class AttemptCreate(AttemptBase):
@@ -77,6 +79,23 @@ class AttemptOut(AttemptBase):
     mastered: Optional[bool] = None
     just_mastered: Optional[bool] = None
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("code_links", mode="before")
+    @classmethod
+    def _no_links(cls, v):
+        return v or []
+
+
+class SolutionVersionOut(BaseModel):
+    """One attempt's saved solution: what a redo starts from.
+    `number` counts the problem's attempts from the oldest (1)."""
+    attempt_id: int
+    number: int
+    attempted_at: Optional[datetime] = None
+    brute_force_notes: Optional[str] = None
+    optimized_approach_notes: Optional[str] = None
+    code_submission: Optional[str] = None
+    code_links: List[CodeLink] = []
 
     @field_validator("code_links", mode="before")
     @classmethod

@@ -241,6 +241,35 @@ def list_mastery(problem_id: Optional[int] = None, db: Session = Depends(get_db)
     ]
 
 
+def _has_solution(a: models.Attempt) -> bool:
+    return any((t or "").strip() for t in (a.brute_force_notes, a.optimized_approach_notes, a.code_submission))
+
+
+@router.get("/latest-solution", response_model=Optional[schemas.SolutionVersionOut])
+def latest_solution(problem_id: int, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """The newest saved solution on this problem (an attempt with any notes or code):
+    the version a redo's editors start from. null when there is none."""
+    attempts = (
+        db.query(models.Attempt)
+        .filter(models.Attempt.problem_id == problem_id, models.Attempt.user_id == user.id)
+        .order_by(models.Attempt.attempted_at.asc(), models.Attempt.id.asc())
+        .all()
+    )
+    for number in range(len(attempts), 0, -1):
+        a = attempts[number - 1]
+        if _has_solution(a):
+            return schemas.SolutionVersionOut(
+                attempt_id=a.id,
+                number=number,
+                attempted_at=a.attempted_at,
+                brute_force_notes=a.brute_force_notes,
+                optimized_approach_notes=a.optimized_approach_notes,
+                code_submission=a.code_submission,
+                code_links=a.code_links,
+            )
+    return None
+
+
 @router.get("/", response_model=List[schemas.AttemptOut])
 def list_attempts(problem_id: Optional[int] = None, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     q = db.query(models.Attempt).filter(models.Attempt.user_id == user.id).order_by(models.Attempt.attempted_at.desc())
@@ -267,6 +296,13 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     # Extract attempted_at if client provided it (optional, for backfill/testing)
     attempted_at_override = data.pop("attempted_at", None)
     client_date = data.pop("client_date", None)
+
+    # Only an earlier attempt of this user on this problem can be the starting version.
+    base_id = data.get("based_on_attempt_id")
+    if base_id is not None:
+        base = _owned_attempt(db, base_id, user)
+        if not base or base.problem_id != payload.problem_id:
+            data["based_on_attempt_id"] = None
 
     # handle thinking_log conversion
     if data.get("thinking_log"):
@@ -392,6 +428,11 @@ def delete_attempt(attempt_id: int, db: Session = Depends(get_db), user: models.
     obj = _owned_attempt(db, attempt_id, user)
     if not obj:
         raise HTTPException(404, "Attempt not found")
+    # Later versions that started from this one now read as written from scratch
+    # (the foreign key does this too where the database enforces it).
+    db.query(models.Attempt).filter(models.Attempt.based_on_attempt_id == obj.id).update(
+        {models.Attempt.based_on_attempt_id: None}, synchronize_session=False
+    )
     db.delete(obj)
     db.commit()
     return None

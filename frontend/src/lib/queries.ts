@@ -91,6 +91,15 @@ export function useProblemHistory(problemId?: number) {
     staleTime: 30_000,
   });
 }
+/** The problem's newest saved solution: what a redo's editors start from (null: none yet). */
+export function useLatestSolution(problemId?: number | null) {
+  return useQuery({
+    queryKey: ["latestSolution", problemId ?? "none"],
+    queryFn: () => api.latestSolution(problemId as number),
+    enabled: !!problemId,
+    staleTime: 30_000,
+  });
+}
 export function useCreateAttempt() {
   const qc = useQueryClient();
   return useMutation({
@@ -106,6 +115,9 @@ export function useCreateAttempt() {
       qc.invalidateQueries({ queryKey: ["mastery"] });
       qc.invalidateQueries({ queryKey: ["redoLock"] });
       qc.invalidateQueries({ queryKey: ["problemHistory"] });
+      // The new attempt is the problem's newest version and a new entry in its review.
+      qc.invalidateQueries({ queryKey: ["latestSolution", vars.problem_id] });
+      qc.invalidateQueries({ queryKey: ["review", vars.problem_id] });
       qc.invalidateQueries({ queryKey: ["activity"] });
       qc.invalidateQueries({ queryKey: ["streak"] });
     },

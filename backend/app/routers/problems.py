@@ -237,7 +237,8 @@ def get_problem(problem_id: int, db: Session = Depends(get_db), user: Optional[m
 
 @router.post("/", response_model=schemas.ProblemOut, status_code=201)
 def create_problem(payload: schemas.ProblemCreate, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    obj = models.Problem(**payload.model_dump())
+    # attempts_count is a computed read field on ProblemBase, not a column.
+    obj = models.Problem(**payload.model_dump(exclude={"attempts_count"}))
     db.add(obj)
     db.commit()
     db.refresh(obj)

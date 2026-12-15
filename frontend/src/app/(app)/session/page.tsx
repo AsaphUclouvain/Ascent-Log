@@ -21,6 +21,9 @@ import { usePracticeDay } from "@/hooks/usePracticeDay";
 import { useProblemSelection } from "@/hooks/useProblemSelection";
 import { useScrollRestoration } from "@/hooks/useScrollRestoration";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
+import { useStartingVersion } from "@/hooks/useStartingVersion";
+import { VersionNotice } from "@/components/session/VersionNotice";
+import { basedOn } from "@/lib/solutionVersions";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { clearAllScrollKeys, saveScrollFor } from "@/lib/sessionKeys";
 import SessionLoading from "@/components/session/SessionLoading";
@@ -114,6 +117,9 @@ function SessionInner() {
     }).completesMastery;
   }, [selected, lockedDue, masteryRows, draft.outcome, draft.tier, lock?.due_date]);
 
+  // A redo starts from the problem's latest saved solution instead of empty editors.
+  const version = useStartingVersion(selected?.id, draft, patch, ready && !done);
+
   useScrollRestoration(selected?.id ?? null, ready, !!done);
   useSessionTimer(draft.phase, (field) => patch((d) => ({ [field]: d[field] + 1 })));
   // Starting the timer on a problem counts today toward the streak, solved or not.
@@ -176,6 +182,7 @@ function SessionInner() {
         code_submission: notes.code,
         // Uploading images rewrites their links in the text, so the spans move with their words.
         code_links: reanchorLinks(draft.codeLinks, notes.optimized, notes.code),
+        based_on_attempt_id: basedOn(draft, selected.id),
       };
       const r = await createAttemptMut.mutateAsync(payload);
       setDone(r);
@@ -266,6 +273,17 @@ function SessionInner() {
     <TabbedMarkdownEditor
       warn={!intakeGateOk && draft.phase === "intake"}
       imageController={markdownImages}
+      notice={
+        selected && (
+          <VersionNotice
+            problemId={selected.id}
+            base={draft.base}
+            latest={version.latest}
+            onLoad={version.loadLatest}
+            onBlank={version.startBlank}
+          />
+        )
+      }
       action={
         <Link
           href={ROUTES.walkthrough}

@@ -26,6 +26,8 @@ interface TabbedMarkdownEditorProps {
   focusOnMount?: boolean;
   /** A control at the right end of the tab bar. */
   action?: React.ReactNode;
+  /** Rendered as is between the tab bar and the field (it brings its own frame, or nothing). */
+  notice?: React.ReactNode;
 }
 
 export default function TabbedMarkdownEditor({
@@ -36,6 +38,7 @@ export default function TabbedMarkdownEditor({
   imageController,
   focusOnMount = false,
   action,
+  notice,
 }: TabbedMarkdownEditorProps) {
   const [activeTabId, setActiveTabId] = useState(defaultTabId ?? tabs[0]?.id);
   const [switched, setSwitched] = useState(false);
@@ -65,6 +68,8 @@ export default function TabbedMarkdownEditor({
         })}
         {action && <div className="ml-auto flex shrink-0 items-center self-center py-1 pl-2">{action}</div>}
       </div>
+
+      {notice}
 
       <div className="flex min-h-0 flex-1 flex-col p-3">
         {

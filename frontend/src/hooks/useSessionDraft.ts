@@ -2,6 +2,7 @@
 import { SESSION_DRAFT_KEY } from "@/lib/localData";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CodeLink } from "@/lib/codeLinks";
+import type { SolutionBase } from "@/lib/solutionVersions";
 
 /** The session tab: "all" or a group slug ("neetcode-150", "blind-75", ...). Never a source. */
 export type SessionMode = string;
@@ -27,6 +28,10 @@ export interface SessionDraft {
   code: string;
   /** Walkthrough links from `optimized` spans to `code` lines; sent with the attempt. */
   codeLinks: CodeLink[];
+  /** The saved version the editors started from (lib/solutionVersions.ts); null when written from scratch. */
+  base: SolutionBase | null;
+  /** The problem whose starting version is settled, so a reload or "Start blank" isn't undone. */
+  settledFor: number | null;
   tier: number;
   outcome: SessionOutcome;
   debugCount: number;
@@ -53,6 +58,8 @@ export const DEFAULT_DRAFT: SessionDraft = {
   optimized: "",
   code: "",
   codeLinks: [],
+  base: null,
+  settledFor: null,
   tier: 0,
   outcome: "solved",
   debugCount: 0,

@@ -20,6 +20,7 @@ from .attempt import (
     ProblemHistoryOut,
     Outcome,
     ReviewResponse,
+    SolutionVersionOut,
     ThinkingEntry,
 )
 from .redo import RedoOut, RedoQueueItem, SnoozeRequest
@@ -60,6 +61,7 @@ __all__ = [
     "AttemptUpdate",
     "AttemptOut",
     "ReviewResponse",
+    "SolutionVersionOut",
     "RedoOut",
     "RedoQueueItem",
     "SnoozeRequest",

@@ -7,6 +7,7 @@
 import { localDateString } from "./dates";
 import type { CodeLink } from "./codeLinks";
 import { isPublicPath, loginPath } from "./routes";
+import type { SolutionVersion } from "./solutionVersions";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "/api";
 
@@ -165,6 +166,8 @@ export type Attempt = {
   code_submission?: string;
   /** Walkthrough links from optimized_approach_notes spans to code_submission lines. */
   code_links: CodeLink[];
+  /** The earlier attempt whose solution this one started from; null when written from scratch. */
+  based_on_attempt_id?: number | null;
   /** Set on the response to logging an attempt. */
   mastery_weight_before?: number | null;
   mastery_weight?: number | null;
@@ -370,6 +373,7 @@ export const api = {
   createAttempt: (body: any) => req<Attempt>(`/attempts/`, { method: "POST", body: JSON.stringify({ client_date: localDateString(), ...body })}),
   saveCodeLinks: (attemptId: number, code_links: CodeLink[]) =>
     req<Attempt>(`/attempts/${attemptId}`, { method: "PUT", body: JSON.stringify({ code_links }) }),
+  latestSolution: (problem_id: number) => req<SolutionVersion | null>(`/attempts/latest-solution?problem_id=${problem_id}`),
   problemHistory: (problem_id: number) => req<ProblemHistory>(`/attempts/history?problem_id=${problem_id}`),
   redoLock: (problem_id: number) => req<RedoLock>(`/attempts/lock?problem_id=${problem_id}&today=${localDateString()}`),
 

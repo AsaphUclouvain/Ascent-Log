@@ -58,6 +58,12 @@ class Attempt(Base):
     # Walkthrough links from optimized_approach_notes spans to code_submission lines
     # (services/code_links.py). NULL on older attempts: no links.
     code_links = Column(JSON, nullable=True)
+    # The earlier attempt whose solution this one's editors started from (a redo
+    # starts from the latest version). NULL: written from scratch, or that attempt
+    # was deleted. Every attempt keeps its own copy, so versions never change.
+    based_on_attempt_id = Column(
+        Integer, ForeignKey("attempts.id", ondelete="SET NULL"), nullable=True
+    )
 
     problem = relationship("Problem", back_populates="attempts")
 

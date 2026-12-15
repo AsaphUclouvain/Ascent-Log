@@ -16,6 +16,7 @@ import { sourceLink } from "@/lib/sources";
 import type { Attempt } from "@/lib/api";
 import { Link2 } from "lucide-react";
 import { sessionPath, problemReviewPath, problemWalkthroughPath } from "@/lib/routes";
+import { VersionChanges } from "@/components/review/VersionChanges";
 
 function formatSeconds(s?: number | null) {
   if (s == null) return "—";
@@ -31,11 +32,11 @@ function retryHint(dueIso: string) {
 }
 
 /** Opens the attempt's walkthrough: its optimized explanation and code side by side, linked. */
-function WalkthroughLink({ problemId, attempt, className = "" }: { problemId: number; attempt: Attempt; className?: string }) {
+function WalkthroughLink({ problemId, attempt }: { problemId: number; attempt: Attempt }) {
   const ready = !!attempt.optimized_approach_notes?.trim() && !!attempt.code_submission?.trim();
   const count = attempt.code_links?.length ?? 0;
   const label = <><Link2 size={13} aria-hidden /> Walkthrough{count > 0 ? ` · ${count}` : ""}</>;
-  const cls = `inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] font-medium ${className}`;
+  const cls = `inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] font-medium`;
   if (!ready) {
     return (
       <span className={`${cls} cursor-not-allowed border-line text-ink-muted/60`} title="This attempt needs an optimized explanation and code">
@@ -63,7 +64,7 @@ function formatDate(d?: string | null) {
 const SECTION = "rounded-lg border border-line bg-surface overflow-hidden";
 const SECTION_HEAD = "px-4 h-10 flex items-center border-b border-line bg-surface-2 text-[13px] font-semibold";
 const DESCRIPTION_BODY = "p-4 overflow-auto max-h-[72vh]";
-const TAB_BAR = "flex items-center gap-1 px-3 border-b border-line bg-surface-2";
+const TAB_BAR = "flex flex-wrap items-center gap-x-1 gap-y-1 px-3 border-b border-line bg-surface-2";
 const ATTEMPT_META = "flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-muted";
 const LINE_WIDTHS = ["96%", "88%", "92%", "70%"];
 
@@ -152,7 +153,7 @@ export default function ReviewPage() {
   const initialAttemptId = searchParams.get("attempt_id") ? Number(searchParams.get("attempt_id")) : null;
 
   const [selectedAttemptId, setSelectedAttemptId] = useState<number | null>(initialAttemptId);
-  const [paneState, setPaneState] = useState<"approach" | "code">("approach");
+  const [paneState, setPaneState] = useState<"approach" | "code" | "changes">("approach");
 
   // keep URL in sync when selector changes (shallow, no scroll)
   useEffect(() => {
@@ -180,6 +181,22 @@ export default function ReviewPage() {
   const attempt = data?.attempt ?? null;
   const attemptCount = data?.attempt_count ?? 0;
   const allIds = data?.all_attempt_ids ?? [];
+  const versionIds = allIds.length > 0 ? allIds : attempt ? [attempt.id] : [];
+
+  // Versions: every attempt keeps its own solution. "Changes" compares the open one
+  // with the version it started from, else with the attempt before it.
+  const numberOf = (id: number) => versionIds.length - versionIds.indexOf(id);
+  const openIdx = attempt ? versionIds.indexOf(attempt.id) : -1;
+  const startedFrom = attempt?.based_on_attempt_id != null && versionIds.includes(attempt.based_on_attempt_id)
+    ? attempt.based_on_attempt_id
+    : null;
+  const compareId = startedFrom ?? (openIdx >= 0 ? versionIds[openIdx + 1] ?? null : null);
+
+  const { data: comparedData } = useReview(
+    paneState === "changes" && compareId != null ? problemId : null,
+    compareId
+  );
+  const compared = comparedData?.attempt ?? null;
 
   // Same rule as the session page's guard: before the redo is due, a retry can't be logged,
   // so "Retry timed" stays visible but disabled until the due date.
@@ -243,11 +260,12 @@ export default function ReviewPage() {
   }
 
   const hasAttempt = !!attempt;
-  const pane = paneState;
+  // An attempt without an earlier version has no Changes tab.
+  const pane = paneState === "changes" && compareId == null ? "approach" : paneState;
   const setPane = setPaneState;
-  const selectorIds = allIds.length > 0 ? allIds : (attempt ? [attempt.id] : []);
+  const selectorIds = versionIds;
 
-  const tabBtn = (t: "approach" | "code", label: string) => (
+  const tabBtn = (t: "approach" | "code" | "changes", label: string) => (
     <PaneTab key={t} label={label} active={pane === t} onClick={() => setPane(t)} />
   );
 
@@ -301,21 +319,23 @@ export default function ReviewPage() {
           <div className={TAB_BAR} role="tablist">
             {tabBtn("approach", "Approach")}
             {tabBtn("code", "Code")}
-            {hasAttempt && (
-              <WalkthroughLink problemId={problem.id} attempt={attempt!} className="ml-auto" />
-            )}
-            {selectorIds.length > 1 && (
-              <select
-                value={selectedAttemptId ?? attempt?.id ?? selectorIds[0]}
-                onChange={(e) => setSelectedAttemptId(e.target.value ? Number(e.target.value) : null)}
-                aria-label="Attempt"
-                className="ml-2 rounded-md border border-line-strong bg-surface px-2 py-1 text-[12px]"
-              >
-                {selectorIds.map((id, idx) => (
-                  <option key={id} value={id}>Attempt #{selectorIds.length - idx}{idx === 0 ? " (latest)" : ""}</option>
-                ))}
-              </select>
-            )}
+            {compareId != null && tabBtn("changes", "Changes")}
+            {/* One group, so on a narrow screen it wraps to its own row, still on the right. */}
+            <div className="ml-auto flex items-center gap-2 py-1">
+              {hasAttempt && <WalkthroughLink problemId={problem.id} attempt={attempt!} />}
+              {selectorIds.length > 1 && (
+                <select
+                  value={selectedAttemptId ?? attempt?.id ?? selectorIds[0]}
+                  onChange={(e) => setSelectedAttemptId(e.target.value ? Number(e.target.value) : null)}
+                  aria-label="Solution version"
+                  className="rounded-md border border-line-strong bg-surface px-2 py-1 text-[12px]"
+                >
+                  {selectorIds.map((id, idx) => (
+                    <option key={id} value={id}>Version #{selectorIds.length - idx}{idx === 0 ? " (latest)" : ""}</option>
+                  ))}
+                </select>
+              )}
+            </div>
           </div>
 
           {!hasAttempt ? (
@@ -329,10 +349,17 @@ export default function ReviewPage() {
                 <span>{formatDate(attempt!.attempted_at)}</span>
                 <span>· intake {formatSeconds(attempt!.intake_seconds)}</span>
                 <span>· solve {formatSeconds(attempt!.solve_seconds)}</span>
+                {startedFrom != null && <span>· started from #{numberOf(startedFrom)}</span>}
                 <span className="ml-auto capitalize">{attempt!.outcome}</span>
               </div>
 
-              {pane === "approach" ? (
+              {pane === "changes" && compareId != null ? (
+                compared ? (
+                  <VersionChanges before={compared} after={attempt!} beforeNumber={numberOf(compareId)} />
+                ) : (
+                  <div className="mt-4 h-24 animate-pulse rounded-md bg-paper" aria-label="Loading changes" />
+                )
+              ) : pane === "approach" ? (
                 <div className="mt-4 space-y-4 text-[14px]">
                   <div>
                     <h3 className="text-[13px] font-semibold">Optimized</h3>
