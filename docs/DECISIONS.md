@@ -980,3 +980,24 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **A separate Arrow tool:** two tools for one thing; where you press already says which you mean.
 - **Rotating with a rotation handle and an angle field:** moving an end already turns, flips and stretches the line in one gesture, and the angle settling gives exact flat, upright and 45 degree lines.
 - **Moving a connector between two shapes by dragging its body:** it has no ends of its own; it moves with its shapes, as before. Its handles detach or re-join an end instead.
+
+## Long lists inside sections (December 15)
+
+### 91. A list inside a section scrolls in its own box with a device-sized cap; full-page lists keep the page scroll
+
+**What.** One class, `SECTION_SCROLL` (`components/ui/scrollArea.ts`), caps a list that shares a page with other cards: at most 60% of the screen height and 20rem on a phone, 24rem on a tablet, 28rem on a desktop (about 7, 8 and 10 rows). Past that the list scrolls inside its card. It is used by:
+- **Logbook Due:** showed the first 6 queue items and dropped the rest without saying so; it now lists every due redo, with the count in the title ("Due · 100").
+- **Logbook Recent ascents:** same, every attempt newest first, with the count.
+- **Logbook Calendar, the selected day's list:** had no cap, so a busy day stretched the Calendar card and the whole row.
+- **Calibration Recent:** showed 12 of the attempts in no set order behind a fixed 340px box; it now lists every one, newest first, in the shared box.
+- **Walkthrough Links (Link mode):** grew with each link below the panes.
+- **Session scratchpad:** the whole card scrolled, so with many notes the input scrolled out of sight; now only the notes scroll and the input stays in the card.
+Full-page lists keep the page scroll and get no inner box: the Problems table (already paged, 50 a page) and the Redo queue. The Redo Completed tab was cut at 50 without saying so; it now shows every completed redo, and the All tab keeps its five-item preview with "Show all N completed".
+The box is `relative` so absolute children (each Due row's `sr-only` mastery label) stay inside its clip; without it they still stretched the page by the list's full height (found in testing: 7355px instead of 1965px with 100 due).
+**Why.** The user saw that the pages only look balanced with a handful of entries: with 100 due problems or ascents the Logbook would become very long and lose its layout. A cap tied to the device keeps every card in proportion on phone, tablet and desktop while keeping every entry reachable, instead of hiding entries past an arbitrary count.
+**Rejected.**
+- **One fixed height in pixels everywhere:** too tall on a phone, too short on a desktop. The user asked for a cap that adapts to the device.
+- **Keeping the previews (first 6 or 12) with "see all" links:** Due already links to the queue, but Recent ascents and the Calibration list have no full page to link to, and a silent cut is what the user flagged.
+- **Pagination inside the cards:** more controls in a small card for lists people skim; scrolling keeps them one gesture away.
+- **Inner scroll boxes on the Problems and Redo pages:** those pages are the list, and two scrollbars on one screen make the page harder to use. The user asked for the page scroll there.
+- **`overscroll-contain` on the boxes:** on a phone it would trap the page scroll inside a card once the list ends.

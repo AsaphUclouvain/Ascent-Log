@@ -10,6 +10,7 @@ import {
   segmentText,
   trimSpan,
 } from "@/lib/codeLinks";
+import { SECTION_SCROLL } from "@/components/ui/scrollArea";
 
 export type WalkthroughMode = "review" | "link";
 
@@ -369,7 +370,7 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
       {linkMode && links.length > 0 && (
         <section className="rounded-lg border border-line bg-surface" aria-label="Links">
           <h2 className="border-b border-line px-4 py-2 text-[13px] font-semibold">Links</h2>
-          <ul className="divide-y divide-line">
+          <ul className={`divide-y divide-line ${SECTION_SCROLL}`}>
             {links.map((l, i) => (
               <li key={`${l.start}-${l.end}`} className="flex items-center gap-3 px-4 py-2 text-[13px]">
                 <button onClick={() => onSpan(i)} className="min-w-0 flex-1 text-left hover:text-accent">

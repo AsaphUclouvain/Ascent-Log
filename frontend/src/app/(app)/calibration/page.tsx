@@ -7,6 +7,12 @@ import TierBadge from "@/components/ui/TierBadge";
 import InsightsTabs from "@/components/insights/InsightsTabs";
 import { Bone, BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
 import StatCard from "@/components/ui/StatCard";
+import { SECTION_SCROLL } from "@/components/ui/scrollArea";
+
+/** The server sends points in no set order; the Recent list wants the newest first. */
+function newestFirst(points: Calibration["points"]) {
+  return [...points].sort((a, b) => (b.attempted_at ?? "").localeCompare(a.attempted_at ?? ""));
+}
 
 /**
  * Confidence (across) against tier reached (down). Well calibrated = the
@@ -101,7 +107,7 @@ export default function CalibrationPage() {
                 <h2 className="text-[13px] font-semibold">Recent</h2>
               </div>
               {!data ? (
-                <Loading label="Loading recent ascents" className="max-h-[340px] overflow-hidden">
+                <Loading label="Loading recent ascents" className={`${SECTION_SCROLL} !overflow-hidden`}>
                   {Array.from({ length: 9 }, (_, i) => (
                     <div key={i} className={RECENT_ROW}>
                       <BoneText className="w-6 text-[12px]" />
@@ -112,8 +118,8 @@ export default function CalibrationPage() {
                   ))}
                 </Loading>
               ) : (
-              <ul className="max-h-[340px] overflow-auto">
-                {data.points.slice(0, 12).map((p) => (
+              <ul className={SECTION_SCROLL} tabIndex={0} aria-label="Recent ascents">
+                {newestFirst(data.points).map((p) => (
                   <li key={p.attempt_id} className={RECENT_ROW}>
                     <span className="mono text-[12px] text-ink-muted w-6" title="Confidence before">{p.confidence_before}</span>
                     <span className="text-ink-muted">→</span>

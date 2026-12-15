@@ -18,7 +18,8 @@ export function ThinkingScratchpad({ thinkingLog, onAdd }: Props) {
   };
 
   return (
-    <div className="flex flex-col rounded-lg border border-line bg-surface p-4 h-full overflow-y-auto">
+    // Only the notes scroll, so the input stays in reach however many notes there are.
+    <div className="flex flex-col rounded-lg border border-line bg-surface p-4 h-full overflow-hidden">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-[13px] font-semibold">Scratchpad</h2>
       </div>
@@ -34,7 +35,7 @@ export function ThinkingScratchpad({ thinkingLog, onAdd }: Props) {
           Add
         </button>
       </div>
-      <div className="mt-2 flex min-h-0 flex-1 flex-col">
+      <div className="scroll-thin mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto">
         {thinkingLog.map((t, i) => (
           <div key={i} className="text-[13px] flex gap-2 items-start px-1 py-1 border-b border-line/70 last:border-0">
             <span className="mono text-[11px] text-ink-muted shrink-0 pt-0.5">

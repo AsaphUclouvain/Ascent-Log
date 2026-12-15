@@ -222,7 +222,8 @@ export default function RedoQueue() {
                 <EmptyState kind="attempts" />
               ) : (
                 <div>
-                  {completed.slice(0, activeTab === "completed" ? 50 : 5).map((r, idx) => (
+                  {/* The All tab previews five and links to the full list; the Completed tab shows every one (the page scrolls). */}
+                  {(activeTab === "completed" ? completed : completed.slice(0, 5)).map((r, idx) => (
                     <QueueCard key={r.id} item={r} index={idx} tone="completed" onComplete={() => {}} onSnooze={() => {}} isCompleted />
                   ))}
                   {activeTab === "all" && completed.length > 5 && (

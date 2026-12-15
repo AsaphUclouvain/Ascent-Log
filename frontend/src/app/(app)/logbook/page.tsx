@@ -13,6 +13,7 @@ import StatCard from "@/components/ui/StatCard";
 import DailyMotivation from "@/components/motivation/DailyMotivation";
 import ActivityPanel from "@/components/activity/ActivityPanel";
 import Card from "@/components/ui/Card";
+import { SECTION_SCROLL } from "@/components/ui/scrollArea";
 import { History, ListChecks } from "lucide-react";
 import { ROUTES, problemsPath, problemReviewPath } from "@/lib/routes";
 
@@ -42,7 +43,13 @@ const STREAK_HELP = "Days in a row you worked on a problem: a logged attempt, so
 
 /** One row of the Due and Recent lists; RowBones draws the same row while loading. */
 const ROW = "flex items-center gap-3 px-4 py-2.5 border-b border-line/70 last:border-0";
+/** Rows drawn while loading. Loaded, both lists show every entry and scroll inside their card. */
 const LIST_ROWS = 6;
+
+/** A card title with its entry count after it, once the count is known. */
+function counted(title: string, n?: number) {
+  return n == null ? title : <>{title} <span className="font-normal text-ink-muted tabular-nums">· {n}</span></>;
+}
 
 function RowBones({ label, trailing }: { label: string; trailing: React.ReactNode }) {
   return (
@@ -70,7 +77,6 @@ export default function Dashboard() {
   const redo = redoData ?? [];
   const patterns = patternsData ?? [];
   const allAttempts = attemptsAll ?? [];
-  const attempts = allAttempts.slice(0, LIST_ROWS);
   const masteredCount = (masteryData ?? []).filter((m) => m.mastered).length;
 
   const loading = redoLoading || patLoading || attLoading;
@@ -118,14 +124,14 @@ export default function Dashboard() {
       <ActivityPanel attempts={attLoading ? undefined : allAttempts} />
 
       <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] gap-4">
-        <Card title="Due" icon={ListChecks} action={<Link href={ROUTES.redo} className="text-[13px] text-ink-muted hover:text-accent">Open queue →</Link>}>
+        <Card title={counted("Due", loading ? undefined : redo.length)} icon={ListChecks} action={<Link href={ROUTES.redo} className="text-[13px] text-ink-muted hover:text-accent">Open queue →</Link>}>
           {loading ? (
             <RowBones label="Loading the queue" trailing={<><span className="inline-flex items-center gap-2"><Bone className="h-1.5 w-14 rounded-full" /><BoneText className="text-[11px] w-9" /></span><BoneText className="text-[12px] w-14" /><Bone className="h-[22px] w-7 rounded-md" /></>} />
           ) : redo.length === 0 ? (
             <EmptyIcon kind="queue" label="Queue empty" />
           ) : (
-            <ul>
-              {redo.slice(0, LIST_ROWS).map((r) => (
+            <ul className={SECTION_SCROLL}>
+              {redo.map((r) => (
                 <li key={r.id}>
                   <Link href={problemReviewPath(String(r.problem_id), r.attempt_id)} className={`${ROW} hover:bg-paper`}>
                     <div className="flex-1 min-w-0">
@@ -144,14 +150,14 @@ export default function Dashboard() {
           )}
         </Card>
 
-        <Card title="Recent ascents" icon={History} action={<Link href={ROUTES.problems} className="text-[13px] text-ink-muted hover:text-accent">All problems →</Link>}>
+        <Card title={counted("Recent ascents", loading ? undefined : allAttempts.length)} icon={History} action={<Link href={ROUTES.problems} className="text-[13px] text-ink-muted hover:text-accent">All problems →</Link>}>
           {loading ? (
             <RowBones label="Loading recent ascents" trailing={<Bone className="h-[22px] w-7 rounded-md" />} />
-          ) : attempts.length === 0 ? (
+          ) : allAttempts.length === 0 ? (
             <EmptyIcon kind="attempts" label="No ascents yet" />
           ) : (
-            <ul>
-              {attempts.map((a) => (
+            <ul className={SECTION_SCROLL}>
+              {allAttempts.map((a) => (
                 <li key={a.id}>
                   <Link href={problemsPath(a.problem_id)} className={`${ROW} hover:bg-paper`}>
                     <div className="flex-1 min-w-0">

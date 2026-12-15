@@ -4,6 +4,7 @@ import type { Attempt } from "@/lib/api";
 import TierBadge from "@/components/ui/TierBadge";
 import { BoneText } from "@/components/ui/Skeleton";
 import { problemsPath } from "@/lib/routes";
+import { SECTION_SCROLL } from "@/components/ui/scrollArea";
 
 function clock(ts?: string) {
   return ts ? new Date(ts).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" }) : "";
@@ -18,7 +19,7 @@ export default function DayAttempts({ attempts }: { attempts?: Attempt[] }) {
     return <p className="py-3 text-center text-[12px] text-ink-faint">No ascents</p>;
   }
   return (
-    <ul className="divide-y divide-line/70">
+    <ul className={`divide-y divide-line/70 ${SECTION_SCROLL}`}>
       {attempts.map((a) => (
         <li key={a.id}>
           <Link href={problemsPath(a.problem_id)} className="flex items-center gap-2 py-2 hover:text-accent">
