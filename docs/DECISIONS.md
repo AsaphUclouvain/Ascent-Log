@@ -871,3 +871,21 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Ten to sixteen colours:** the user's first idea, withdrawn for three to five.
 - **Keeping gray and dropping another:** each of the other five is a common state colour in solution diagrams; gray is not a highlight.
 - **Mapping a stored gray to another colour:** gray meant "muted", and no colour is the closest look left.
+
+## Finding problems by pattern (December 15)
+
+### 85. Problems can be found by pattern: a filter that runs before paging, and a search that matches pattern names
+
+**What.**
+- **Filter:** `GET /problems/?pattern=` keeps only problems with that pattern, ignoring case and punctuation ("two pointers" = "Two Pointers"). It runs with the difficulty and group filters, before the search ranks and before `skip`/`limit` page, so every match is on some page. The Problems page has a pattern dropdown beside the group filter ("All patterns", then the names), and the pattern is part of the problems query key, so each filter combination is cached on its own.
+- **Pattern names:** `GET /problems/patterns?group=` lists the pattern names in the user's catalogue (shared groups and their own manual entries, `groups.in_users_catalogue`), or in one group of it, A to Z, each name once. `ENDPOINTS.problems.patterns`, `api.listPatterns`, `usePatterns`.
+- **Search:** typing a pattern name in any problem search (Problems page and the session picker) also finds problems whose pattern matches, after every title match (`search.PATTERN` tier). A pattern name must match exactly, by its start ("sliding") or by word starts ("pointer two"); no typos and no letters inside a word, so "help" doesn't list every Heap problem.
+- The Problems table's Pattern column shows all of a problem's patterns (with the full list on hover), not only the first, so a row found through its second pattern shows why.
+**Why.** The user couldn't find problems by pattern. Search only scored titles and slugs. The old `pattern` parameter was exact and case-sensitive, nothing in the app sent it, and it filtered each page after paging, so a page could come back short or empty while matches sat on later pages.
+**Spoilers.** A session still never shows a problem's patterns (decision 77): the session picker's rows and the opened problem show no tags. Searching a pattern in the picker is the user choosing to practise that pattern, not the app revealing one.
+**Rejected.**
+- **Filtering in SQL on the JSON column:** SQLite (tests) and Postgres need different JSON operators; the catalogue is a few thousand rows, already scanned in Python by the search.
+- **Typo-tolerant pattern matching:** pattern names are short and shared by hundreds of problems, so one typo would pull in a whole unrelated pattern.
+- **Mixing pattern matches in with title matches:** a problem named in the query should stay on top.
+- **A pattern filter in the session picker:** the search already finds a pattern there, and a dropdown of patterns next to the problems would sit against decision 77.
+- **Taking the pattern list from `GET /stats/patterns`:** it needs a sign-in, refuses SQL and Manual entries, and computes mastery the list doesn't need.
