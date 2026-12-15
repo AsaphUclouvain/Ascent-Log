@@ -1054,11 +1054,11 @@ Inspiration, from the tools' own pages: CodeTour (Microsoft) steps through a tou
 - **Shortcuts list:** Settings → Keyboard shortcuts now lists Shift (keep a dragged end flat, upright or 45°, already in D90 but never listed) and Ctrl/⌘ (keep it off a nearby shape).
 - **Code:** `joinTargetAt`, `distanceToShape`, `JOIN_REACH`, `JOIN_REACH_TOUCH` in `lib/sketch/bind.ts`, pure and unit-tested (`tests/sketchBind.test.mts`). The editor joins during the drag (`dragEnd`), so `onPointerUp` no longer repeats the lookup.
 
-**Why.** The user approved line ends that snap to a shape when dragged near one, so nobody has to hunt for the exact pixels of a small circle, and gave freedom to add what similar tools do. Excalidraw and tldraw both bind an arrow end to a shape it comes close to, highlight that shape while you drag, and let a held modifier key skip the binding; diagrams.net shows connection targets on hover. Ascent Log follows the same pattern on its own small scale.
+**Why.** The user approved line ends that snap to a shape when dragged near one, so nobody has to hunt for the exact pixels of a small circle, and gave freedom to add what similar tools do. Excalidraw binds an arrow end dragged to a shape and lets you hold Ctrl/Cmd while creating or dragging the end to keep it unbound (its keyboard help, and maintainers in excalidraw issue #10538). tldraw binds an arrow dragged onto a shape and, unless you pause on a point, aims it at the shape's centre and stops it at the edge (tldraw.dev, Arrow binding options), which is how Ascent Log lines already meet a shape. Ascent Log takes the same pattern on its own small scale.
 
 **Rejected.**
-- **Fixed connection points (top, right, bottom, left) as in diagrams.net:** more handles on small nodes, and the line already meets the outline on the way to the shape's centre, which is what tree and graph sketches need.
+- **Fixed connection points (top, right, bottom, left):** more handles on small nodes, and the line already meets the outline on the way to the shape's centre, which is what tree and graph sketches need.
 - **Snapping the start of a line drawn near a shape:** a press on empty space draws a free line (D90); taking presses near shapes would make it harder to draw a pointer arrow next to a node.
-- **Alt as the opt-out key:** Ctrl/⌘ is what Excalidraw and tldraw use, and Alt+drag is taken by window managers on some Linux desktops.
+- **Alt as the opt-out key:** Ctrl/⌘ is what Excalidraw uses for the same thing, so people who know it find it where they expect.
 - **A setting to turn joining off:** one more control for something a held key already covers per drag.
 - **A larger reach:** 14 px is about a third of a node's diameter, so an end let go between two close nodes still goes to the nearer one and a free arrow can still point at a shape from a short distance.
