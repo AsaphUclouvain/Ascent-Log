@@ -70,3 +70,69 @@ def test_a_redo_closed_after_the_attempt_still_counts_for_it():
     assert round(compute_mastery([a1, a2]).weight, 2) == 80.7   # 60 + 45 * 1.15 * 0.4
     redo.completed_at = t2 - timedelta(hours=1)               # ticked off before it
     assert round(compute_mastery([a1, a2]).weight, 2) == 78.0
+
+
+# --- D75: days count in the user's own time zone ------------------------------
+
+BXL = "Europe/Brussels"
+
+
+def test_redo_date_counts_from_the_users_own_day():
+    """Unaided at 00:30 in Brussels on Nov 11 (23:30 UTC on Nov 10): the redo
+    is 14 days after Nov 11, the day the user saw. It used to be Nov 24."""
+    pid = _problem("Timing brussels redo date")
+    assert _log(pid, 0, "2026-11-10T23:30:00+00:00", time_zone=BXL).status_code == 201
+    assert [r["due_date"] for r in _pending(pid)] == ["2026-11-25"]
+
+
+def test_late_bonus_counts_brussels_days_like_the_preview():
+    """Pattern only at 00:30 in Brussels on Nov 28: 3 days after the Nov 25
+    redo, as the session page counts it (60 + 45 * 1.09 * 0.4 = 79.6, not
+    mastered). Before, the backend scheduled Nov 24 and saved 79.6 while the
+    preview counted 4 days, 80.16, and said "Final submission"."""
+    pid = _problem("Timing brussels bonus")
+    assert _log(pid, 0, "2026-11-10T23:30:00+00:00", time_zone=BXL).status_code == 201
+    r = _log(pid, 1, "2026-11-27T23:30:00+00:00", time_zone=BXL)
+    assert r.status_code == 201
+    assert r.json()["mastery_weight"] == 79.6 and r.json()["mastered"] is False
+    # One Brussels day later it is 4 days late: 80.16, mastered, on both sides.
+    pid2 = _problem("Timing brussels bonus 2")
+    assert _log(pid2, 0, "2026-11-10T23:30:00+00:00", time_zone=BXL).status_code == 201
+    r2 = _log(pid2, 1, "2026-11-28T23:30:00+00:00", time_zone=BXL)
+    assert r2.json()["mastery_weight"] == 80.2 and r2.json()["just_mastered"] is True
+
+
+def test_redo_lock_opens_on_the_users_own_day():
+    """The redo is due Nov 25 in Brussels. At 00:30 Brussels on Nov 25 (still
+    Nov 24 in UTC) the attempt is logged, not refused as early."""
+    pid = _problem("Timing brussels lock")
+    assert _log(pid, 0, "2026-11-10T23:30:00+00:00", time_zone=BXL).status_code == 201
+    assert _log(pid, 0, "2026-11-24T22:30:00+00:00", time_zone=BXL).status_code == 409  # 23:30 Nov 24
+    assert _log(pid, 0, "2026-11-24T23:30:00+00:00", time_zone=BXL).status_code == 201  # 00:30 Nov 25
+
+
+def test_attempts_without_a_zone_keep_utc_days():
+    """Older attempts (and callers that send no zone) keep the UTC day they
+    were scheduled with, so existing histories don't change."""
+    pid = _problem("Timing no zone")
+    assert _log(pid, 0, "2026-11-10T23:30:00+00:00").status_code == 201
+    assert [r["due_date"] for r in _pending(pid)] == ["2026-11-24"]
+    pid2 = _problem("Timing bad zone")
+    assert _log(pid2, 0, "2026-11-10T23:30:00+00:00", time_zone="Mars/Olympus").status_code == 201
+    assert [r["due_date"] for r in _pending(pid2)] == ["2026-11-24"]
+    db = TestingSessionLocal()
+    try:
+        assert db.query(models.Attempt).filter(models.Attempt.problem_id == pid2).one().time_zone is None
+    finally:
+        db.close()
+
+
+def test_replay_uses_each_attempts_own_zone():
+    t1 = datetime(2026, 11, 10, 23, 30, tzinfo=timezone.utc)     # Nov 11 in Brussels
+    t2 = datetime(2026, 11, 27, 23, 30, tzinfo=timezone.utc)     # Nov 28 in Brussels
+    redo = SimpleNamespace(due_date=date(2026, 11, 25), completed_at=None)
+    a1 = SimpleNamespace(id=1, outcome="solved", tier_reached=0, attempted_at=t1, time_zone=BXL, redo_schedules=[redo])
+    a2 = SimpleNamespace(id=2, outcome="solved", tier_reached=1, attempted_at=t2, time_zone=BXL, redo_schedules=[])
+    assert round(compute_mastery([a1, a2]).weight, 2) == 79.62
+    a2.time_zone = None                                          # Nov 27 in UTC: 2 days late
+    assert round(compute_mastery([a1, a2]).weight, 2) == 79.08

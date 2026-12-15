@@ -4,7 +4,7 @@
  * what lets the httpOnly session cookie work without third-party cookies.
  * NEXT_PUBLIC_API_URL can still point straight at a backend for local setups.
  */
-import { localDateString } from "./dates";
+import { localDateString, userTimeZone } from "./dates";
 import type { CodeLink } from "./codeLinks";
 import { isPublicPath, loginPath } from "./routes";
 import type { SolutionVersion } from "./solutionVersions";
@@ -372,7 +372,7 @@ export const api = {
     ),
   
   listAttempts: (problem_id?: number) => req<Attempt[]>(`/attempts/${problem_id ? `?problem_id=${problem_id}` : ""}`),
-  createAttempt: (body: any) => req<Attempt>(`/attempts/`, { method: "POST", body: JSON.stringify({ client_date: localDateString(), ...body })}),
+  createAttempt: (body: any) => req<Attempt>(`/attempts/`, { method: "POST", body: JSON.stringify({ client_date: localDateString(), time_zone: userTimeZone(), ...body })}),
   saveCodeLinks: (attemptId: number, code_links: CodeLink[]) =>
     req<Attempt>(`/attempts/${attemptId}`, { method: "PUT", body: JSON.stringify({ code_links }) }),
   latestSolution: (problem_id: number) => req<SolutionVersion | null>(`/attempts/latest-solution?problem_id=${problem_id}`),

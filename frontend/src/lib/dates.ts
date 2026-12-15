@@ -1,3 +1,8 @@
+/** The user's IANA time zone, sent so the server counts the same days the user sees. */
+export function userTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+}
+
 /** YYYY-MM-DD in the user's own time zone (toISOString() is UTC and can be a day off). */
 export function localDateString(d: Date = new Date()): string {
   const y = d.getFullYear();

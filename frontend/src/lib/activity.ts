@@ -11,11 +11,6 @@ export type DayRange = { start: string; end: string };
 
 export type DayCount = { attempts: number; solved: number };
 
-/** The user's IANA time zone, sent so the server counts the same days the user sees. */
-export function userTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-}
-
 export function periodRange(period: Period, today: string = localDateString()): DayRange {
   if (period === "past-year") return { start: addDays(today, -364), end: today };
   return { start: `${period}-01-01`, end: `${period}-12-31` };

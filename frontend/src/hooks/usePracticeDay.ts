@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { useMarkPracticeDay } from "@/lib/queries";
 import { localDateString } from "@/lib/dates";
-import { userTimeZone } from "@/lib/activity";
+import { userTimeZone } from "@/lib/dates";
 
 /**
  * Counts today toward the streak once work has started on a problem (the session

@@ -4,7 +4,8 @@ from typing import List, Optional
 from datetime import date, timedelta, datetime, timezone
 from ..core.dependencies import get_db
 from ..core.auth import get_current_user
-from ..services.mastery import compute_mastery, clean_streak
+from ..services.activity import local_day, resolve_zone
+from ..services.mastery import attempt_day, compute_mastery, clean_streak
 from ..services.code_links import CodeLinkError, reanchor_links, validate_links
 from ..core.mastery_config import (
     MAX_CLEAN_INTERVAL_DAYS,
@@ -296,6 +297,10 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     # attempted_at is optional (backfill and tests); client_date is the user's own date.
     override = data.pop("attempted_at", None)
     client_date = data.pop("client_date", None)
+    # Keep the zone only if it is a real one; without it, days count in UTC.
+    tz_name = data.pop("time_zone", None)
+    zone = resolve_zone(tz_name)
+    data["time_zone"] = zone.key if tz_name and zone.key == tz_name else None
 
     # Only an earlier attempt of this user on this problem can be the starting version.
     base_id = data.get("based_on_attempt_id")
@@ -309,10 +314,10 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     # before this attempt (services/mastery.py, decision 74).
     if override is not None:
         attempted_at = override if override.tzinfo else override.replace(tzinfo=timezone.utc)
-        today = attempted_at.date()
+        today = local_day(attempted_at, zone)
     else:
         attempted_at = datetime.now(timezone.utc)
-        today = effective_today(client_date)
+        today = effective_today(client_date) if client_date else local_day(attempted_at, zone)
     data["attempted_at"] = attempted_at
 
     # The redo queue decides when a problem comes back. Before its redo is due
@@ -336,7 +341,8 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     db.add(obj)
     db.flush()  # get id and attempted_at (server_default may populate)
 
-    attempt_date = attempted_at.date()
+    # The user's own day: redo dates count from it, like the late bonus (decision 75).
+    attempt_date = attempt_day(obj)
 
     # Deduplicate: supersede any existing active redo for same problem before creating new ones
     mastery = _mastery_for(db, payload.problem_id, user.id)

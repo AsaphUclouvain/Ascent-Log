@@ -51,6 +51,8 @@ class AttemptCreate(AttemptBase):
     attempted_at: Optional[datetime] = None
     # The user's own date (YYYY-MM-DD) from the browser, for the redo lock.
     client_date: Optional[date] = None
+    # The user's IANA time zone from the browser (decision 75). Unknown names are ignored.
+    time_zone: Optional[str] = Field(None, max_length=64)
 
 
 class AttemptUpdate(BaseModel):

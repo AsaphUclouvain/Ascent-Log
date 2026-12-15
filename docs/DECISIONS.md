@@ -754,3 +754,12 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 **Rejected.**
 - **Sending the closed redo's due date to the preview instead:** it would reward waiting after you said you were done with that redo, and decision 4 rewards a solve after a redo was due, not after it was dismissed.
 - **Comparing by day instead of by moment:** "Mark done" and the next log can fall on the same day.
+
+### 75. Days count in the user's own time zone
+
+**What.** Each attempt stores the user's IANA time zone (`attempts.time_zone`, sent by the app with every log from `userTimeZone()`, now in `lib/dates.ts`). The attempt's day comes from `attempt_day()` in `services/mastery.py`: its moment in that zone. Redo dates count from that day, the late bonus counts days between that day and the redo's date, and the redo lock compares against the user's own today. An unknown zone name is dropped. Older attempts have no zone and keep their UTC days, so the redo dates already scheduled from them and their saved weights don't move. Migration `20261215_attempt_time_zone` adds the column.
+**Why.** Audit step A (A6, A7): the backend counted UTC dates while the session page counts Brussels dates. Between midnight and 1 AM (2 AM in summer) the two disagreed by a day: an unaided solve at 00:30 on Nov 11 got its redo on Nov 24 instead of Nov 25, and a pattern-only solve at 00:30 on Nov 28 previewed 80.16 ("Final submission") while the backend saved 79.6, not mastered. The audit found 156 such histories with up to four earlier attempts.
+**Rejected.**
+- **A time zone on the user's account:** the app has no settings for it yet, and a zone per attempt keeps history right if the user travels: each solve counts the day the user actually saw.
+- **Making the preview count UTC days:** the user lives by their own calendar, and the redo dates on screen are calendar days.
+- **Rewriting old attempts to Brussels:** it would move redo dates and weights the user has already seen.

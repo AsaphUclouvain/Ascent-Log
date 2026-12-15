@@ -40,6 +40,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from typing import Iterable, List, Optional
 
+from .activity import local_day, resolve_zone
 from ..core.mastery_config import (  # noqa: F401  (re-exported for callers)
     GAP_BONUS_MAX,
     GAP_BONUS_PER_DAY,
@@ -119,10 +120,13 @@ def _sort_key(a):
     return (t is None, t or datetime.min.replace(tzinfo=timezone.utc), a.id or 0)
 
 
-def _day(a) -> Optional[date]:
-    t = _aware(a.attempted_at)
+def attempt_day(a) -> Optional[date]:
+    """The attempt's calendar day in the time zone it was logged in (UTC for
+    older attempts without one). Redo dates are counted from this day, so the
+    late bonus compares like with like (decision 75)."""
+    t = a.attempted_at
     if isinstance(t, datetime):
-        return t.date()
+        return local_day(t, resolve_zone(getattr(a, "time_zone", None)))
     return t
 
 
@@ -140,7 +144,7 @@ def _due_before(rows: List, i: int) -> Optional[date]:
     (it only sees open redos, through GET /attempts/lock). Decision 74."""
     if i == 0:
         return None
-    prev_day = _day(rows[i - 1])
+    prev_day = attempt_day(rows[i - 1])
     moment = _aware(rows[i].attempted_at)
     dues = []
     for a in rows[:i]:
@@ -177,7 +181,7 @@ def compute_mastery(attempts: Iterable) -> MasteryState:
     for i, a in enumerate(rows):
         days_late = 0
         due = _due_before(rows, i)
-        day = _day(a)
+        day = attempt_day(a)
         if due is not None and day is not None:
             days_late = (day - due).days
         before = weight

@@ -44,6 +44,10 @@ class Attempt(Base):
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True
     )
     attempted_at = Column(DateTime(timezone=True), server_default=func.now())
+    # The user's IANA time zone when it was logged (e.g. Europe/Brussels): the
+    # attempt's day, its redo dates and the late bonus count in it (decision 75).
+    # NULL on older attempts: their days stay UTC, as they were scheduled.
+    time_zone = Column(String(64), nullable=True)
     mode = Column(String, nullable=False)
     intake_seconds = Column(Integer, nullable=True, default=0)
     solve_seconds = Column(Integer, nullable=True, default=0)
