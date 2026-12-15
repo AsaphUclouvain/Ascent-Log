@@ -8,7 +8,7 @@ import Logo, { LogoMark } from "@/components/ui/Logo";
 // Manual entry lives under Problems ("+ Add problem"); Mastery map and
 // Calibration share the Insights tab. The Toolbox is unfinished: its pages sit in
 // app/_toolbox (a private folder, so Next serves no route) and it has no link here
-// until it is ready (DECISIONS 51).
+// until it is ready (DECISIONS 53).
 const links = [
   { href: "/", label: "Logbook", match: ["/"] },
   { href: "/session", label: "Session", match: ["/session"] },

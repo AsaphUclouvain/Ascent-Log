@@ -6,4 +6,4 @@ the data stay, and keep type-checking with the rest of the app.
 
 To bring it back when it is finished: rename this folder to `toolbox` and add
 `{ href: "/toolbox", label: "Toolbox", match: ["/toolbox"] }` back to the links in
-`src/components/ui/Nav.tsx`. See docs/DECISIONS.md, decision 51.
+`src/components/ui/Nav.tsx`. See docs/DECISIONS.md, decision 53.
