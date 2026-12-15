@@ -1,0 +1,287 @@
+/**
+ * Edits on a sketch. Each returns a new sketch and leaves the one it was given alone, so the
+ * editor can keep earlier states for Undo.
+ */
+import {
+  CELL, CELL_MAX, CELL_MIN, GRID, LABEL_MAX, NODE_R, TABLE_MAX, TEXT_MAX, TEXT_MIN, TEXT_SIZE,
+  boxOf, cellSize, clamp, clampRadius, newId, unionBox,
+  type ArrowHead, type Box, type ColorKey, type Sketch, type SketchCell, type SketchEdge, type SketchNode,
+  type SketchShape, type SketchTable, type SketchText,
+} from "./model";
+
+// ---------- one shape ----------
+
+export type ShapePatch = Partial<{
+  x: number; y: number; r: number; size: number; label: string; color: ColorKey | undefined; indices: boolean;
+}>;
+
+/** Keeps a shape's numbers in range after an edit: a node grows to fit a longer label. */
+function normalise(shape: SketchShape): SketchShape {
+  switch (shape.kind) {
+    case "node": return { ...shape, label: shape.label.slice(0, LABEL_MAX), r: clampRadius(shape.r, shape.label.slice(0, LABEL_MAX)) };
+    case "cell": return { ...shape, label: shape.label.slice(0, LABEL_MAX), size: shape.size === undefined ? undefined : Math.round(clamp(shape.size, CELL_MIN, CELL_MAX)) };
+    case "table": return { ...shape, size: Math.round(clamp(shape.size, CELL_MIN, CELL_MAX)) };
+    case "text": return { ...shape, label: shape.label.slice(0, LABEL_MAX * 2), size: Math.round(clamp(shape.size, TEXT_MIN, TEXT_MAX)) };
+  }
+}
+
+function withoutUndefined<T extends object>(o: T): T {
+  const out = { ...o };
+  for (const k of Object.keys(out) as (keyof T)[]) if (out[k] === undefined) delete out[k];
+  return out;
+}
+
+export function updateShape(sketch: Sketch, id: string, patch: ShapePatch): Sketch {
+  return updateShapes(sketch, [id], patch);
+}
+
+/** Applies one patch to many shapes; a field a shape doesn't have is left out for it. */
+export function updateShapes(sketch: Sketch, ids: string[], patch: ShapePatch): Sketch {
+  const set = new Set(ids);
+  return {
+    ...sketch,
+    shapes: sketch.shapes.map((s) => {
+      if (!set.has(s.id)) return s;
+      const own: ShapePatch = { ...patch };
+      if (s.kind !== "node") delete own.r;
+      if (s.kind === "node") delete own.size;
+      if (s.kind === "table") delete own.label;
+      if (s.kind !== "table") delete own.indices;
+      return withoutUndefined(normalise({ ...s, ...own } as SketchShape));
+    }),
+  };
+}
+
+export type EdgePatch = Partial<{ head: ArrowHead; color: ColorKey | undefined; label: string; dashed: boolean }>;
+
+export function updateEdges(sketch: Sketch, ids: string[], patch: EdgePatch): Sketch {
+  const set = new Set(ids);
+  return {
+    ...sketch,
+    edges: sketch.edges.map((e) => (set.has(e.id) ? withoutUndefined({ ...e, ...patch }) : e)),
+  };
+}
+
+/** Gives shapes and lines one colour (undefined: back to black on white). Table cells keep their own tints. */
+export function colorItems(sketch: Sketch, ids: string[], color: ColorKey | undefined): Sketch {
+  return updateEdges(updateShapes(sketch, ids, { color }), ids, { color });
+}
+
+// ---------- adding ----------
+
+export function addNode(sketch: Sketch, x: number, y: number): { sketch: Sketch; shape: SketchNode } {
+  const shape: SketchNode = { id: newId("n"), kind: "node", x: Math.round(x), y: Math.round(y), r: NODE_R, label: "" };
+  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+}
+
+/** A cell centred on the tap, flush against a nearby cell so cells line up into an array. */
+export function addCell(sketch: Sketch, x: number, y: number): { sketch: Sketch; shape: SketchCell } {
+  const at = snapCell(sketch, x - CELL / 2, y - CELL / 2, CELL);
+  const shape: SketchCell = { id: newId("c"), kind: "cell", x: at.x, y: at.y, label: "" };
+  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+}
+
+export const TABLE_ROWS = 3;
+export const TABLE_COLS = 4;
+
+/** A table with its top-left corner near the tap, so it opens down and to the right. */
+export function addTable(sketch: Sketch, x: number, y: number, rows = TABLE_ROWS, cols = TABLE_COLS): { sketch: Sketch; shape: SketchTable } {
+  const shape: SketchTable = {
+    id: newId("t"), kind: "table", x: Math.round(x), y: Math.round(y), rows, cols, size: CELL,
+    cells: Array(rows * cols).fill(""), tints: Array(rows * cols).fill(""), indices: true,
+  };
+  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+}
+
+export function addText(sketch: Sketch, x: number, y: number): { sketch: Sketch; shape: SketchText } {
+  const shape: SketchText = { id: newId("x"), kind: "text", x: Math.round(x), y: Math.round(y), label: "", size: TEXT_SIZE };
+  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+}
+
+const oneWay = (head: ArrowHead) => head === "end" || head === "start";
+
+/**
+ * Adds a line, unless the two ends are the same shape or already joined. The one exception is
+ * a directed graph's pair: a one-way arrow may get a one-way arrow back (A to B and B to A).
+ */
+export function connect(sketch: Sketch, from: string, to: string, head: ArrowHead = "none"): { sketch: Sketch; edge: SketchEdge | null } {
+  if (from === to) return { sketch, edge: null };
+  const joined = sketch.edges.filter((e) => (e.from === from && e.to === to) || (e.from === to && e.to === from));
+  const reversePair = joined.length === 1 && joined[0].from === to && oneWay(joined[0].head) && oneWay(head);
+  if (joined.length > 0 && !reversePair) return { sketch, edge: null };
+  const edge: SketchEdge = { id: newId("e"), from, to, head };
+  return { sketch: { ...sketch, edges: [...sketch.edges, edge] }, edge };
+}
+
+// ---------- array cells ----------
+
+function cellAt(sketch: Sketch, x: number, y: number, except?: Set<string>): SketchCell | undefined {
+  return sketch.shapes.find(
+    (s): s is SketchCell => s.kind === "cell" && !except?.has(s.id) && Math.abs(s.x - x) < 1 && Math.abs(s.y - y) < 1,
+  );
+}
+
+/**
+ * Where a cell of side `side` dropped with its top-left at (x, y) lands: flush against the
+ * nearest side of another cell of the same size when it is close, so cells line up into an
+ * array, else where it was dropped.
+ */
+export function snapCell(sketch: Sketch, x: number, y: number, side = CELL, except?: string | Set<string>): { x: number; y: number } {
+  const skip = typeof except === "string" ? new Set([except]) : except;
+  const reach = side * 0.6;
+  let best: { x: number; y: number; d: number } | null = null;
+  for (const s of sketch.shapes) {
+    if (s.kind !== "cell" || skip?.has(s.id) || cellSize(s) !== side) continue;
+    for (const [dx, dy] of [[side, 0], [-side, 0], [0, side], [0, -side]]) {
+      const sx = s.x + dx;
+      const sy = s.y + dy;
+      const d = Math.hypot(sx - x, sy - y);
+      if (d <= reach && (!best || d < best.d) && !cellAt(sketch, sx, sy, skip)) best = { x: sx, y: sy, d };
+    }
+  }
+  return best ? { x: best.x, y: best.y } : { x: Math.round(x), y: Math.round(y) };
+}
+
+/** Adds a cell of the same size right after the given one, at the end of its row. */
+export function appendCell(sketch: Sketch, afterId: string): { sketch: Sketch; shape: SketchCell | null } {
+  const from = sketch.shapes.find((s): s is SketchCell => s.kind === "cell" && s.id === afterId);
+  if (!from) return { sketch, shape: null };
+  const side = cellSize(from);
+  let x = from.x + side;
+  while (cellAt(sketch, x, from.y)) x += side;
+  const shape: SketchCell = { id: newId("c"), kind: "cell", x, y: from.y, label: "", ...(from.size === undefined ? {} : { size: from.size }) };
+  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+}
+
+// ---------- tables ----------
+
+function patchTable(sketch: Sketch, id: string, change: (t: SketchTable) => SketchTable): Sketch {
+  return { ...sketch, shapes: sketch.shapes.map((s) => (s.id === id && s.kind === "table" ? change(s) : s)) };
+}
+
+/** Changes a table's rows and columns; each value keeps its row and column. */
+export function resizeTable(sketch: Sketch, id: string, rows: number, cols: number): Sketch {
+  rows = clamp(Math.round(rows), 1, TABLE_MAX);
+  cols = clamp(Math.round(cols), 1, TABLE_MAX);
+  return patchTable(sketch, id, (t) => {
+    const cells: string[] = [];
+    const tints: SketchTable["tints"] = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const old = r < t.rows && c < t.cols ? r * t.cols + c : -1;
+        cells.push(old >= 0 ? t.cells[old] : "");
+        tints.push(old >= 0 ? t.tints[old] : "");
+      }
+    }
+    return { ...t, rows, cols, cells, tints };
+  });
+}
+
+export function setTableCell(sketch: Sketch, id: string, index: number, label: string): Sketch {
+  return patchTable(sketch, id, (t) => (index < 0 || index >= t.cells.length ? t
+    : { ...t, cells: t.cells.map((v, i) => (i === index ? label.slice(0, LABEL_MAX) : v)) }));
+}
+
+export function tintTableCell(sketch: Sketch, id: string, index: number, color: ColorKey | undefined): Sketch {
+  return patchTable(sketch, id, (t) => (index < 0 || index >= t.tints.length ? t
+    : { ...t, tints: t.tints.map((v, i) => (i === index ? color ?? "" : v)) }));
+}
+
+// ---------- many items ----------
+
+/** Removes shapes with their lines, and lines. */
+export function removeItems(sketch: Sketch, ids: string[]): Sketch {
+  const set = new Set(ids);
+  return {
+    shapes: sketch.shapes.filter((s) => !set.has(s.id)),
+    edges: sketch.edges.filter((e) => !set.has(e.id) && !set.has(e.from) && !set.has(e.to)),
+  };
+}
+
+export function shapeIds(sketch: Sketch, ids: string[]): string[] {
+  const set = new Set(ids);
+  return sketch.shapes.filter((s) => set.has(s.id)).map((s) => s.id);
+}
+
+/** The box around the selected shapes, or around the shapes at the ends of selected lines. */
+export function selectionBox(sketch: Sketch, ids: string[]): Box | null {
+  const set = new Set(ids);
+  for (const e of sketch.edges) if (set.has(e.id)) { set.add(e.from); set.add(e.to); }
+  return unionBox(sketch.shapes.filter((s) => set.has(s.id)).map(boxOf));
+}
+
+/** Moves shapes by (dx, dy). Lines follow on their own: they join shapes, not points. */
+export function moveShapes(sketch: Sketch, ids: string[], dx: number, dy: number): Sketch {
+  const set = new Set(ids);
+  if (dx === 0 && dy === 0) return sketch;
+  return {
+    ...sketch,
+    shapes: sketch.shapes.map((s) => (set.has(s.id) ? { ...s, x: s.x + dx, y: s.y + dy } : s)),
+  };
+}
+
+/** How far a group may scale, so no shape leaves its own size range. */
+export const SCALE_MIN = 0.25;
+export const SCALE_MAX = 4;
+
+/**
+ * Scales shapes by `k` around `origin`: positions and sizes both, so a tree keeps its shape and
+ * an array stays joined. Sizes stop at their limits (a node never gets too small for its label).
+ */
+export function scaleShapes(sketch: Sketch, ids: string[], origin: { x: number; y: number }, k: number): Sketch {
+  const set = new Set(ids);
+  k = clamp(k, SCALE_MIN, SCALE_MAX);
+  const at = (v: number, o: number) => Math.round(o + (v - o) * k);
+  return {
+    ...sketch,
+    shapes: sketch.shapes.map((s) => {
+      if (!set.has(s.id)) return s;
+      switch (s.kind) {
+        case "node": return { ...s, x: at(s.x, origin.x), y: at(s.y, origin.y), r: clampRadius(s.r * k, s.label) };
+        case "cell": return { ...s, x: at(s.x, origin.x), y: at(s.y, origin.y), size: Math.round(clamp(cellSize(s) * k, CELL_MIN, CELL_MAX)) };
+        case "table": return { ...s, x: at(s.x, origin.x), y: at(s.y, origin.y), size: Math.round(clamp(s.size * k, CELL_MIN, CELL_MAX)) };
+        case "text": return { ...s, x: at(s.x, origin.x), y: at(s.y, origin.y), size: Math.round(clamp(s.size * k, TEXT_MIN, TEXT_MAX)) };
+      }
+    }),
+  };
+}
+
+export function snapToGrid(v: number, step = GRID): number {
+  return Math.round(v / step) * step;
+}
+
+/** Puts layered shapes on top ("front") or under every other shape ("back"), keeping their own order. */
+export function reorderShapes(sketch: Sketch, ids: string[], to: "front" | "back"): Sketch {
+  const set = new Set(ids);
+  const moved = sketch.shapes.filter((s) => set.has(s.id));
+  const rest = sketch.shapes.filter((s) => !set.has(s.id));
+  return { ...sketch, shapes: to === "front" ? [...rest, ...moved] : [...moved, ...rest] };
+}
+
+/**
+ * The part of a sketch to copy: the chosen shapes, and the lines between them (chosen or
+ * not, so a copied tree keeps its lines). A line whose ends aren't both copied is left out.
+ */
+export function copyItems(sketch: Sketch, ids: string[]): Sketch {
+  const set = new Set(ids);
+  const shapes = sketch.shapes.filter((s) => set.has(s.id));
+  const kept = new Set(shapes.map((s) => s.id));
+  return { shapes, edges: sketch.edges.filter((e) => kept.has(e.from) && kept.has(e.to)) };
+}
+
+/** Adds a copied part, moved by (dx, dy), with new ids; returns the new items' ids to select. */
+export function pasteItems(sketch: Sketch, part: Sketch, dx: number, dy: number): { sketch: Sketch; ids: string[] } {
+  const ids = new Map<string, string>();
+  const shapes = part.shapes.map((s) => {
+    const id = newId(s.id[0] ?? "s");
+    ids.set(s.id, id);
+    return { ...s, id, x: s.x + dx, y: s.y + dy };
+  });
+  const edges = part.edges
+    .filter((e) => ids.has(e.from) && ids.has(e.to))
+    .map((e) => ({ ...e, id: newId("e"), from: ids.get(e.from)!, to: ids.get(e.to)! }));
+  return {
+    sketch: { shapes: [...sketch.shapes, ...shapes], edges: [...sketch.edges, ...edges] },
+    ids: [...shapes.map((s) => s.id), ...edges.map((e) => e.id)],
+  };
+}

@@ -2,32 +2,40 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import {
-  ArrowRight, Circle, Eraser, Highlighter, ImageDown, Minus, MousePointer2, Plus, Spline, Square, Trash2, Undo2, X,
+  Circle, ClipboardPaste, Eraser, Grid3x3, ImageDown, MousePointer2, Redo2, Spline, Square, Table, Type, Undo2, X,
 } from "lucide-react";
 import {
-  CELL, EMPTY_SKETCH, MARK_STROKE, SKETCH_DRAFT_KEY, addCell, addNode, appendCell, bounds, centerOf, clampRadius,
-  connect, drawingMarkup, edgeAt, edgeEnds, parseSketch, removeItem, shapeAt, snapCell, updateEdge, updateShape,
-  type Sketch, type SketchShape,
+  CELL, COLORS, EMPTY_SKETCH, GRID, INDEX_GAP, TABLE_COLS, TABLE_ROWS, SKETCH_DRAFT_KEY, addCell, addNode, addTable, addText, bounds, cellSize,
+  connect, copyItems, drawingMarkup, drawnBoxOf, edgeAt, edgeEnds, itemsInBox, moveShapes, parseSketch, pasteItems, removeItems, reorderShapes,
+  scaleShapes, selectionBox, shapeAt, shapeIds, snapCell, snapToGrid, tableCellAt,
+  type ArrowHead, type Box, type Sketch, type SketchShape,
 } from "@/lib/sketch";
 import { sketchToPng } from "@/lib/sketchImage";
 import { ButtonBusy } from "@/components/ui/Spinner";
+import SketchInspector, { HeadPicker, iconBtn } from "./SketchInspector";
+import { useSketchHistory } from "./useSketchHistory";
+import { NOTHING, many, only, prune, resolve, toggle, type Selection } from "./selection";
+import { PASTE_STEP, copyToClipboard, hasClipboard, nextPaste } from "./clipboard";
 
-type Tool = "select" | "node" | "cell" | "line";
-type Selection = { type: "shape" | "edge"; id: string } | null;
+type Tool = "select" | "node" | "cell" | "table" | "text" | "line";
+
+/** A drag in progress. `base` is the sketch when it started; each move redraws from it. */
 type Drag =
-  | { mode: "move"; id: string; dx: number; dy: number; recorded: boolean }
-  | { mode: "resize"; id: string; recorded: boolean };
+  | { mode: "move"; base: Sketch; ids: string[]; start: { x: number; y: number }; anchor: SketchShape; moved: boolean }
+  | { mode: "scale"; base: Sketch; ids: string[]; box: Box; moved: boolean }
+  | { mode: "area"; start: { x: number; y: number }; add: string[] };
 
 const TOOLS: { key: Tool; label: string; icon: ReactNode; hint: string }[] = [
-  { key: "select", label: "Move", icon: <MousePointer2 size={14} />, hint: "Drag a shape to move it. Tap one to edit it." },
+  { key: "select", label: "Select", icon: <MousePointer2 size={14} />, hint: "Drag over shapes to select them together. Shift-click adds one." },
   { key: "node", label: "Circle", icon: <Circle size={14} />, hint: "Tap the canvas to add a node." },
   { key: "cell", label: "Square", icon: <Square size={14} />, hint: "Tap to add a cell. Cells dropped beside each other join into an array." },
+  { key: "table", label: "Table", icon: <Table size={14} />, hint: "Tap to add a table for a matrix, a DP table or an array with indices." },
+  { key: "text", label: "Text", icon: <Type size={14} />, hint: "Tap to add a label: a pointer like i, left or head, or a note." },
   { key: "line", label: "Line", icon: <Spline size={14} />, hint: "Tap one shape, then another, to join them." },
 ];
 
-const HISTORY_CAP = 100;
-const iconBtn =
-  "inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-[12px] font-medium text-ink-muted hover:bg-paper hover:text-ink disabled:opacity-40 disabled:pointer-events-none";
+const MARK = COLORS.orange.stroke;
+const EDGE_PAD = 4;
 
 function readDraft(): Sketch {
   if (typeof window === "undefined") return EMPTY_SKETCH;
@@ -37,21 +45,38 @@ function readDraft(): Sketch {
 /** Moves the whole drawing so it starts inside the canvas (a draft drawn on a wider screen). */
 function fitInto(sketch: Sketch, width: number, height: number): Sketch {
   const box = bounds(sketch);
-  if (!box) return sketch;
-  const inside = box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height;
-  if (inside) return sketch;
-  const dx = 16 - box.x;
-  const dy = 16 - box.y;
-  return { ...sketch, shapes: sketch.shapes.map((s) => ({ ...s, x: s.x + dx, y: s.y + dy })) };
+  if (!box || (box.x >= 0 && box.y >= 0 && box.x + box.w <= width && box.y + box.h <= height)) return sketch;
+  return moveShapes(sketch, sketch.shapes.map((s) => s.id), 16 - box.x, 16 - box.y);
+}
+
+/** The move (dx, dy) cut short so `box` stays inside a canvas of the given size. */
+function keepInside(box: Box | null, dx: number, dy: number, w: number, h: number): { dx: number; dy: number } {
+  if (!box) return { dx, dy };
+  const lim = (d: number, lo: number, len: number, max: number) => Math.min(Math.max(d, EDGE_PAD - lo), Math.max(EDGE_PAD - lo, max - EDGE_PAD - lo - len));
+  return { dx: lim(dx, box.x, box.w, w), dy: lim(dy, box.y, box.h, h) };
+}
+
+/** A new table's top-left corner: at the tap, moved in so the table and its numbers fit. */
+function tableCorner(at: { x: number; y: number }, w: number, h: number): [number, number] {
+  const lo = INDEX_GAP + EDGE_PAD;
+  return [
+    Math.max(lo, Math.min(at.x, w - CELL * TABLE_COLS - EDGE_PAD)),
+    Math.max(lo, Math.min(at.y, h - CELL * TABLE_ROWS - EDGE_PAD)),
+  ];
 }
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.isContentEditable);
 }
 
+const normBox = (a: { x: number; y: number }, b: { x: number; y: number }): Box =>
+  ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+
 /**
- * The quick sketch: circles, squares and lines for trees, arrays and linked lists. The drawing
- * is kept as a draft in this browser; "Insert into notes" hands the parent a PNG of it.
+ * The quick sketch, for the pictures data-structure problems need: trees and graphs (circles,
+ * lines with arrowheads and weights), arrays and linked lists (squares), matrices and DP
+ * tables (tables with indices) and pointer names (text). The drawing is kept as a draft in this
+ * browser; "Insert into notes" hands the parent a PNG of it.
  */
 export default function SketchDialog({
   onInsert,
@@ -61,96 +86,130 @@ export default function SketchDialog({
   onInsert: (file: File, width: number) => Promise<void>;
   onClose: () => void;
 }) {
-  const [sketch, setSketch] = useState<Sketch>(readDraft);
-  const [tool, setTool] = useState<Tool>("node");
-  const [selected, setSelected] = useState<Selection>(null);
+  const { sketch, ref: sketchRef, apply, record, undo, redo, canUndo, canRedo } = useSketchHistory(readDraft);
+  const [tool, setTool] = useState<Tool>("select");
+  const [selection, setSelection] = useState<Selection>(NOTHING);
   const [pendingFrom, setPendingFrom] = useState<string | null>(null);
-  const [canUndo, setCanUndo] = useState(false);
+  const [newHead, setNewHead] = useState<ArrowHead>("none");
+  const [snap, setSnap] = useState(false);
+  const [area, setArea] = useState<Box | null>(null);
+  const [canPaste, setCanPaste] = useState(hasClipboard);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const svgRef = useRef<SVGSVGElement>(null);
   const labelRef = useRef<HTMLInputElement>(null);
-  const sketchRef = useRef(sketch);
-  const historyRef = useRef<Sketch[]>([]);
   const dragRef = useRef<Drag | null>(null);
   const coarseRef = useRef(false);
-  const labelEditedRef = useRef(false);
-
-  sketchRef.current = sketch;
+  const selRef = useRef(selection);
+  selRef.current = selection;
 
   useEffect(() => {
     coarseRef.current = window.matchMedia("(pointer: coarse)").matches;
     const rect = svgRef.current?.getBoundingClientRect();
-    if (rect) setSketch((s) => fitInto(s, rect.width, rect.height));
-  }, []);
-
-  // Typing into another shape is a new Undo step, even when the field kept the focus.
-  useEffect(() => { labelEditedRef.current = false; }, [selected?.id]);
+    if (rect) apply(fitInto(sketchRef.current, rect.width, rect.height), false);
+  }, [apply, sketchRef]);
 
   useEffect(() => {
     window.localStorage.setItem(SKETCH_DRAFT_KEY, JSON.stringify(sketch));
+    // Undo, Redo and deletes can remove what was selected.
+    setSelection((sel) => prune(sketch, sel));
+    setPendingFrom((id) => (id && sketch.shapes.some((s) => s.id === id) ? id : null));
   }, [sketch]);
 
-  const record = useCallback(() => {
-    historyRef.current = [...historyRef.current.slice(-(HISTORY_CAP - 1)), sketchRef.current];
-    setCanUndo(true);
-  }, []);
-
-  /** Applies an edit; `undoable` saves the state before it for Undo. */
-  const apply = useCallback((next: Sketch, undoable = true) => {
-    if (undoable) record();
-    sketchRef.current = next;
-    setSketch(next);
-  }, [record]);
-
-  const undo = useCallback(() => {
-    const prev = historyRef.current.pop();
-    if (!prev) return;
-    setCanUndo(historyRef.current.length > 0);
-    sketchRef.current = prev;
-    setSketch(prev);
-    setPendingFrom(null);
-    setSelected((sel) => {
-      if (!sel) return sel;
-      const exists = sel.type === "shape" ? prev.shapes.some((s) => s.id === sel.id) : prev.edges.some((e) => e.id === sel.id);
-      return exists ? sel : null;
-    });
-  }, []);
-
-  const removeSelected = useCallback(() => {
-    if (!selected) return;
-    apply(removeItem(sketchRef.current, selected.id));
-    setSelected(null);
-  }, [apply, selected]);
+  const canvasSize = () => {
+    const rect = svgRef.current?.getBoundingClientRect();
+    return { w: rect?.width ?? 0, h: rect?.height ?? 0 };
+  };
 
   const focusLabel = useCallback(() => {
     // On phones the keyboard would cover the canvas after every tap; there the user taps the field.
     if (!coarseRef.current) requestAnimationFrame(() => labelRef.current?.focus());
   }, []);
 
+  const removeSelected = useCallback(() => {
+    if (selRef.current.ids.length === 0) return;
+    apply(removeItems(sketchRef.current, selRef.current.ids));
+    setSelection(NOTHING);
+  }, [apply, sketchRef]);
+
+  const copySelected = useCallback(() => {
+    if (copyToClipboard(sketchRef.current, selRef.current.ids)) setCanPaste(true);
+  }, [sketchRef]);
+
+  /** Adds a part at an offset, kept inside the canvas, and selects it. */
+  const place = useCallback((part: Sketch, offset: number) => {
+    const { w, h } = canvasSize();
+    const d = keepInside(bounds(part), offset, offset, w, h);
+    const { sketch: next, ids } = pasteItems(sketchRef.current, part, d.dx, d.dy);
+    apply(next);
+    setSelection(many(ids));
+  }, [apply, sketchRef]);
+
+  const paste = useCallback(() => {
+    const next = nextPaste();
+    if (next) place(next.part, next.offset);
+  }, [place]);
+
+  const duplicate = useCallback(() => {
+    const part = copyItems(sketchRef.current, selRef.current.ids);
+    if (part.shapes.length) place(part, PASTE_STEP);
+  }, [place, sketchRef]);
+
+  const nudge = useCallback((dx: number, dy: number) => {
+    const ids = shapeIds(sketchRef.current, selRef.current.ids);
+    if (!ids.length) return;
+    const { w, h } = canvasSize();
+    const d = keepInside(selectionBox(sketchRef.current, ids), dx, dy, w, h);
+    apply(moveShapes(sketchRef.current, ids, d.dx, d.dy));
+  }, [apply, sketchRef]);
+
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (isTyping(e.target)) { (e.target as HTMLElement).blur(); return; }
-        if (pendingFrom) setPendingFrom(null);
-        else if (selected) setSelected(null);
+        if (isTyping(e.target)) (e.target as HTMLElement).blur();
+        else if (pendingFrom) setPendingFrom(null);
+        else if (selRef.current.ids.length) setSelection(NOTHING);
         else onCloseRef.current();
         return;
       }
       if (isTyping(e.target)) return;
-      if ((e.key === "Delete" || e.key === "Backspace") && selected) { e.preventDefault(); removeSelected(); }
-      else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); }
+      const mod = e.metaKey || e.ctrlKey;
+      const key = e.key.toLowerCase();
+      const run = (fn: () => void) => { e.preventDefault(); fn(); };
+      if (key === "delete" || key === "backspace") run(removeSelected);
+      else if (mod && key === "z") run(e.shiftKey ? redo : undo);
+      else if (mod && key === "y") run(redo);
+      else if (mod && key === "c") run(copySelected);
+      else if (mod && key === "x") run(() => { copySelected(); removeSelected(); });
+      else if (mod && key === "v") run(paste);
+      else if (mod && key === "d") run(duplicate);
+      else if (mod && key === "a") run(() => { setTool("select"); setSelection(many([...sketchRef.current.shapes, ...sketchRef.current.edges].map((i) => i.id))); });
+      else if (!mod && (key === "]" || key === "[")) run(() => apply(reorderShapes(sketchRef.current, selRef.current.ids, key === "]" ? "front" : "back")));
+      else if (key.startsWith("arrow") && selRef.current.ids.length) {
+        const step = e.shiftKey ? GRID : 1;
+        const [dx, dy] = { arrowleft: [-step, 0], arrowright: [step, 0], arrowup: [0, -step], arrowdown: [0, step] }[key] ?? [0, 0];
+        run(() => nudge(dx, dy));
+      }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pendingFrom, selected, removeSelected, undo]);
+  }, [pendingFrom, removeSelected, undo, redo, copySelected, paste, duplicate, nudge, apply, sketchRef]);
 
-  function pointFrom(e: ReactPointerEvent): { x: number; y: number; w: number; h: number } {
+  function pointFrom(e: { clientX: number; clientY: number }) {
     const rect = svgRef.current!.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top, w: rect.width, h: rect.height };
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  /** Selects a shape on press: a table also remembers which cell was pressed. */
+  function pick(hit: SketchShape, p: { x: number; y: number }, shift: boolean): string[] {
+    const sel = selRef.current;
+    if (shift) { const next = toggle(sel, hit.id); setSelection(next); return next.ids; }
+    if (sel.ids.includes(hit.id) && sel.ids.length > 1) return sel.ids;
+    setSelection(only(hit.id, hit.kind === "table" ? tableCellAt(hit, p.x, p.y) : -1));
+    return [hit.id];
   }
 
   function onPointerDown(e: ReactPointerEvent<SVGSVGElement>) {
@@ -161,74 +220,95 @@ export default function SketchDialog({
     svgRef.current?.setPointerCapture(e.pointerId);
     setError("");
 
-    const handleId = (e.target as Element).getAttribute("data-resize");
-    if (handleId) {
-      dragRef.current = { mode: "resize", id: handleId, recorded: false };
+    if ((e.target as Element).hasAttribute("data-scale")) {
+      const ids = shapeIds(current, selRef.current.ids);
+      const box = selectionBox(current, ids);
+      if (box) dragRef.current = { mode: "scale", base: current, ids, box, moved: false };
       return;
     }
-
     const hit = shapeAt(current, p.x, p.y, slack);
+
     if (tool === "line") {
       if (!hit) { setPendingFrom(null); return; }
-      if (!pendingFrom) { setPendingFrom(hit.id); setSelected({ type: "shape", id: hit.id }); return; }
-      const { sketch: next, edge } = connect(current, pendingFrom, hit.id);
+      if (!pendingFrom) { setPendingFrom(hit.id); setSelection(only(hit.id)); return; }
+      const { sketch: next, edge } = connect(current, pendingFrom, hit.id, newHead);
       setPendingFrom(null);
-      if (edge) { apply(next); setSelected({ type: "edge", id: edge.id }); }
-      else setSelected({ type: "shape", id: hit.id });
+      if (edge) { apply(next); setSelection(only(edge.id)); } else setSelection(only(hit.id));
       return;
     }
-
     if (hit) {
-      // Nodes keep their centre and cells their corner, so the grab offset is from (x, y) for both.
-      dragRef.current = { mode: "move", id: hit.id, dx: p.x - hit.x, dy: p.y - hit.y, recorded: false };
-      setSelected({ type: "shape", id: hit.id });
+      const ids = shapeIds(current, pick(hit, p, e.shiftKey));
+      if (ids.includes(hit.id)) dragRef.current = { mode: "move", base: current, ids, start: p, anchor: hit, moved: false };
       return;
     }
-
-    if (tool === "node" || tool === "cell") {
-      const x = Math.min(Math.max(p.x, CELL / 2), p.w - CELL / 2);
-      const y = Math.min(Math.max(p.y, CELL / 2), p.h - CELL / 2);
-      const added = tool === "node" ? addNode(current, x, y) : addCell(current, x, y);
-      const shape = "node" in added ? added.node : added.cell;
-      apply(added.sketch);
-      setSelected({ type: "shape", id: shape.id });
-      focusLabel();
+    if (tool === "select") {
+      const edge = edgeAt(current, p.x, p.y, slack ? 12 : 6);
+      if (edge) { setSelection(e.shiftKey ? toggle(selRef.current, edge.id) : only(edge.id)); return; }
+      // Empty canvas: an area selection. It never adds a shape, whatever the drag.
+      dragRef.current = { mode: "area", start: p, add: e.shiftKey ? selRef.current.ids : [] };
+      if (!e.shiftKey) setSelection(NOTHING);
       return;
     }
-
-    const edge = edgeAt(current, p.x, p.y, slack ? 12 : 6);
-    setSelected(edge ? { type: "edge", id: edge.id } : null);
+    const { w, h } = canvasSize();
+    const at = snap && tool !== "cell" ? { x: snapToGrid(p.x), y: snapToGrid(p.y) } : p;
+    const x = Math.min(Math.max(at.x, CELL / 2), w - CELL / 2);
+    const y = Math.min(Math.max(at.y, CELL / 2), h - CELL / 2);
+    const added = tool === "node" ? addNode(current, x, y)
+      : tool === "cell" ? addCell(current, x, y)
+      : tool === "text" ? addText(current, x, y)
+      : addTable(current, ...tableCorner(at, w, h));
+    apply(added.sketch);
+    setSelection(only(added.shape.id, added.shape.kind === "table" ? 0 : -1));
+    focusLabel();
   }
 
   function onPointerMove(e: ReactPointerEvent<SVGSVGElement>) {
     const drag = dragRef.current;
     if (!drag) return;
     const p = pointFrom(e);
-    const current = sketchRef.current;
-    const shape = current.shapes.find((s) => s.id === drag.id);
-    if (!shape) return;
-    if (!drag.recorded) { record(); drag.recorded = true; }
-    if (drag.mode === "resize" && shape.kind === "node") {
-      const r = clampRadius(Math.hypot(p.x - shape.x, p.y - shape.y), shape.label);
-      apply(updateShape(current, shape.id, { r }), false);
+    if (drag.mode === "area") {
+      const box = normBox(drag.start, p);
+      setArea(box);
+      setSelection(many(Array.from(new Set([...drag.add, ...itemsInBox(sketchRef.current, box)]))));
       return;
     }
-    if (drag.mode !== "move") return;
-    const x = Math.min(Math.max(p.x - drag.dx, shape.kind === "node" ? shape.r : 0), p.w - (shape.kind === "node" ? shape.r : CELL));
-    const y = Math.min(Math.max(p.y - drag.dy, shape.kind === "node" ? shape.r : 0), p.h - (shape.kind === "node" ? shape.r : CELL));
-    const at = shape.kind === "cell" ? snapCell(current, x, y, shape.id) : { x: Math.round(x), y: Math.round(y) };
-    apply(updateShape(current, shape.id, at), false);
+    if (!drag.moved) { record(); drag.moved = true; }
+    if (drag.mode === "scale") {
+      const { box } = drag;
+      // How far the corner is along the box's diagonal: 1 where it started.
+      const k = ((p.x - box.x) * box.w + (p.y - box.y) * box.h) / (box.w * box.w + box.h * box.h);
+      apply(scaleShapes(drag.base, drag.ids, { x: box.x, y: box.y }, k), false);
+      return;
+    }
+    const { w, h } = canvasSize();
+    let dx = p.x - drag.start.x;
+    let dy = p.y - drag.start.y;
+    const { anchor } = drag;
+    if (drag.ids.length === 1 && anchor.kind === "cell") {
+      // A lone cell joins the array it is dropped beside.
+      const at = snapCell(drag.base, anchor.x + dx, anchor.y + dy, cellSize(anchor), anchor.id);
+      dx = at.x - anchor.x;
+      dy = at.y - anchor.y;
+    } else if (snap) {
+      dx = snapToGrid(anchor.x + dx) - anchor.x;
+      dy = snapToGrid(anchor.y + dy) - anchor.y;
+    }
+    const d = keepInside(selectionBox(drag.base, drag.ids), Math.round(dx), Math.round(dy), w, h);
+    apply(moveShapes(drag.base, drag.ids, d.dx, d.dy), false);
   }
 
   function onPointerUp(e: ReactPointerEvent<SVGSVGElement>) {
     dragRef.current = null;
+    setArea(null);
     if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId);
   }
 
   function onDoubleClick(e: React.MouseEvent<SVGSVGElement>) {
-    const rect = svgRef.current!.getBoundingClientRect();
-    const hit = shapeAt(sketchRef.current, e.clientX - rect.left, e.clientY - rect.top);
-    if (hit) { setSelected({ type: "shape", id: hit.id }); requestAnimationFrame(() => labelRef.current?.focus()); }
+    const p = pointFrom(e);
+    const hit = shapeAt(sketchRef.current, p.x, p.y);
+    if (!hit) return;
+    setSelection(only(hit.id, hit.kind === "table" ? tableCellAt(hit, p.x, p.y) : -1));
+    requestAnimationFrame(() => labelRef.current?.focus());
   }
 
   async function insert() {
@@ -246,27 +326,23 @@ export default function SketchDialog({
     }
   }
 
-  const markup = useMemo(() => drawingMarkup(sketch), [sketch]);
-  const selShape = selected?.type === "shape" ? sketch.shapes.find((s) => s.id === selected.id) ?? null : null;
-  const selEdge = selected?.type === "edge" ? sketch.edges.find((e) => e.id === selected.id) ?? null : null;
-  const selEdgeEnds = selEdge ? edgeEnds(sketch, selEdge) : null;
+  const markup = useMemo(() => drawingMarkup(sketch, { placeholders: true }), [sketch]);
+  const { shapes: selShapes, edges: selEdges, table, cell } = resolve(sketch, selection);
+  const groupBox = tool !== "line" && !area ? selectionBox(sketch, selShapes.map((s) => s.id)) : null;
   const pendingShape = pendingFrom ? sketch.shapes.find((s) => s.id === pendingFrom) ?? null : null;
   const empty = sketch.shapes.length === 0;
-  const hint = tool === "line" && pendingFrom
-    ? "Now tap the shape to join it to."
-    : TOOLS.find((t) => t.key === tool)!.hint;
+  const hint = tool === "line" && pendingFrom ? "Now tap the shape to join it to." : TOOLS.find((t) => t.key === tool)!.hint;
 
   return (
     <div className="fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="sketch-title">
       <button className="absolute inset-0 bg-black/30" onClick={onClose} aria-label="Close" tabIndex={-1} />
-      <div className="relative flex h-full w-full flex-col bg-surface shadow-xl sm:h-[min(780px,92vh)] sm:max-w-4xl sm:rounded-xl">
+      <div className="relative flex h-full w-full flex-col bg-surface shadow-xl sm:h-[min(820px,94vh)] sm:max-w-5xl sm:rounded-xl">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
           <h2 id="sketch-title" className="text-[15px] font-semibold text-ink">Quick sketch</h2>
           <button onClick={onClose} aria-label="Close" className="-mr-1 inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-paper">
             <X size={16} />
           </button>
         </div>
-
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-2.5">
           <div className="flex items-center gap-0.5 rounded-lg border border-line bg-paper p-0.5" role="radiogroup" aria-label="Tool">
             {TOOLS.map((t) => (
@@ -276,21 +352,25 @@ export default function SketchDialog({
                 role="radio"
                 aria-checked={tool === t.key}
                 title={t.label}
+                aria-label={t.label}
                 onClick={() => { setTool(t.key); setPendingFrom(null); }}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors ${tool === t.key ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
               >
-                {t.icon}<span className="hidden sm:inline">{t.label}</span>
+                {t.icon}<span className="hidden lg:inline">{t.label}</span>
               </button>
             ))}
           </div>
           <div className="flex items-center gap-0.5">
-            <button type="button" className={iconBtn} onClick={undo} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)" aria-label="Undo">
-              <Undo2 size={14} /><span className="hidden sm:inline">Undo</span>
+            <button type="button" className={`${iconBtn} ${snap ? "bg-paper text-ink" : ""}`} onClick={() => setSnap((v) => !v)} aria-pressed={snap} title="Snap to grid" aria-label="Snap to grid">
+              <Grid3x3 size={14} /><span className="hidden sm:inline">Snap</span>
             </button>
+            <button type="button" className={iconBtn} onClick={paste} disabled={!canPaste} title="Paste (Ctrl/Cmd+V)" aria-label="Paste"><ClipboardPaste size={14} /></button>
+            <button type="button" className={iconBtn} onClick={undo} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)" aria-label="Undo"><Undo2 size={14} /></button>
+            <button type="button" className={iconBtn} onClick={redo} disabled={!canRedo} title="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo"><Redo2 size={14} /></button>
             <button
               type="button"
               className={iconBtn}
-              onClick={() => { apply(EMPTY_SKETCH); setSelected(null); setPendingFrom(null); }}
+              onClick={() => { apply(EMPTY_SKETCH); setSelection(NOTHING); }}
               disabled={empty}
               title="Clear the canvas (Undo brings it back)"
               aria-label="Clear"
@@ -299,72 +379,23 @@ export default function SketchDialog({
             </button>
           </div>
         </div>
-
-        <div className="flex min-h-[44px] flex-wrap items-center gap-2 px-3 py-1.5 text-[12px]" aria-live="polite">
-          {selShape ? (
-            <>
-              <label className="flex min-w-0 items-center gap-1.5">
-                <span className="text-ink-muted">Value</span>
-                <input
-                  ref={labelRef}
-                  value={selShape.label}
-                  onFocus={() => { labelEditedRef.current = false; }}
-                  onChange={(e) => {
-                    // One Undo step per round of typing, saved at its first key.
-                    apply(updateShape(sketchRef.current, selShape.id, { label: e.target.value.slice(0, 24) }), !labelEditedRef.current);
-                    labelEditedRef.current = true;
-                  }}
-                  placeholder={selShape.kind === "node" ? "e.g. 8 or 3, 7" : "e.g. 5"}
-                  className="h-8 w-28 rounded-md border border-line-strong px-2 text-[13px] text-ink focus:outline-none focus:ring-2 focus:ring-accent/30 sm:w-36"
-                />
-              </label>
-              {selShape.kind === "node" ? (
-                <div className="flex items-center gap-0.5" aria-label="Size">
-                  <button type="button" className={iconBtn} title="Smaller" aria-label="Smaller" onClick={() => apply(updateShape(sketch, selShape.id, { r: selShape.r - 4 }))}><Minus size={14} /></button>
-                  <span className="w-8 text-center tabular-nums text-ink-muted" title="Radius">{selShape.r}</span>
-                  <button type="button" className={iconBtn} title="Bigger" aria-label="Bigger" onClick={() => apply(updateShape(sketch, selShape.id, { r: selShape.r + 4 }))}><Plus size={14} /></button>
-                </div>
-              ) : (
-                <button type="button" className={iconBtn} title="Add a cell at the end of this row" aria-label="Add cell" onClick={() => {
-                  const { sketch: next, cell } = appendCell(sketch, selShape.id);
-                  if (!cell) return;
-                  apply(next);
-                  setSelected({ type: "shape", id: cell.id });
-                  focusLabel();
-                }}>
-                  <Plus size={14} />Cell
-                </button>
-              )}
-              <button
-                type="button"
-                className={`${iconBtn} ${selShape.mark ? "bg-accent-soft text-accent-dark hover:bg-accent-soft/70 hover:text-accent-dark" : ""}`}
-                aria-pressed={selShape.mark}
-                aria-label="Highlight"
-                title="Highlight (the current node, a pointer, a visited cell)"
-                onClick={() => apply(updateShape(sketch, selShape.id, { mark: !selShape.mark }))}
-              >
-                <Highlighter size={14} /><span className="hidden sm:inline">Highlight</span>
-              </button>
-              <button type="button" className={iconBtn} title="Delete (Del)" aria-label="Delete" onClick={removeSelected}><Trash2 size={14} /></button>
-            </>
-          ) : selEdge ? (
-            <>
-              <button
-                type="button"
-                className={`${iconBtn} ${selEdge.arrow ? "bg-paper text-ink" : ""}`}
-                aria-pressed={selEdge.arrow}
-                onClick={() => apply(updateEdge(sketch, selEdge.id, { arrow: !selEdge.arrow }))}
-              >
-                <ArrowRight size={14} />Arrow
-              </button>
-              <button type="button" className={iconBtn} title="Delete (Del)" aria-label="Delete" onClick={removeSelected}><Trash2 size={14} /></button>
-            </>
-          ) : (
-            <p className="text-ink-muted">{hint}</p>
-          )}
+        {/* One row that scrolls sideways, so the canvas never jumps when the selection changes. */}
+        <div className="flex h-12 shrink-0 items-center gap-x-3 overflow-x-auto whitespace-nowrap px-3 text-[12px] [scrollbar-width:thin] [&>*]:shrink-0" aria-live="polite" data-testid="sketch-inspector">
+          <SketchInspector
+            sketch={sketch}
+            selection={selection}
+            setSelection={setSelection}
+            apply={apply}
+            labelRef={labelRef}
+            hint={hint}
+            idle={tool === "line" ? <><HeadPicker value={newHead} onPick={setNewHead} /><p className="line-clamp-2 whitespace-normal leading-snug text-ink-muted">{hint}</p></> : undefined}
+            onCopy={copySelected}
+            onDuplicate={duplicate}
+            onDelete={removeSelected}
+          />
         </div>
-
-        <div className="relative mx-3 min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-[radial-gradient(#E5E7EB_1px,transparent_1px)] [background-size:16px_16px]">
+        {/* White in both themes: it is the picture the notes get. */}
+        <div className="relative mx-3 min-h-0 flex-1 overflow-hidden rounded-lg border border-line bg-white bg-[radial-gradient(#E5E7EB_1px,transparent_1px)] [background-size:16px_16px]">
           <svg
             ref={svgRef}
             className={`absolute inset-0 h-full w-full touch-none select-none ${tool === "select" ? "cursor-default" : "cursor-crosshair"}`}
@@ -376,34 +407,39 @@ export default function SketchDialog({
             aria-label="Sketch canvas"
             data-testid="sketch-canvas"
           >
-            {selEdgeEnds && (
-              <line x1={selEdgeEnds.a.x} y1={selEdgeEnds.a.y} x2={selEdgeEnds.b.x} y2={selEdgeEnds.b.y} stroke={MARK_STROKE} strokeOpacity={0.3} strokeWidth={8} strokeLinecap="round" />
-            )}
+            {selEdges.map((e) => {
+              const ends = edgeEnds(sketch, e);
+              return ends && <line key={e.id} x1={ends.a.x} y1={ends.a.y} x2={ends.b.x} y2={ends.b.y} stroke={MARK} strokeOpacity={0.3} strokeWidth={9} strokeLinecap="round" />;
+            })}
             <g dangerouslySetInnerHTML={{ __html: markup }} />
-            {pendingShape && <Outline shape={pendingShape} dashed={false} />}
-            {selShape && selShape.id !== pendingFrom && <Outline shape={selShape} dashed />}
-            {selShape?.kind === "node" && tool !== "line" && (
-              <circle
-                data-resize={selShape.id}
-                cx={selShape.x + selShape.r}
-                cy={selShape.y}
-                r={6}
-                fill="#FFFFFF"
-                stroke={MARK_STROKE}
-                strokeWidth={1.5}
-                className="cursor-ew-resize"
-              >
-                <title>Drag to resize</title>
-              </circle>
+            {selShapes.map((s) => <Outline key={s.id} shape={s} />)}
+            {table && cell >= 0 && (
+              <rect
+                x={table.x + (cell % table.cols) * table.size} y={table.y + Math.floor(cell / table.cols) * table.size}
+                width={table.size} height={table.size} fill={MARK} fillOpacity={0.12} stroke={MARK} strokeWidth={2} pointerEvents="none"
+              />
             )}
+            {pendingShape && <Outline shape={pendingShape} solid />}
+            {groupBox && (selShapes.length > 1 || selShapes[0]?.kind !== "text") && (
+              <>
+                {selShapes.length > 1 && <rect x={groupBox.x - 8} y={groupBox.y - 8} width={groupBox.w + 16} height={groupBox.h + 16} rx={6} fill="none" stroke={MARK} strokeOpacity={0.5} strokeWidth={1} pointerEvents="none" />}
+                <rect
+                  data-scale
+                  x={groupBox.x + groupBox.w + 8 - 7} y={groupBox.y + groupBox.h + 8 - 7} width={14} height={14} rx={3}
+                  fill="#FFFFFF" stroke={MARK} strokeWidth={1.5} className="cursor-nwse-resize"
+                >
+                  <title>Drag to resize</title>
+                </rect>
+              </>
+            )}
+            {area && <rect x={area.x} y={area.y} width={area.w} height={area.h} fill={MARK} fillOpacity={0.08} stroke={MARK} strokeWidth={1} strokeDasharray="4 3" pointerEvents="none" data-testid="sketch-area" />}
           </svg>
           {empty && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center text-[13px] text-ink-muted">
-              <p>Pick Circle or Square and tap here. Join shapes with Line.</p>
+              <p>Pick a shape and tap here. Join shapes with Line, and drag over them with Select to move them together.</p>
             </div>
           )}
         </div>
-
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3">
           <p className="text-[12px] text-ink-muted">{error ? <span className="text-red-600" role="alert">{error}</span> : "Kept in this browser until you clear it."}</p>
           <div className="ml-auto flex items-center gap-2">
@@ -423,10 +459,10 @@ export default function SketchDialog({
   );
 }
 
-/** The ring around the selected shape (dashed) or the first end of a new line (solid). */
-function Outline({ shape, dashed }: { shape: SketchShape; dashed: boolean }) {
-  const common = { fill: "none", stroke: MARK_STROKE, strokeWidth: 1.5, strokeDasharray: dashed ? "4 3" : undefined, pointerEvents: "none" as const };
+/** The dashed ring around a selected shape, or the solid one around the first end of a new line. */
+function Outline({ shape, solid = false }: { shape: SketchShape; solid?: boolean }) {
+  const common = { fill: "none", stroke: MARK, strokeWidth: 1.5, strokeDasharray: solid ? undefined : "4 3", pointerEvents: "none" as const };
   if (shape.kind === "node") return <circle cx={shape.x} cy={shape.y} r={shape.r + 5} {...common} />;
-  const c = centerOf(shape);
-  return <rect x={c.x - CELL / 2 - 4} y={c.y - CELL / 2 - 4} width={CELL + 8} height={CELL + 8} rx={4} {...common} />;
+  const b = drawnBoxOf(shape);
+  return <rect x={b.x - 4} y={b.y - 4} width={b.w + 8} height={b.h + 8} rx={4} {...common} />;
 }

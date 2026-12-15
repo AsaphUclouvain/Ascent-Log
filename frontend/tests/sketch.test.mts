@@ -2,12 +2,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CELL, EMPTY_SKETCH, NODE_R, addCell, addNode, appendCell, bounds, clampRadius, connect, edgeAt, edgeEnds,
-  exportSvg, minRadius, parseSketch, removeItem, shapeAt, snapCell, updateShape, type Sketch,
+  CELL, CELL_MIN, COLORS, EMPTY_SKETCH, GRID, INDEX_GAP, NODE_R, addCell, addNode, addTable, addText, appendCell, bounds,
+  clampRadius, colorItems, connect, copyItems, drawingMarkup, edgeAt, edgeEnds, exportSvg, itemsInBox, minRadius, moveShapes,
+  parseSketch, pasteItems, removeItems, reorderShapes, resizeTable, scaleShapes, setTableCell, shapeAt, snapCell, snapToGrid,
+  tableCellAt, tintTableCell, updateEdges, updateShape, type Sketch,
 } from "../src/lib/sketch";
 
 function cells(...xs: number[]): Sketch {
-  return { shapes: xs.map((x, i) => ({ id: `c${i}`, kind: "cell" as const, x, y: 100, label: String(i), mark: false })), edges: [] };
+  return { shapes: xs.map((x, i) => ({ id: `c${i}`, kind: "cell" as const, x, y: 100, label: String(i) })), edges: [] };
 }
 
 test("a cell dropped near another snaps flush to its side", () => {
@@ -26,26 +28,26 @@ test("a cell never snaps onto a taken slot, and ignores itself while dragged", (
   // Right of c0 is taken by c1, so it goes right of c1 when that is nearer, or stays.
   assert.deepEqual(snapCell(s, 100 + CELL * 2 - 6, 100), { x: 100 + CELL * 2, y: 100 });
   // Dragging c1 itself: its old slot right of c0 is free for it.
-  assert.deepEqual(snapCell(s, 100 + CELL + 5, 100, "c1"), { x: 100 + CELL, y: 100 });
+  assert.deepEqual(snapCell(s, 100 + CELL + 5, 100, CELL, "c1"), { x: 100 + CELL, y: 100 });
 });
 
 test("addCell centres on the tap and joins a nearby array", () => {
-  const { sketch, cell } = addCell(cells(100), 100 + CELL + CELL / 2 + 6, 100 + CELL / 2);
+  const { sketch, shape: cell } = addCell(cells(100), 100 + CELL + CELL / 2 + 6, 100 + CELL / 2);
   assert.equal(cell.x, 100 + CELL);
   assert.equal(cell.y, 100);
   assert.equal(sketch.shapes.length, 2);
 });
 
 test("appendCell adds at the end of the row, past existing cells", () => {
-  const { sketch, cell } = appendCell(cells(100, 100 + CELL, 100 + CELL * 2), "c0");
+  const { sketch, shape: cell } = appendCell(cells(100, 100 + CELL, 100 + CELL * 2), "c0");
   assert.ok(cell);
   assert.equal(cell.x, 100 + CELL * 3);
   assert.equal(sketch.shapes.length, 4);
-  assert.equal(appendCell(sketch, "nope").cell, null);
+  assert.equal(appendCell(sketch, "nope").shape, null);
 });
 
 test("nodes grow to fit their label and resize within limits", () => {
-  const { sketch, node } = addNode(EMPTY_SKETCH, 50, 50);
+  const { sketch, shape: node } = addNode(EMPTY_SKETCH, 50, 50);
   assert.equal(node.r, NODE_R);
   const long = updateShape(sketch, node.id, { label: "10, 20, 30, 40" });
   const grown = long.shapes[0];
@@ -74,7 +76,7 @@ test("a line ends on the outlines, and removing a shape removes its lines", () =
   assert.deepEqual(ends, { a: { x: 50 + NODE_R, y: 50 }, b: { x: 150 - NODE_R, y: 50 } });
   assert.equal(edgeAt(sketch, 100, 53)?.id, edge!.id);
   assert.equal(edgeAt(sketch, 100, 70), null);
-  const after = removeItem(sketch, a.id);
+  const after = removeItems(sketch, [a.id]);
   assert.equal(after.shapes.length, 1);
   assert.equal(after.edges.length, 0);
 });
@@ -106,7 +108,7 @@ test("export crops to the drawing with a margin and escapes labels", () => {
   assert.match(out.svg, /&lt;b&gt;&amp;/);
   assert.doesNotMatch(out.svg, /<b>/);
   assert.equal(exportSvg(EMPTY_SKETCH), null);
-  assert.deepEqual(bounds(cells(10, 10 + CELL)), { x: 10, y: 100, width: CELL * 2, height: CELL });
+  assert.deepEqual(bounds(cells(10, 10 + CELL)), { x: 10, y: 100, w: CELL * 2, h: CELL });
 });
 
 test("a stored draft is read back, and broken parts are dropped", () => {
@@ -116,4 +118,183 @@ test("a stored draft is read back, and broken parts are dropped", () => {
   assert.deepEqual(parseSketch(null), EMPTY_SKETCH);
   const broken = { shapes: [{ id: "x", kind: "node", x: 1, y: 1, label: "" }, s.shapes[0]], edges: [{ id: "e", from: "c0", to: "gone" }] };
   assert.deepEqual(parseSketch(JSON.stringify(broken)), { shapes: [s.shapes[0]], edges: [] });
+});
+
+// ---------- selection, group edits, arrows, colours, tables, layers ----------
+
+function tree(): Sketch {
+  // A root with two children, joined by lines.
+  let s = addNode(EMPTY_SKETCH, 200, 60).sketch;
+  s = addNode(s, 140, 160).sketch;
+  s = addNode(s, 260, 160).sketch;
+  const [r, a, b] = s.shapes;
+  s = connect(s, r.id, a.id).sketch;
+  return connect(s, r.id, b.id).sketch;
+}
+
+test("an area selection takes the shapes it touches and the lines between them", () => {
+  const s = tree();
+  const [r, a, b] = s.shapes;
+  // Only the two children: no line has both its ends inside.
+  assert.deepEqual(itemsInBox(s, { x: 100, y: 140, w: 200, h: 40 }), [a.id, b.id]);
+  // The whole tree: three shapes and both lines.
+  assert.equal(itemsInBox(s, { x: 0, y: 0, w: 400, h: 300 }).length, 5);
+  // Touching the edge of a circle is enough.
+  assert.deepEqual(itemsInBox(s, { x: 200 + NODE_R - 2, y: 50, w: 10, h: 10 }), [r.id]);
+  assert.deepEqual(itemsInBox(s, { x: 0, y: 260, w: 400, h: 20 }), []);
+  void b;
+});
+
+test("moving a group keeps relative positions, and lines follow", () => {
+  const s = tree();
+  const ids = s.shapes.map((x) => x.id);
+  const moved = moveShapes(s, ids, 30, -10);
+  moved.shapes.forEach((m, i) => { assert.equal(m.x, s.shapes[i].x + 30); assert.equal(m.y, s.shapes[i].y - 10); });
+  const before = edgeEnds(s, s.edges[0])!;
+  const after = edgeEnds(moved, moved.edges[0])!;
+  assert.deepEqual(after.a, { x: before.a.x + 30, y: before.a.y - 10 });
+  assert.equal(moveShapes(s, ids, 0, 0), s);
+});
+
+test("deleting a selection removes its shapes, their lines and selected lines", () => {
+  const s = tree();
+  const [r, a] = s.shapes;
+  const out = removeItems(s, [a.id]);
+  assert.equal(out.shapes.length, 2);
+  assert.equal(out.edges.length, 1);
+  assert.deepEqual(removeItems(s, [s.edges[1].id]).edges.map((e) => e.id), [s.edges[0].id]);
+  assert.deepEqual(removeItems(s, [r.id, ...s.shapes.map((x) => x.id)]), EMPTY_SKETCH);
+});
+
+test("scaling a group scales positions and sizes from the corner, within limits", () => {
+  const s = { shapes: [...cells(100, 100 + CELL).shapes, ...addNode(EMPTY_SKETCH, 300, 122).sketch.shapes], edges: [] };
+  const ids = s.shapes.map((x) => x.id);
+  const big = scaleShapes(s, ids, { x: 100, y: 100 }, 2);
+  const [c0, c1, n] = big.shapes;
+  assert.ok(c0.kind === "cell" && c1.kind === "cell" && n.kind === "node");
+  assert.equal(c0.size, CELL * 2);
+  // Still joined into an array: the second cell starts where the first ends.
+  assert.equal(c1.x, c0.x + CELL * 2);
+  assert.equal(n.x, 500);
+  assert.equal(n.r, NODE_R * 2);
+  const tiny = scaleShapes(s, ids, { x: 100, y: 100 }, 0.01).shapes;
+  assert.ok(tiny[0].kind === "cell" && tiny[0].size === CELL_MIN);
+  assert.ok(tiny[2].kind === "node" && tiny[2].r === 14);
+});
+
+test("copy keeps lines between copied shapes, and paste gives new ids", () => {
+  const s = tree();
+  const [r, a] = s.shapes;
+  const part = copyItems(s, [r.id, a.id]);
+  assert.equal(part.shapes.length, 2);
+  assert.equal(part.edges.length, 1);
+  const { sketch, ids } = pasteItems(s, part, 24, 24);
+  assert.equal(sketch.shapes.length, 5);
+  assert.equal(sketch.edges.length, 3);
+  assert.equal(ids.length, 3);
+  const pasted = sketch.shapes.slice(3);
+  assert.ok(pasted.every((p) => !s.shapes.some((o) => o.id === p.id)));
+  assert.equal(pasted[0].x, r.x + 24);
+  const newEdge = sketch.edges[2];
+  assert.deepEqual([newEdge.from, newEdge.to], [pasted[0].id, pasted[1].id]);
+});
+
+test("arrowheads: a one-way arrow may get one back, which sits beside it", () => {
+  let s = addNode(EMPTY_SKETCH, 50, 50).sketch;
+  s = addNode(s, 250, 50).sketch;
+  const [a, b] = s.shapes;
+  const ab = connect(s, a.id, b.id, "end");
+  assert.equal(ab.edge?.head, "end");
+  assert.equal(connect(ab.sketch, a.id, b.id, "end").edge, null);
+  const ba = connect(ab.sketch, b.id, a.id, "end");
+  assert.ok(ba.edge);
+  assert.equal(connect(ba.sketch, b.id, a.id, "end").edge, null);
+  // The pair is pulled apart so both arrows show.
+  const e1 = edgeEnds(ba.sketch, ab.edge!)!;
+  const e2 = edgeEnds(ba.sketch, ba.edge!)!;
+  assert.ok(Math.abs(e1.a.y - e2.b.y) > 5);
+  // A plain line takes no second line either way.
+  const plain = connect(s, a.id, b.id).sketch;
+  assert.equal(connect(plain, b.id, a.id, "end").edge, null);
+  // Heads can be changed on an existing line.
+  const both = updateEdges(ab.sketch, [ab.edge!.id], { head: "both" });
+  assert.equal(both.edges[0].head, "both");
+  assert.match(exportSvg(both)!.svg, /marker-start="url\(#sketch-arrow-ink\)" marker-end="url\(#sketch-arrow-ink\)"/);
+});
+
+test("colours go on shapes and lines, and the arrowhead takes the line's colour", () => {
+  const s = tree();
+  const ids = [s.shapes[0].id, s.edges[0].id];
+  const coloured = colorItems(s, ids, "blue");
+  assert.equal(coloured.shapes[0].color, "blue");
+  assert.equal(coloured.edges[0].color, "blue");
+  assert.equal(coloured.shapes[1].color, undefined);
+  const arrow = updateEdges(coloured, [s.edges[0].id], { head: "end" });
+  const svg = exportSvg(arrow)!.svg;
+  assert.match(svg, new RegExp(`stroke="${COLORS.blue.stroke}"[^>]*marker-end="url\\(#sketch-arrow-blue\\)"`));
+  // Back to no colour drops the field, so the draft stays as it was before colours.
+  assert.ok(!("color" in colorItems(coloured, ids, undefined).shapes[0]));
+});
+
+test("tables: cells, tints, resizing keeps values in place, and indices", () => {
+  let { sketch: s, shape: t } = addTable(EMPTY_SKETCH, 100, 100, 2, 3);
+  s = setTableCell(s, t.id, 4, "7");
+  s = tintTableCell(s, t.id, 4, "green");
+  let table = s.shapes[0];
+  assert.ok(table.kind === "table");
+  assert.equal(tableCellAt(table, 100 + CELL * 1.5, 100 + CELL * 1.5), 4);
+  assert.equal(tableCellAt(table, 90, 100), -1);
+  s = resizeTable(s, t.id, 3, 2);
+  table = s.shapes[0];
+  assert.ok(table.kind === "table");
+  // (row 1, col 1) is still "7" though the row length changed from 3 to 2.
+  assert.equal(table.cells[1 * 2 + 1], "7");
+  assert.equal(table.tints[3], "green");
+  assert.equal(table.cells.length, 6);
+  const svg = exportSvg(s)!;
+  assert.match(svg.svg, />7</);
+  // The exported picture has room for the row and column numbers.
+  assert.equal(svg.width, CELL * 2 + INDEX_GAP + 32);
+});
+
+test("text labels size their box from the text and are left out of the image when empty", () => {
+  const { sketch, shape } = addText(EMPTY_SKETCH, 100, 100);
+  assert.equal(exportSvg(sketch), null);
+  const named = updateShape(sketch, shape.id, { label: "left" });
+  assert.match(exportSvg(named)!.svg, />left</);
+  assert.match(drawingMarkup(sketch, { placeholders: true }), />Text</);
+});
+
+test("layer order: bring to front and send to back keep the moved shapes' own order", () => {
+  const s = { shapes: cells(0, 100, 200, 300).shapes, edges: [] };
+  assert.deepEqual(reorderShapes(s, ["c0", "c2"], "front").shapes.map((x) => x.id), ["c1", "c3", "c0", "c2"]);
+  assert.deepEqual(reorderShapes(s, ["c3", "c1"], "back").shapes.map((x) => x.id), ["c1", "c3", "c0", "c2"]);
+  // The top-most shape is the one hit.
+  const over = { shapes: [{ ...s.shapes[0] }, { ...s.shapes[0], id: "top" }], edges: [] };
+  assert.equal(shapeAt(over, 10, 110)?.id, "top");
+  assert.equal(shapeAt(reorderShapes(over, ["top"], "back"), 10, 110)?.id, "c0");
+});
+
+test("grid snapping rounds to the nearest grid step", () => {
+  assert.equal(snapToGrid(GRID * 3 + 7), GRID * 3);
+  assert.equal(snapToGrid(GRID * 3 + 9), GRID * 4);
+});
+
+test("sketches saved before this change still load: mark becomes orange, arrow becomes an end head", () => {
+  const old = {
+    shapes: [
+      { id: "n1", kind: "node", x: 50, y: 50, r: 24, label: "1", mark: true },
+      { id: "c1", kind: "cell", x: 100, y: 100, label: "", mark: false },
+    ],
+    edges: [{ id: "e1", from: "n1", to: "c1", arrow: true }, { id: "e2", from: "c1", to: "n1", arrow: false }],
+  };
+  const s = parseSketch(JSON.stringify(old));
+  assert.deepEqual(s.shapes[0], { id: "n1", kind: "node", x: 50, y: 50, r: 24, label: "1", color: "orange" });
+  assert.deepEqual(s.shapes[1], { id: "c1", kind: "cell", x: 100, y: 100, label: "" });
+  assert.equal(s.edges[0].head, "end");
+  assert.equal(s.edges[1].head, "none");
+  assert.ok(exportSvg(s));
+  // A new sketch reads back as it was written.
+  const t = addTable(colorItems(tree(), [tree().shapes[0].id], "red"), 10, 300).sketch;
+  assert.deepEqual(parseSketch(JSON.stringify(t)), t);
 });
