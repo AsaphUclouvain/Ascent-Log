@@ -39,18 +39,20 @@ export function keyIntent(e: KeyLike, onButton = false): KeyIntent {
 
 /** The value typing would change, or null when the selection has no single one. */
 export function editValue(sketch: Sketch, sel: Selection): string | null {
-  const { single, table, cell, edges, count } = resolve(sketch, sel);
-  if (count !== 1) return null;
-  if (table) return cell >= 0 ? table.cells[cell] : null;
-  if (single) return single.kind === "table" ? null : single.label;
-  return edges[0]?.label ?? "";
+  return target(sketch, sel)?.value ?? null;
 }
 
 /** The sketch with the selected value set to `text`; unchanged when there is nothing to type into. */
 export function writeValue(sketch: Sketch, sel: Selection, text: string): Sketch {
-  if (editValue(sketch, sel) === null) return sketch;
-  const { single, table, cell, edges } = resolve(sketch, sel);
-  if (table) return setTableCell(sketch, table.id, cell, text);
-  if (single) return updateShape(sketch, single.id, { label: text });
-  return updateEdges(sketch, [edges[0].id], { label: text || undefined });
+  return target(sketch, sel)?.write(text) ?? sketch;
+}
+
+/** The one value the selection has, with how to write it. */
+function target(sketch: Sketch, sel: Selection): { value: string; write: (text: string) => Sketch } | null {
+  const { single, table, cell, edges, count } = resolve(sketch, sel);
+  if (count !== 1) return null;
+  if (table) return cell >= 0 ? { value: table.cells[cell], write: (t) => setTableCell(sketch, table.id, cell, t) } : null;
+  if (single) return single.kind === "table" ? null : { value: single.label, write: (t) => updateShape(sketch, single.id, { label: t }) };
+  const edge = edges[0];
+  return edge ? { value: edge.label ?? "", write: (t) => updateEdges(sketch, [edge.id], { label: t || undefined }) } : null;
 }
