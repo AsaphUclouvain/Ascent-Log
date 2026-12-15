@@ -67,6 +67,11 @@ def compute_redo_dates(
     return [attempt_date + timedelta(days=d) for d in intervals]
 
 
+# Clock drift allowed between the browser and the server before a supplied
+# attempted_at counts as "in the future" (decision 76).
+FUTURE_TOLERANCE = timedelta(minutes=5)
+
+
 def effective_today(client_date: Optional[date]) -> date:
     """The user's own date when the browser sent it (within a day of the
     server's UTC date, to cover time zones), else the server's date."""
@@ -312,12 +317,19 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     # Stamp the moment here, to the microsecond: the database default can be
     # coarser, and a redo closed with "Mark done" a moment earlier must sort
     # before this attempt (services/mastery.py, decision 74).
+    now = datetime.now(timezone.utc)
     if override is not None:
         attempted_at = override if override.tzinfo else override.replace(tzinfo=timezone.utc)
+        # A future moment would be checked against the redo lock as "today"
+        # and could skip it (decision 76). Backdating stays allowed.
+        if attempted_at > now + FUTURE_TOLERANCE:
+            raise HTTPException(status_code=422, detail="An attempt can't be dated in the future.")
         today = local_day(attempted_at, zone)
     else:
-        attempted_at = datetime.now(timezone.utc)
-        today = effective_today(client_date) if client_date else local_day(attempted_at, zone)
+        attempted_at = now
+        # With a real zone the server knows the user's day exactly; client_date
+        # (allowed a day either side) is only the fallback for callers without one.
+        today = local_day(now, zone) if data["time_zone"] else effective_today(client_date)
     data["attempted_at"] = attempted_at
 
     # The redo queue decides when a problem comes back. Before its redo is due

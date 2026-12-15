@@ -136,3 +136,41 @@ def test_replay_uses_each_attempts_own_zone():
     assert round(compute_mastery([a1, a2]).weight, 2) == 79.62
     a2.time_zone = None                                          # Nov 27 in UTC: 2 days late
     assert round(compute_mastery([a1, a2]).weight, 2) == 79.08
+
+
+# --- D76: no attempts dated in the future -------------------------------------
+
+def test_a_future_date_cannot_skip_the_redo_lock():
+    """The audit's case: an unaided solve is locked for 14 days; the same
+    attempt dated 60 days ahead was accepted, got the full late bonus and
+    mastered the problem (88.8). Now it is refused and nothing is saved."""
+    pid = _problem("Timing future")
+    assert _log(pid, 0).status_code == 201
+    ahead = (datetime.now(timezone.utc) + timedelta(days=60)).isoformat()
+    r = _log(pid, 0, ahead)
+    assert r.status_code == 422
+    assert "future" in r.json()["detail"]
+    assert len(client.get(f"/attempts/?problem_id={pid}").json()) == 1
+    # Also on a problem with no redo pending: a future date is never a valid moment.
+    other = _problem("Timing future fresh")
+    assert _log(other, 0, ahead).status_code == 422
+
+
+def test_small_clock_drift_and_backdating_are_allowed():
+    pid = _problem("Timing drift")
+    soon = (datetime.now(timezone.utc) + timedelta(minutes=2)).isoformat()
+    assert _log(pid, 0, soon).status_code == 201
+    pid2 = _problem("Timing backdate")
+    assert _log(pid2, 0, "2026-01-10T10:00:00+00:00").status_code == 201
+
+
+def test_client_date_a_day_ahead_cannot_open_the_lock_when_the_zone_is_known():
+    """client_date is allowed a day either side of the server's UTC date. With
+    a real zone the server works out the user's day itself, so claiming
+    tomorrow doesn't open a redo due tomorrow."""
+    pid = _problem("Timing client date")
+    first = datetime.now(timezone.utc) - timedelta(days=13)
+    assert _log(pid, 0, first.isoformat(), time_zone="UTC").status_code == 201
+    tomorrow = (datetime.now(timezone.utc) + timedelta(days=1)).date().isoformat()
+    assert _pending(pid)[0]["due_date"] == tomorrow
+    assert _log(pid, 0, client_date=tomorrow, time_zone="UTC").status_code == 409

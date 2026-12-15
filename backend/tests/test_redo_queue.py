@@ -208,9 +208,11 @@ def test_queue_ordering_deterministic():
         # Should be descending or at least first is 4
         assert due_tiers[0] >= due_tiers[1], f"due items tier ordering failed: {due_tiers}"
 
-def _at(days: int) -> str:
-    """An attempt time `days` from now (redos can't be logged before they are due)."""
-    return (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
+def _ago(days: int) -> str:
+    """An attempt time `days` ago. Redos can't be logged before they are due and
+    attempts can't be dated in the future (D76), so the first attempt is
+    backdated and the redo is logged now."""
+    return (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
 
 
 def _complete_on_due(redo_id: int):
@@ -277,7 +279,7 @@ def test_deduplication_prevents_active_duplicates():
     _seed_lists()
     pid = _create_problem(title="Dedup Problem")
     # First attempt tier 4 -> creates 2 redo rows in DB (spaced 3d + 10d)
-    resp1 = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 4, "outcome": "solved"})
+    resp1 = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 4, "outcome": "solved", "attempted_at": _ago(3)})
     assert resp1.status_code == 201
     # Active queue is deduplicated by problem: only the next due per problem surfaces,
     # so even though DB has 2 rows, queue shows 1 (prevents noisy duplicates).
@@ -296,27 +298,27 @@ def test_deduplication_prevents_active_duplicates():
     # Second attempt for same problem (the 3-day redo, done clean): the 3-day row is
     # superseded, the 10-day follow-up stays, and the new clean solve adds nothing
     # because its 21-day date comes after the follow-up.
-    resp2 = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 1, "outcome": "solved", "confidence_before": 5, "attempted_at": _at(3)})
+    resp2 = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 1, "outcome": "solved", "confidence_before": 5})
     assert resp2.status_code == 201
     active_after = client.get("/redo-queue/").json()
     active_for_pid = [r for r in active_after if r["problem_id"] == pid]
     assert len(active_for_pid) == 1, f"expected 1 active after dedup, got {len(active_for_pid)}: {active_for_pid}"
     assert active_for_pid[0]["attempt_id"] == resp1.json()["id"]
-    assert active_for_pid[0]["due_date"] == (date.today() + timedelta(days=10)).isoformat()
+    assert active_for_pid[0]["due_date"] == (date.today() + timedelta(days=7)).isoformat()
     # The fulfilled 3-day row is kept for audit as superseded
     all_items = client.get("/redo-queue/?include_completed=true&include_superseded=true").json()
     superseded = [r for r in all_items if r["problem_id"] == pid and r["status"] == "superseded"]
     assert len(superseded) == 1, f"only the 3-day redo should be superseded, got {superseded}"
-    assert superseded[0]["due_date"] == (date.today() + timedelta(days=3)).isoformat()
+    assert superseded[0]["due_date"] == date.today().isoformat()
 
 def test_deduplication_keeps_history_auditability():
     _clear_db()
     _seed_lists()
     pid = _create_problem(title="Audit History")
-    resp1 = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 2, "outcome": "solved"})
+    resp1 = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 2, "outcome": "solved", "attempted_at": _ago(7)})
     assert resp1.status_code == 201
     first_attempt_id = resp1.json()["id"]
-    resp2 = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 0, "outcome": "solved", "attempted_at": _at(7)})
+    resp2 = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 0, "outcome": "solved"})
     assert resp2.status_code == 201
     # Check DB directly for superseded status
     db = TestingSessionLocal()
@@ -388,15 +390,15 @@ def test_new_attempt_keeps_tier34_follow_up():
     _seed_lists()
     pid = _create_problem(title="Keep Follow Up")
     # First hard attempt -> 2 DB rows (3d + 10d), 1 surfaced
-    client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 4, "outcome": "solved"})
+    client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 4, "outcome": "solved", "attempted_at": _ago(3)})
     assert len(client.get("/redo-queue/").json()) == 1
     # Clean redo logged: the 3-day row closes, the 10-day follow-up stays the next review
-    r = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 0, "outcome": "solved", "attempted_at": _at(3)})
+    r = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 0, "outcome": "solved"})
     assert r.status_code == 201, r.text
     active = [r for r in client.get("/redo-queue/").json() if r["problem_id"] == pid]
     assert len(active) == 1
     assert active[0]["tier_at_creation"] == 4
-    assert active[0]["due_date"] == (date.today() + timedelta(days=10)).isoformat()
+    assert active[0]["due_date"] == (date.today() + timedelta(days=7)).isoformat()
     all_rows = client.get("/redo-queue/?include_completed=true&include_superseded=true").json()
     assert len([r for r in all_rows if r["problem_id"] == pid]) == 2
     assert len([r for r in all_rows if r["status"] == "superseded"]) == 1
@@ -509,8 +511,14 @@ def test_snooze_total_cap_per_problem():
     item = client.get("/redo-queue/").json()[0]
     assert item["snoozed_count"] == 3 and item["snoozes_left"] == 0
     # Logging an attempt closes those redos, so the count starts over.
-    due = client.get("/redo-queue/").json()[0]["due_date"]
-    r = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 2, "outcome": "solved", "attempted_at": f"{due}T12:00:00+00:00"})
+    # Move the clock to the due date by moving the due date to today (D76: no future dates).
+    db = TestingSessionLocal()
+    try:
+        db.query(models.RedoSchedule).filter(models.RedoSchedule.id == redo_id).update({"due_date": date.today()})
+        db.commit()
+    finally:
+        db.close()
+    r = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 2, "outcome": "solved"})
     assert r.status_code == 201, r.text
     assert client.get("/redo-queue/").json()[0]["snoozes_left"] == 3
 

@@ -249,11 +249,21 @@ def test_logging_is_blocked_until_the_redo_is_due():
     # The redo can't be ticked off early either.
     rid = _active_redos(client, pid)[0]["id"]
     assert client.post(f"/redo-queue/{rid}/complete").status_code == 409
-    # On the due date it opens.
-    r = client.post("/attempts/", json={
+    # Dating the attempt on the due date doesn't skip the lock: the future is refused (D76).
+    future = client.post("/attempts/", json={
         "problem_id": pid, "mode": "neetcode_learning", "tier_reached": 0, "outcome": "solved",
         "attempted_at": (datetime.now(timezone.utc) + timedelta(days=7)).isoformat(),
     })
+    assert future.status_code == 422
+    assert len(client.get(f"/attempts/?problem_id={pid}").json()) == 1
+    # On the due date it opens (the clock is moved by moving the due date).
+    db = TestingSessionLocal()
+    try:
+        db.query(models.RedoSchedule).filter(models.RedoSchedule.id == rid).update({"due_date": today})
+        db.commit()
+    finally:
+        db.close()
+    r = client.post("/attempts/", json={"problem_id": pid, "mode": "neetcode_learning", "tier_reached": 0, "outcome": "solved"})
     assert r.status_code == 201, r.text
     # A problem with no pending redo is never locked.
     other = _problem("No Lock")

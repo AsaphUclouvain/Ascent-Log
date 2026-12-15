@@ -763,3 +763,12 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **A time zone on the user's account:** the app has no settings for it yet, and a zone per attempt keeps history right if the user travels: each solve counts the day the user actually saw.
 - **Making the preview count UTC days:** the user lives by their own calendar, and the redo dates on screen are calendar days.
 - **Rewriting old attempts to Brussels:** it would move redo dates and weights the user has already seen.
+
+### 76. An attempt can't be dated in the future
+
+**What.** `POST /attempts/` refuses an `attempted_at` more than 5 minutes ahead of the server's clock (`FUTURE_TOLERANCE`) with a 422 and saves nothing. Backdating is still allowed. When the app sends a real time zone (decision 75), the server works out the user's today itself instead of trusting `client_date`, which is allowed a day either side and could open a redo due tomorrow. Tests that logged a redo "in the future" now backdate the first attempt or move the test's due date to today, the way the live checks do.
+**Why.** Audit step A (A6): the redo lock compared the pending redo's date with the attempt's own date. Anyone calling the API directly could date an attempt 60 days ahead: it was accepted, got the full late bonus and mastered the problem (88.8) on the day of the first solve. The app never sends a date, so only direct calls could do it, but the backend is the source of truth for mastery.
+**Rejected.**
+- **Dropping `attempted_at` from the API:** backfilling old solves and the tests rely on backdating.
+- **A tolerance of a whole day:** that is what let `client_date` open tomorrow's redo; 5 minutes covers clock drift.
+**Left as is, for the user to decide.** A backdated attempt on any problem, mastered or not, is accepted and slots into the middle of the history: the replay recomputes the weight with it in date order. See the step B report.
