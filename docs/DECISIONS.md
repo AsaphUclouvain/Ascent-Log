@@ -1041,3 +1041,24 @@ Inspiration, from the tools' own pages: CodeTour (Microsoft) steps through a tou
 - **Dimming instead of hiding:** the user asked for the code to disappear; dimmed code can still be read.
 - **Stepping in the order links were made, or a step counter ("2 of 3"):** the explanation's order is the order the reasoning goes; the count was what the user asked to remove.
 - **Scrolling the page on every step:** jumps the whole page when only the code pane needs to move.
+
+## Quick sketch: line ends join a shape near them (December 15)
+
+### 94. A dragged line end joins the shape within reach of its outline; Ctrl/Cmd keeps it free
+
+**What.**
+- **Reach:** a line end you drag (a fresh line drawn from empty space, or a selected line's round handle) joins a shape when you let go on it or within 14 px of its outline (22 px with a finger). A shape under the pointer wins, the top-most first; otherwise the nearest one. Before, D90 joined only when the pointer was exactly on the shape.
+- **You see it before letting go:** within reach, the end already sits on the shape's outline and the shape is outlined, so what you see while dragging is what you get. Let go and the line stays joined and follows the shape, as in D90.
+- **Opt-out:** hold Ctrl (⌘ on a Mac) while dragging and the end stays a free point even next to a shape. Drag a joined end away from the shape to free it again, as before.
+- **Unchanged:** angles stay free (flat, upright and 45° settle only within 6°, or always with Shift, D90); an end never joins the shape at the line's other end; tapping two shapes with Line still joins them; the start of a line drawn on empty space stays a point.
+- **Shortcuts list:** Settings → Keyboard shortcuts now lists Shift (keep a dragged end flat, upright or 45°, already in D90 but never listed) and Ctrl/⌘ (keep it off a nearby shape).
+- **Code:** `joinTargetAt`, `distanceToShape`, `JOIN_REACH`, `JOIN_REACH_TOUCH` in `lib/sketch/bind.ts`, pure and unit-tested (`tests/sketchBind.test.mts`). The editor joins during the drag (`dragEnd`), so `onPointerUp` no longer repeats the lookup.
+
+**Why.** The user approved line ends that snap to a shape when dragged near one, so nobody has to hunt for the exact pixels of a small circle, and gave freedom to add what similar tools do. Excalidraw and tldraw both bind an arrow end to a shape it comes close to, highlight that shape while you drag, and let a held modifier key skip the binding; diagrams.net shows connection targets on hover. Ascent Log follows the same pattern on its own small scale.
+
+**Rejected.**
+- **Fixed connection points (top, right, bottom, left) as in diagrams.net:** more handles on small nodes, and the line already meets the outline on the way to the shape's centre, which is what tree and graph sketches need.
+- **Snapping the start of a line drawn near a shape:** a press on empty space draws a free line (D90); taking presses near shapes would make it harder to draw a pointer arrow next to a node.
+- **Alt as the opt-out key:** Ctrl/⌘ is what Excalidraw and tldraw use, and Alt+drag is taken by window managers on some Linux desktops.
+- **A setting to turn joining off:** one more control for something a held key already covers per drag.
+- **A larger reach:** 14 px is about a third of a node's diameter, so an end let go between two close nodes still goes to the nearer one and a free arrow can still point at a shape from a short distance.

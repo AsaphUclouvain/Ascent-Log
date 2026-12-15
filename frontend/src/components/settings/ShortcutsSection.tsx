@@ -33,6 +33,8 @@ const GROUPS: { title: string; keys: [string[], string][] }[] = [
       [["["], "Send to back"],
       [["Any key"], "Type into the selected shape, line or table cell"],
       [["Enter", "F2"], "Edit its value; Enter again finishes (in a table: next row)"],
+      [["Shift"], "While dragging a line end: keep it flat, upright or 45°"],
+      [["Mod"], "While dragging a line end: keep it off a nearby shape"],
       [["Esc"], "Cancel a line, deselect, then close"],
     ],
   },
