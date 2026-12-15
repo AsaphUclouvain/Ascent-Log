@@ -81,7 +81,7 @@ export default function ActivityPanel({ attempts }: { attempts?: Attempt[] }) {
       aria-label="Period"
       value={String(period)}
       onChange={(e) => pickPeriod(e.target.value)}
-      className="rounded-md border border-line bg-white px-2 py-1 text-[12px] text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+      className="rounded-md border border-line bg-surface px-2 py-1 text-[12px] text-ink focus:outline-none focus:ring-1 focus:ring-accent"
     >
       <option value="past-year">Past year</option>
       {selectableYears(data?.first_day, today).map((y) => (

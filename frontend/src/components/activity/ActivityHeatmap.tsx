@@ -69,13 +69,13 @@ export default function ActivityHeatmap({
     <div className="flex">
       <svg width={LABEL_W} height={height} className="block shrink-0" aria-hidden>
         {WEEKDAY_LABELS.map(([row, text]) => (
-          <text key={text} x={0} y={TOP + row * step + cell / 2 + 4} fontSize={10} fill="#59636E">{text}</text>
+          <text key={text} x={0} y={TOP + row * step + cell / 2 + 4} fontSize={10} fill="var(--ink-muted)">{text}</text>
         ))}
       </svg>
       <div ref={scroller} className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain pb-1">
         <svg width={width} height={height} className="block" role="img" aria-label="Ascents per day">
           {monthLabels.map((m) => (
-            <text key={m.x} x={m.x} y={11} fontSize={10} fill="#59636E">{m.text}</text>
+            <text key={m.x} x={m.x} y={11} fontSize={10} fill="var(--ink-muted)">{m.text}</text>
           ))}
           {weeks.map((week, col) =>
             week.map((day, row) => {
@@ -91,7 +91,7 @@ export default function ActivityHeatmap({
                   height={cell}
                   rx={step > 16 ? 3 : 2}
                   fill={LEVEL_FILL[activityLevel(count?.attempts ?? 0)]}
-                  stroke={isSelected ? "#1F2328" : day === today ? "#E8590C" : "none"}
+                  stroke={isSelected ? "var(--ink)" : day === today ? "var(--accent)" : "none"}
                   strokeWidth={isSelected ? 1.5 : 1}
                   className="cursor-pointer"
                   onClick={() => onSelect(day)}

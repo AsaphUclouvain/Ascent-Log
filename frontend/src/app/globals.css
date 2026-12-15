@@ -4,18 +4,123 @@
 
 
 :root {
-  --paper: #F7F8FA;
-  --ink: #1F2328;
-  --ink-muted: #59636E;
-  --line: #E5E7EB;
-  --line-strong: #D0D7DE;
-  --accent: #E8590C;
+  /* Theme colours as RGB channels. Tailwind reads them through
+     tailwind.config.ts; CSS and inline SVG use the --<name> aliases below.
+     Dark mode (.dark on <html>, set by lib/theme.ts) swaps only these. */
+  --c-paper: 247 248 250;
+  --c-surface: 255 255 255;
+  --c-surface-2: 251 251 252;
+  --c-track: 235 238 242;
+  --c-ink: 31 35 40;
+  --c-on-ink: 255 255 255;
+  --c-ink-muted: 89 99 110;
+  --c-ink-faint: 140 149 159;
+  --c-line: 229 231 235;
+  --c-line-strong: 208 215 222;
+  --c-accent: 232 89 12;
+  --c-accent-dark: 194 65 12;
+  --c-accent-soft: 255 244 236;
+  --c-success: 26 127 55;
+  --c-warn: 154 103 0;
+  --c-danger: 207 34 46;
+  --c-red-50: 254 242 242;
+  --c-red-200: 254 202 202;
+  --c-red-300: 252 165 165;
+  --c-red-400: 248 113 113;
+  --c-red-500: 239 68 68;
+  --c-red-600: 220 38 38;
+  --c-red-700: 185 28 28;
+  --c-red-800: 153 27 27;
+  --c-amber-50: 255 251 235;
+  --c-amber-200: 253 230 138;
+  --c-amber-300: 252 211 77;
+  --c-amber-500: 245 158 11;
+  --c-amber-700: 180 83 9;
+  --c-amber-800: 146 64 14;
+  --c-amber-900: 120 53 15;
+  --c-emerald-50: 236 253 245;
+  --c-emerald-200: 167 243 208;
+  --c-emerald-500: 16 185 129;
+  --c-emerald-800: 6 95 70;
+  --paper: rgb(var(--c-paper));
+  --surface: rgb(var(--c-surface));
+  --surface-2: rgb(var(--c-surface-2));
+  --track: rgb(var(--c-track));
+  --ink: rgb(var(--c-ink));
+  --on-ink: rgb(var(--c-on-ink));
+  --ink-muted: rgb(var(--c-ink-muted));
+  --ink-faint: rgb(var(--c-ink-faint));
+  --line: rgb(var(--c-line));
+  --line-strong: rgb(var(--c-line-strong));
+  --accent: rgb(var(--c-accent));
+  --accent-soft: rgb(var(--c-accent-soft));
+  --success: rgb(var(--c-success));
+  --warn: rgb(var(--c-warn));
+  --danger: rgb(var(--c-danger));
+  /* Activity heat levels: none, then light to strong practice. */
+  --heat-0: #EBEEF2; --heat-1: #FBD3BC; --heat-2: #F4A06C; --heat-3: #E8590C; --heat-4: #A93A06;
+  --link: #0969DA;
+  --skeleton: #E7EAEE; --skeleton-shine: rgba(255,255,255,0.7);
+  color-scheme: light;
   /* Tier text colours: the badges below and the activity tier bar use them. */
   --tier-0: #1A7F37;
   --tier-1: #0969DA;
   --tier-2: #9A6700;
   --tier-3: #BC4C00;
   --tier-4: #CF222E;
+  --tier-0-bg: #DAFBE1; --tier-0-line: #ACEEBB;
+  --tier-1-bg: #DDF4FF; --tier-1-line: #B6E3FF;
+  --tier-2-bg: #FFF8C5; --tier-2-line: #EAD48A;
+  --tier-3-bg: #FFF1E5; --tier-3-line: #FFD8B5;
+  --tier-4-bg: #FFEBE9; --tier-4-line: #FFCECB;
+}
+
+:root.dark {
+  --c-paper: 13 17 23;
+  --c-surface: 22 27 34;
+  --c-surface-2: 27 32 40;
+  --c-track: 40 46 54;
+  --c-ink: 230 237 243;
+  --c-on-ink: 13 17 23;
+  --c-ink-muted: 150 158 168;
+  --c-ink-faint: 115 124 135;
+  --c-line: 48 54 61;
+  --c-line-strong: 64 72 82;
+  --c-accent: 240 110 40;
+  --c-accent-dark: 255 140 75;
+  --c-accent-soft: 58 33 19;
+  --c-success: 63 185 80;
+  --c-warn: 210 153 34;
+  --c-danger: 248 81 73;
+  --c-red-50: 52 21 23;
+  --c-red-200: 105 38 40;
+  --c-red-300: 135 48 50;
+  --c-red-400: 190 70 70;
+  --c-red-500: 239 68 68;
+  --c-red-600: 250 115 115;
+  --c-red-700: 252 145 145;
+  --c-red-800: 254 175 175;
+  --c-amber-50: 47 35 12;
+  --c-amber-200: 100 76 22;
+  --c-amber-300: 130 98 28;
+  --c-amber-500: 245 158 11;
+  --c-amber-700: 240 180 75;
+  --c-amber-800: 245 195 105;
+  --c-amber-900: 250 212 135;
+  --c-emerald-50: 11 45 31;
+  --c-emerald-200: 26 96 66;
+  --c-emerald-500: 16 185 129;
+  --c-emerald-800: 110 228 178;
+  --heat-0: #262C34; --heat-1: #5A2E14; --heat-2: #9A4314; --heat-3: #E8590C; --heat-4: #F57A2E;
+  --link: #4493F8;
+  --skeleton: #262C34; --skeleton-shine: rgba(255,255,255,0.06);
+  color-scheme: dark;
+  --tier-0: #56D364; --tier-1: #58A6FF; --tier-2: #E3B341; --tier-3: #F0883E; --tier-4: #FF7B72;
+  --tier-0-bg: #12261A; --tier-0-line: #1F4A2B;
+  --tier-1-bg: #0F2238; --tier-1-line: #1D4370;
+  --tier-2-bg: #2B230D; --tier-2-line: #5C4A14;
+  --tier-3-bg: #2E1C0E; --tier-3-line: #5E3517;
+  --tier-4-bg: #33171A; --tier-4-line: #6A2A2E;
 }
 
 * { font-variant-ligatures: common-ligatures; }
@@ -35,11 +140,11 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
 .paper { background-color: var(--paper); }
 
 /* tier badges - restrained */
-.tier-0 { background: #DAFBE1; color: var(--tier-0); border-color: #ACEEBB; }
-.tier-1 { background: #DDF4FF; color: var(--tier-1); border-color: #B6E3FF; }
-.tier-2 { background: #FFF8C5; color: var(--tier-2); border-color: #EAD48A; }
-.tier-3 { background: #FFF1E5; color: var(--tier-3); border-color: #FFD8B5; }
-.tier-4 { background: #FFEBE9; color: var(--tier-4); border-color: #FFCECB; }
+.tier-0 { background: var(--tier-0-bg); color: var(--tier-0); border-color: var(--tier-0-line); }
+.tier-1 { background: var(--tier-1-bg); color: var(--tier-1); border-color: var(--tier-1-line); }
+.tier-2 { background: var(--tier-2-bg); color: var(--tier-2); border-color: var(--tier-2-line); }
+.tier-3 { background: var(--tier-3-bg); color: var(--tier-3); border-color: var(--tier-3-line); }
+.tier-4 { background: var(--tier-4-bg); color: var(--tier-4); border-color: var(--tier-4-line); }
 
 /* gentle pulse for active timer */
 @keyframes gentle-pulse {
@@ -168,8 +273,8 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
    the viewport, so one band of light crosses every bone on the page together
    instead of each shape shimmering on its own clock. */
 .skeleton-bone {
-  background-color: #E7EAEE;
-  background-image: linear-gradient(100deg, rgba(255,255,255,0) 0%, rgba(255,255,255,0.7) 50%, rgba(255,255,255,0) 100%);
+  background-color: var(--skeleton);
+  background-image: linear-gradient(100deg, transparent 0%, var(--skeleton-shine) 50%, transparent 100%);
   background-size: 40vw 100vh;
   background-repeat: no-repeat;
   background-attachment: fixed;
@@ -209,11 +314,11 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
 
 /* scrollbar minimal */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
-::-webkit-scrollbar-thumb { background: #D6CFBC; border-radius: 999px; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border-radius: 999px; }
 ::-webkit-scrollbar-track { background: transparent; }
 /* an inner list that scrolls: the same thin thumb in Firefox, and in Chrome, which
    ignores the ::-webkit rules above once these are set */
-.scroll-thin { scrollbar-width: thin; scrollbar-color: #D6CFBC transparent; }
+.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 /* markdown preview */
 .markdown-preview h1 { font-size: 1.5rem; font-weight: 700; margin: 1rem 0 0.5rem;  }
@@ -243,7 +348,7 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
   border-top: 1px solid var(--line);
   margin: 1rem 0;
 }
-.markdown-preview a { color: #0969DA; text-decoration: underline; text-underline-offset: 2px; }
+.markdown-preview a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 .markdown-preview img { max-width: 100%; border-radius: 8px; }
 .markdown-preview table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; font-size: 0.9em; display: block; overflow-x: auto; }
 .markdown-preview th, .markdown-preview td { border: 1px solid var(--line); padding: 0.3rem 0.6rem; text-align: left; }
@@ -259,8 +364,8 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
 .inline-code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.85em;
-  background: #EFF1F3;
-  color: #1F2328;
+  background: var(--track);
+  color: var(--ink);
   border: 1px solid var(--line);
   padding: 0.05em 0.35em;
   border-radius: 4px;
@@ -408,7 +513,7 @@ pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
 .walkthrough__dot--on { background: #5FBF73; }
 .walkthrough__src { padding-right: 1rem; white-space: pre; tab-size: 4; background: none; font: inherit; }
 .walkthrough__span { cursor: pointer; transition: background-color 120ms ease, box-shadow 120ms ease; }
-.walkthrough__span:focus-visible { outline: 2px solid #0969DA; outline-offset: 1px; }
+.walkthrough__span:focus-visible { outline: 2px solid var(--link); outline-offset: 1px; }
 .walkthrough__span--linked {
   background: #FFF3E8;
   text-decoration: underline;
@@ -420,3 +525,9 @@ pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
 .walkthrough__span--lit { background: #CDEFD6; box-shadow: 0 0 0 2px #CDEFD6; color: #0F3D1D; }
 .walkthrough__span--editing, .walkthrough__span--pending { background: #FFD9BF; box-shadow: 0 0 0 2px #FFD9BF; }
 .walkthrough__span--pending { cursor: text; }
+/* The explanation pane follows the theme; the code pane is dark in both. */
+:root.dark .walkthrough__span:focus-visible { outline-color: var(--link); }
+:root.dark .walkthrough__span--linked { background: #3A2113; text-decoration-color: rgba(240, 110, 40, 0.7); }
+:root.dark .walkthrough__span--linked:hover { background: #4A2A17; }
+:root.dark .walkthrough__span--lit { background: #1F4A2B; box-shadow: 0 0 0 2px #1F4A2B; color: #CDEFD6; }
+:root.dark .walkthrough__span--editing, :root.dark .walkthrough__span--pending { background: #5E3517; box-shadow: 0 0 0 2px #5E3517; }

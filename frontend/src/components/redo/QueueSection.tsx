@@ -10,8 +10,8 @@ interface Props {
 
 export function QueueSection({ title, hint, countLabel, className = "", children }: Props) {
   return (
-    <section className={`rounded-lg border border-line bg-white overflow-hidden ${className}`}>
-      <div className="flex items-center gap-2 px-4 h-10 border-b border-line bg-[#FBFBFC]">
+    <section className={`rounded-lg border border-line bg-surface overflow-hidden ${className}`}>
+      <div className="flex items-center gap-2 px-4 h-10 border-b border-line bg-surface-2">
         <h2 className="text-[13px] font-semibold">{title}</h2>
         {hint}
         <span className="ml-auto text-[12px] text-ink-muted">{countLabel}</span>

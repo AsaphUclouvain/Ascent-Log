@@ -73,7 +73,7 @@ export default function DailyMotivation() {
         disabled={loading}
         title="New quote"
         aria-label="New quote"
-        className="shrink-0 -my-0.5 w-6 h-6 rounded-full inline-flex items-center justify-center hover:text-ink hover:bg-white transition disabled:opacity-40"
+        className="shrink-0 -my-0.5 w-6 h-6 rounded-full inline-flex items-center justify-center hover:text-ink hover:bg-surface transition disabled:opacity-40"
       >
         <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
           <path d="M21 12a9 9 0 1 1-2.64-6.36" strokeLinecap="round" />

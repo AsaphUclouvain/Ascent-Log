@@ -18,7 +18,7 @@ export function ThinkingScratchpad({ thinkingLog, onAdd }: Props) {
   };
 
   return (
-    <div className="flex flex-col rounded-lg border border-line bg-white p-4 h-full overflow-y-auto">
+    <div className="flex flex-col rounded-lg border border-line bg-surface p-4 h-full overflow-y-auto">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-[13px] font-semibold">Scratchpad</h2>
       </div>
@@ -28,9 +28,9 @@ export function ThinkingScratchpad({ thinkingLog, onAdd }: Props) {
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && submit()}
           placeholder="Quick thought, Enter to add"
-          className="flex-1 min-w-0 rounded-md border border-line-strong bg-white px-3 py-1.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+          className="flex-1 min-w-0 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
         />
-        <button onClick={submit} className="shrink-0 rounded-md bg-ink text-white px-4 text-sm font-medium hover:bg-black">
+        <button onClick={submit} className="shrink-0 rounded-md bg-ink text-on-ink px-4 text-sm font-medium hover:opacity-90">
           Add
         </button>
       </div>

@@ -30,7 +30,7 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def _rate_limit(request: Request) -> None:
+def rate_limit(request: Request) -> None:
     now = time.monotonic()
     q = _hits[_client_ip(request)]
     while q and now - q[0] > _WINDOW_S:
@@ -64,7 +64,7 @@ def _start_session(db: Session, response: Response, user: models.User) -> None:
 def register(payload: RegisterRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     if not ALLOW_SIGNUP:
         raise HTTPException(403, "Sign-ups are closed")
-    _rate_limit(request)
+    rate_limit(request)
     if db.query(models.User).filter(models.User.email == payload.email).first():
         raise HTTPException(409, "An account with this email already exists")
     user = models.User(
@@ -85,7 +85,7 @@ def register(payload: RegisterRequest, request: Request, response: Response, db:
 
 @router.post("/login", response_model=UserOut)
 def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
-    _rate_limit(request)
+    rate_limit(request)
     user = db.query(models.User).filter(models.User.email == payload.email).first()
     if not user:
         burn_password_check(payload.password)

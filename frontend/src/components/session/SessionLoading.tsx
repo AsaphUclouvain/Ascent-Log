@@ -9,7 +9,7 @@ import { Bone, BoneText, Loading } from "@/components/ui/Skeleton";
  * and tab names are the real ones; only what the user fills in is a bone.
  */
 
-const CARD = "rounded-lg border border-line bg-white";
+const CARD = "rounded-lg border border-line bg-surface";
 const HANDLE = 8; // px, the resize handle between panes
 
 /** A pane that takes `grow` parts of its column (the panes' default sizes). */
@@ -56,7 +56,7 @@ function ProblemBones() {
 function EditorBones({ tabs }: { tabs: string[] }) {
   return (
     <div className={`${CARD} flex h-full flex-col overflow-hidden`}>
-      <div className="flex items-end gap-1 px-3 border-b border-line bg-[#FBFBFC]">
+      <div className="flex items-end gap-1 px-3 border-b border-line bg-surface-2">
         {tabs.map((t, i) => (
           <span key={t} className={`relative px-2.5 py-2 text-[13px] whitespace-nowrap ${i === 0 ? "text-ink font-semibold" : "text-ink-muted"}`}>
             {t}
@@ -100,7 +100,7 @@ function Footer({ desktop }: { desktop: boolean }) {
     <div
       className={
         desktop
-          ? "flex shrink-0 items-center justify-end gap-3 border-t border-line bg-white px-4 py-2"
+          ? "flex shrink-0 items-center justify-end gap-3 border-t border-line bg-surface px-4 py-2"
           : "fixed inset-x-0 bottom-0 z-30 flex items-center justify-end gap-3 border-t border-line bg-paper/95 px-3 py-2.5 backdrop-blur"
       }
     >

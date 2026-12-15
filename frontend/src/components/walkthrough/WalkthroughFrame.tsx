@@ -38,7 +38,7 @@ export function WalkthroughHeader({
 /** Shown instead of the panes when the explanation or the code is still empty. */
 export function WalkthroughNeedsText({ missing, children }: { missing: string; children?: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-line bg-white">
+    <div className="rounded-lg border border-line bg-surface">
       <EmptyIcon kind="notes" label={`Write the ${missing} first`} className="py-14">
         <p className="max-w-sm text-center text-[13px] text-ink-muted">
           A walkthrough links parts of the optimized explanation to lines of the code, so it needs both.
@@ -52,8 +52,8 @@ export function WalkthroughNeedsText({ missing, children }: { missing: string; c
 /** The loading shape of a walkthrough page: the real header, mode switch and panes, with bones only for data. */
 export function WalkthroughSkeleton() {
   const pane = (title: string, lines: number, dark = false) => (
-    <div className="overflow-hidden rounded-lg border border-line bg-white">
-      <div className="flex h-10 items-center border-b border-line bg-[#FBFBFC] px-4 text-[13px] font-semibold">{title}</div>
+    <div className="overflow-hidden rounded-lg border border-line bg-surface">
+      <div className="flex h-10 items-center border-b border-line bg-surface-2 px-4 text-[13px] font-semibold">{title}</div>
       <div className={`walkthrough__pane space-y-2 p-4 ${dark ? "walkthrough__code" : ""}`}>
         {Array.from({ length: lines }, (_, i) => (
           <BoneText key={i} className="text-[14px] leading-7" w={boneWidth(i)} />

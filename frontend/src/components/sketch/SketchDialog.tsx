@@ -259,7 +259,7 @@ export default function SketchDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="sketch-title">
       <button className="absolute inset-0 bg-black/30" onClick={onClose} aria-label="Close" tabIndex={-1} />
-      <div className="relative flex h-full w-full flex-col bg-white shadow-xl sm:h-[min(780px,92vh)] sm:max-w-4xl sm:rounded-xl">
+      <div className="relative flex h-full w-full flex-col bg-surface shadow-xl sm:h-[min(780px,92vh)] sm:max-w-4xl sm:rounded-xl">
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-2.5">
           <h2 id="sketch-title" className="text-[15px] font-semibold text-ink">Quick sketch</h2>
           <button onClick={onClose} aria-label="Close" className="-mr-1 inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-muted hover:bg-paper">
@@ -277,7 +277,7 @@ export default function SketchDialog({
                 aria-checked={tool === t.key}
                 title={t.label}
                 onClick={() => { setTool(t.key); setPendingFrom(null); }}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors ${tool === t.key ? "bg-white text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12px] font-medium transition-colors ${tool === t.key ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
               >
                 {t.icon}<span className="hidden sm:inline">{t.label}</span>
               </button>
@@ -337,7 +337,7 @@ export default function SketchDialog({
               )}
               <button
                 type="button"
-                className={`${iconBtn} ${selShape.mark ? "bg-[#FDEBDD] text-accent-dark hover:bg-[#FBDCC4] hover:text-accent-dark" : ""}`}
+                className={`${iconBtn} ${selShape.mark ? "bg-accent-soft text-accent-dark hover:bg-accent-soft/70 hover:text-accent-dark" : ""}`}
                 aria-pressed={selShape.mark}
                 aria-label="Highlight"
                 title="Highlight (the current node, a pointer, a visited cell)"

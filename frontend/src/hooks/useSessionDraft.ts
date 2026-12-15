@@ -1,4 +1,5 @@
 "use client";
+import { SESSION_DRAFT_KEY } from "@/lib/localData";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CodeLink } from "@/lib/codeLinks";
 
@@ -33,7 +34,7 @@ export interface SessionDraft {
 }
 
 const DRAFT_VERSION = 1;
-export const DRAFT_KEY = "ascent.session.draft.v1";
+export const DRAFT_KEY = SESSION_DRAFT_KEY;
 
 export const DEFAULT_DRAFT: SessionDraft = {
   selectedId: null,

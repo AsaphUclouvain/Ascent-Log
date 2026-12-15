@@ -1,4 +1,5 @@
 "use client";
+import { ADD_PROBLEM_DRAFT_KEY } from "@/lib/localData";
 import Link from "next/link";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -16,8 +17,8 @@ import AddProblemSuccess from "./AddProblemSuccess";
 import PasteSourceDialog from "./PasteSourceDialog";
 import { ButtonBusy } from "@/components/ui/Spinner";
 import { DIFFICULTIES } from "@/lib/difficulty";
+import { ROUTES, problemsPath } from "@/lib/routes";
 
-const DRAFT_KEY = "ascent.add-problem.draft.v2";
 const OLD_DRAFT_KEY = "ascent.manual-entry.draft.v1";
 
 type AddProblemDraft = {
@@ -43,7 +44,7 @@ type AddProblemPayload = {
 
 function readAddProblemDraft(): Partial<AddProblemDraft> | null {
   try {
-    const raw = window.localStorage.getItem(DRAFT_KEY);
+    const raw = window.localStorage.getItem(ADD_PROBLEM_DRAFT_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.version !== 2 || typeof parsed.draft !== "object") return null;
@@ -55,7 +56,7 @@ function readAddProblemDraft(): Partial<AddProblemDraft> | null {
 
 function writeAddProblemDraft(draft: AddProblemDraft) {
   try {
-    window.localStorage.setItem(DRAFT_KEY, JSON.stringify({ version: 2, draft }));
+    window.localStorage.setItem(ADD_PROBLEM_DRAFT_KEY, JSON.stringify({ version: 2, draft }));
   } catch {}
 }
 
@@ -364,7 +365,7 @@ export default function AddProblemForm({
       if (result.ok) {
         if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
         try {
-          window.localStorage.removeItem(DRAFT_KEY);
+          window.localStorage.removeItem(ADD_PROBLEM_DRAFT_KEY);
         } catch {}
         setStatus("success");
       } else if (result.conflict) {
@@ -408,13 +409,13 @@ export default function AddProblemForm({
   return (
     <div className="max-w-3xl mx-auto space-y-4">
       <div className="flex items-center gap-3">
-        <Link href="/problems" className="text-[13px] text-ink-muted hover:text-ink">Problems</Link>
+        <Link href={ROUTES.problems} className="text-[13px] text-ink-muted hover:text-ink">Problems</Link>
         <span className="text-ink-muted">/</span>
         <h1 className="text-[22px] font-bold">Add a problem</h1>
         {slug && <span className="ml-auto mono text-[12px] text-ink-muted">{slug}</span>}
       </div>
 
-      <form onSubmit={handleSubmit} className="rounded-lg border border-line bg-white px-5 py-5 space-y-5">
+      <form onSubmit={handleSubmit} className="rounded-lg border border-line bg-surface px-5 py-5 space-y-5">
         {status === "conflict" && conflict && (
           <div className="border border-amber-300 bg-amber-50 rounded-md p-4 flex items-start gap-3">
             <TriangleAlert className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
@@ -423,7 +424,7 @@ export default function AddProblemForm({
               <ul className="mt-2 space-y-1">
                 {conflict.matches.map((m) => (
                   <li key={m.id} className="text-[13px] text-ink-muted break-words">
-                    <Link href={`/problems?problem=${m.id}`} className="font-medium text-ink hover:text-accent">
+                    <Link href={problemsPath(m.id)} className="font-medium text-ink hover:text-accent">
                       {m.title}
                     </Link>
                     {m.source && SOURCE_NAMES[m.source] ? ` on ${SOURCE_NAMES[m.source]}` : ""}

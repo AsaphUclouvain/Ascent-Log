@@ -9,7 +9,7 @@ export default function ApiErrorBanner({ error, onRetry }: { error: string; onRe
         If the server was asleep, it can take up to a minute to wake up.
       </div>
       {onRetry && (
-        <button onClick={onRetry} className="mt-3 rounded-full bg-ink text-white px-4 py-1.5 text-xs font-medium hover:bg-black">
+        <button onClick={onRetry} className="mt-3 rounded-full bg-ink text-on-ink px-4 py-1.5 text-xs font-medium hover:opacity-90">
           Retry
         </button>
       )}

@@ -1,4 +1,5 @@
 "use client";
+import { PANELS_KEY_PREFIX } from "@/lib/localData";
 /**
  * Minimal, dependency-free Split.js-style panel group.
  *
@@ -94,7 +95,7 @@ export function ResizablePanelGroup({
     () => Children.toArray(children).filter(isValidElement) as ReactElement<ResizablePanelProps>[],
     [children]
   );
-  const storageKey = persistId ? `ascent.panels.${persistId}.v1` : null;
+  const storageKey = persistId ? `${PANELS_KEY_PREFIX}${persistId}.v1` : null;
 
   const [sizes, setSizes] = useState<number[]>(() => {
     const fallback = panels.map((p) => p.props.defaultSize ?? 100 / panels.length);

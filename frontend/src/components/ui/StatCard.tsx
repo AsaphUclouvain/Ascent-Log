@@ -20,7 +20,7 @@ export default function StatCard({ label, value, sub, loading = false, title, cl
   className?: string;
 }) {
   return (
-    <div className={`rounded-lg border border-line bg-white px-4 py-3 ${className}`} title={title}>
+    <div className={`rounded-lg border border-line bg-surface px-4 py-3 ${className}`} title={title}>
       <div className="text-[12px] text-ink-muted">{label}</div>
       {loading
         ? <BoneText className={VALUE} w="40%" />

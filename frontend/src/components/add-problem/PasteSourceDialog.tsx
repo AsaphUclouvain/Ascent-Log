@@ -59,7 +59,7 @@ export default function PasteSourceDialog({
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="paste-source-title">
       <button className="absolute inset-0 bg-black/30" onClick={onClose} aria-label="Close" tabIndex={-1} />
-      <div className="relative w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-xl sm:rounded-xl bg-white shadow-xl">
+      <div className="relative w-full sm:max-w-lg max-h-[90vh] overflow-y-auto rounded-t-xl sm:rounded-xl bg-surface shadow-xl">
         <div className="flex items-start gap-3 px-5 pt-5">
           <span className={`mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${locked ? "bg-amber-50 text-amber-700" : "bg-red-50 text-red-700"}`}>
             <Icon className="h-4 w-4" />
@@ -107,7 +107,7 @@ export default function PasteSourceDialog({
             onPaste={handlePaste}
             rows={5}
             placeholder="Paste here"
-            className={`w-full resize-y rounded-md border px-3 py-2 font-mono text-[12px] text-ink focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30 ${error ? "border-red-400" : "border-line-strong"}`}
+            className={`w-full resize-y rounded-md border px-3 py-2 font-mono text-[12px] text-ink focus:outline-none focus:ring-2 focus:ring-accent/30 ${error ? "border-red-400" : "border-line-strong"}`}
           />
           {error && <p className="mt-1 text-xs text-red-600" role="alert">{error}</p>}
         </div>

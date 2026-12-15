@@ -9,6 +9,7 @@ import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";
 import { MASTERY_THRESHOLD } from "@/lib/mastery";
 import Spinner from "@/components/ui/Spinner";
+import { ROUTES } from "@/lib/routes";
 
 interface Props {
   result: Attempt;
@@ -17,14 +18,14 @@ interface Props {
 
 /** Small confetti pieces around the trophy, in the app's orange and greys. */
 const CONFETTI = [
-  { x: -70, y: -18, r: -20, c: "#E8590C", d: 0 },
-  { x: -48, y: -46, r: 30, c: "#8C959F", d: 60 },
-  { x: -18, y: -62, r: -45, c: "#F59F00", d: 120 },
-  { x: 18, y: -62, r: 50, c: "#E8590C", d: 40 },
-  { x: 48, y: -46, r: -30, c: "#59636E", d: 100 },
-  { x: 70, y: -18, r: 15, c: "#8C959F", d: 20 },
-  { x: -62, y: 18, r: 60, c: "#F59F00", d: 140 },
-  { x: 62, y: 18, r: -60, c: "#E8590C", d: 80 },
+  { x: -70, y: -18, r: -20, c: "var(--accent)", d: 0 },
+  { x: -48, y: -46, r: 30, c: "var(--ink-faint)", d: 60 },
+  { x: -18, y: -62, r: -45, c: "var(--amber-500)", d: 120 },
+  { x: 18, y: -62, r: 50, c: "var(--accent)", d: 40 },
+  { x: 48, y: -46, r: -30, c: "var(--ink-muted)", d: 100 },
+  { x: 70, y: -18, r: 15, c: "var(--ink-faint)", d: 20 },
+  { x: -62, y: 18, r: 60, c: "var(--amber-500)", d: 140 },
+  { x: 62, y: 18, r: -60, c: "var(--accent)", d: 80 },
 ];
 
 /** Popup over the done screen when this attempt completed mastery. */
@@ -36,12 +37,12 @@ function MasteryCelebration({ result, weight, onClose }: { result: Attempt; weig
   }, [onClose]);
   // Portal to <body>: an animated (transformed) parent would otherwise trap `fixed` inside it.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 px-4" onClick={onClose}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4" onClick={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="mastery-title"
-        className="relative w-full max-w-[480px] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-xl border border-line bg-white p-6 sm:p-7 text-center shadow-xl animate-scale-in"
+        className="relative w-full max-w-[480px] max-h-[calc(100dvh-32px)] overflow-y-auto rounded-xl border border-line bg-surface p-6 sm:p-7 text-center shadow-xl animate-scale-in"
         onClick={(e) => e.stopPropagation()}
       >
         <button onClick={onClose} aria-label="Close" className="absolute right-3 top-3 w-8 h-8 rounded-md hover:bg-paper text-ink-muted inline-flex items-center justify-center">✕</button>
@@ -60,7 +61,7 @@ function MasteryCelebration({ result, weight, onClose }: { result: Attempt; weig
             />
           ))}
           <span className="h-16 w-16 rounded-full bg-accent/10 flex items-center justify-center">
-            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#E8590C" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
               <path d="M8 4h8v5a4 4 0 0 1-8 0V4z" />
               <path d="M8 6H5a2 2 0 0 0 2.6 3.2M16 6h3a2 2 0 0 1-2.6 3.2" />
               <path d="M12 13v3M9 20h6M10 16h4l.5 4h-5l.5-4z" />
@@ -80,7 +81,7 @@ function MasteryCelebration({ result, weight, onClose }: { result: Attempt; weig
         </div>
 
         <div className="mt-6 rounded-lg border border-line bg-paper px-4 py-3 text-left flex gap-3" role="note">
-          <svg className="shrink-0 mt-0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#59636E" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+          <svg className="shrink-0 mt-0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ink-muted)" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
             <circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" />
           </svg>
           <p className="text-[13px] text-ink-muted leading-relaxed">
@@ -91,7 +92,7 @@ function MasteryCelebration({ result, weight, onClose }: { result: Attempt; weig
         </div>
 
         <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
-          <Link href="/problems" className="rounded-md border border-line-strong px-5 py-2 text-sm font-medium hover:bg-paper">
+          <Link href={ROUTES.problems} className="rounded-md border border-line-strong px-5 py-2 text-sm font-medium hover:bg-paper">
             Pick a new problem
           </Link>
           <button onClick={onClose} autoFocus className="rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark">
@@ -123,8 +124,8 @@ export function DoneScreen({ result, onLogAnother }: Props) {
 
   return (
     <div className="max-w-[720px] mx-auto px-4 py-8 sm:py-12">
-      <div className="rounded-xl border border-line bg-white p-6 sm:p-8 text-center animate-fade-in-up">
-        <svg className="mx-auto" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#1A7F37" strokeWidth="1.6" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.6 2.5L16 9.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      <div className="rounded-xl border border-line bg-surface p-6 sm:p-8 text-center animate-fade-in-up">
+        <svg className="mx-auto" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--success)" strokeWidth="1.6" aria-hidden><circle cx="12" cy="12" r="9" /><path d="M8 12.5l2.6 2.5L16 9.5" strokeLinecap="round" strokeLinejoin="round" /></svg>
         <h2 className="text-[22px] font-bold mt-3 flex items-center justify-center gap-2 flex-wrap">
           {result.problem_title || `Problem #${result.problem_id}`} <TierBadge tier={result.tier_reached} size="xs" />
         </h2>
@@ -155,7 +156,7 @@ export function DoneScreen({ result, onLogAnother }: Props) {
           <button onClick={onLogAnother} className="rounded-md border border-line-strong px-5 py-2 text-sm font-medium hover:bg-paper">
             Log another
           </button>
-          <Link href="/redo" className="rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark">
+          <Link href={ROUTES.redo} className="rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark">
             Redo queue
           </Link>
         </div>

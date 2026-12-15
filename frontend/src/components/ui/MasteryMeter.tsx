@@ -22,7 +22,7 @@ export default function MasteryMeter({
     : `Mastery ${Math.round(w)} of 100. Mastered at ${threshold} with a solve that needed no video or full solution.`;
   return (
     <span className="inline-flex items-center gap-2" title={title}>
-      <span className={`relative inline-block h-1.5 ${wide ? "w-40" : "w-14"} rounded-full bg-[#D8DEE4] overflow-hidden`} aria-hidden>
+      <span className={`relative inline-block h-1.5 ${wide ? "w-40" : "w-14"} rounded-full bg-line-strong overflow-hidden`} aria-hidden>
         <span className={`absolute inset-y-0 left-0 rounded-full ${isMastered ? "bg-accent" : "bg-accent/55"}`} style={{ width: `${w}%` }} />
         <span className="absolute inset-y-0 w-px bg-ink-muted/60" style={{ left: `${threshold}%` }} />
       </span>

@@ -94,7 +94,7 @@ export default function AddProblemFields({
                 aria-checked={source === s.slug}
                 onClick={() => onSourceChange(s.slug)}
                 className={`rounded px-3 py-1 text-[13px] font-medium transition ${
-                  source === s.slug ? "bg-ink text-white" : "text-ink-muted hover:text-ink"
+                  source === s.slug ? "bg-ink text-on-ink" : "text-ink-muted hover:text-ink"
                 }`}
               >
                 {s.name}
@@ -118,7 +118,7 @@ export default function AddProblemFields({
                 if (onUrlPaste(e.clipboardData.getData("text/plain"))) e.preventDefault();
               }}
               placeholder={sourceInfo.example}
-              className={`min-w-0 flex-1 border rounded-md px-3 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30 ${
+              className={`min-w-0 flex-1 border rounded-md px-3 py-2 text-sm font-mono text-ink focus:outline-none focus:ring-2 focus:ring-accent/30 ${
                 errors.url ? "border-red-400" : "border-line-strong"
               }`}
             />
@@ -127,7 +127,7 @@ export default function AddProblemFields({
               onClick={onFetch}
               disabled={fetchState === "loading"}
               title="Read the problem from its page"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line-strong px-3 py-2 text-[13px] font-medium text-ink hover:border-[#E8590C] hover:text-[#E8590C] disabled:opacity-60"
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line-strong px-3 py-2 text-[13px] font-medium text-ink hover:border-accent hover:text-accent disabled:opacity-60"
             >
               {fetchState === "loading" ? <Spinner size={14} label="Fetching" /> : <DownloadCloud className="h-3.5 w-3.5" />}
               Fetch
@@ -160,7 +160,7 @@ export default function AddProblemFields({
             onChange={(e) => onTitleChange(e.target.value)}
             onBlur={() => onFieldBlur("title")}
             placeholder="Two Sum"
-            className={`w-full border rounded-md px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30 ${
+            className={`w-full border rounded-md px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent/30 ${
               errors.title ? "border-red-400" : "border-line-strong"
             }`}
           />
@@ -176,7 +176,7 @@ export default function AddProblemFields({
               value={difficulty}
               onChange={(e) => onDifficultyChange(e.target.value)}
               onBlur={() => onFieldBlur("difficulty")}
-              className={`w-full appearance-none border rounded-md px-3 py-2 text-sm text-ink bg-white focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30 ${
+              className={`w-full appearance-none border rounded-md px-3 py-2 text-sm text-ink bg-surface focus:outline-none focus:ring-2 focus:ring-accent/30 ${
                 errors.difficulty ? "border-red-400" : "border-line-strong"
               }`}
             >
@@ -185,21 +185,21 @@ export default function AddProblemFields({
                 <option key={item} value={item}>{item}</option>
               ))}
             </select>
-            <ChevronDown className="w-4 h-4 text-[#8C959F] absolute right-3 top-2.5 pointer-events-none" />
+            <ChevronDown className="w-4 h-4 text-ink-faint absolute right-3 top-2.5 pointer-events-none" />
           </div>
           {errors.difficulty && <p className="text-xs text-red-600 mt-1">{errors.difficulty}</p>}
         </div>
 
         <div>
           <label className="flex items-center gap-1.5 text-[13px] font-medium text-ink mb-1.5">
-            <Tag className="w-3.5 h-3.5" /> Tags <span className="normal-case text-[#8C959F] font-normal">(optional, comma-separated)</span>
+            <Tag className="w-3.5 h-3.5" /> Tags <span className="normal-case text-ink-faint font-normal">(optional, comma-separated)</span>
           </label>
           <input
             type="text"
             value={tagsInput}
             onChange={(e) => onTagsChange(e.target.value)}
             placeholder="Sliding Window, Two Pointers"
-            className="w-full border border-line-strong rounded-md px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30"
+            className="w-full border border-line-strong rounded-md px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-accent/30"
           />
         </div>
 
@@ -216,19 +216,19 @@ export default function AddProblemFields({
             tabIndex={0}
             role="textbox"
             aria-label="Paste the problem statement"
-            className={`flex-1 min-h-[220px] w-full border rounded-md px-4 py-4 flex items-center justify-center text-center focus:outline-none focus:ring-2 focus:ring-[#E8590C]/30 cursor-text ${
+            className={`flex-1 min-h-[220px] w-full border rounded-md px-4 py-4 flex items-center justify-center text-center focus:outline-none focus:ring-2 focus:ring-accent/30 cursor-text ${
               errors.description ? "border-red-400" : "border-line-strong border-dashed"
             }`}
           >
-            <span className="flex flex-col items-center gap-2 text-[#AFB8C1]" title="Click, then paste the statement (Ctrl/⌘+V). Formatting is kept. Statement only, never a solution.">
+            <span className="flex flex-col items-center gap-2 text-line-strong" title="Click, then paste the statement (Ctrl/⌘+V). Formatting is kept. Statement only, never a solution.">
               <ClipboardPaste className="w-9 h-9" strokeWidth={1.3} />
-              <span className="text-[13px] text-[#8C959F]">Paste statement</span>
+              <span className="text-[13px] text-ink-faint">Paste statement</span>
             </span>
           </div>
         ) : (
           <div className="flex-1 flex flex-col border border-line-strong rounded-md overflow-hidden">
-            <div className="flex items-center justify-between bg-[#F6F8FA] border-b border-line px-3 py-1.5">
-              <span className="font-mono text-[11px] text-[#8C959F] uppercase tracking-wide">
+            <div className="flex items-center justify-between bg-surface-2 border-b border-line px-3 py-1.5">
+              <span className="font-mono text-[11px] text-ink-faint uppercase tracking-wide">
                 Preview · {descriptionSource}
               </span>
               <button
@@ -250,7 +250,7 @@ export default function AddProblemFields({
           {errors.description ? (
             <p className="text-xs text-red-600">{errors.description}</p>
           ) : <span />}
-          <p className="font-mono text-[11px] text-[#8C959F]">{wordCount} words</p>
+          <p className="font-mono text-[11px] text-ink-faint">{wordCount} words</p>
         </div>
       </div>
     </div>

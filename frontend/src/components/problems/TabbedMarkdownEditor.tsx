@@ -44,8 +44,8 @@ export default function TabbedMarkdownEditor({
   if (!active) return null;
 
   return (
-    <div className={`flex min-h-0 flex-1 flex-col rounded-lg border bg-white overflow-hidden ${warn ? "border-[#EAD48A]" : "border-line"} ${className}`}>
-      <div className="flex items-end gap-1 px-3 border-b border-line overflow-x-auto bg-[#FBFBFC]">
+    <div className={`flex min-h-0 flex-1 flex-col rounded-lg border bg-surface overflow-hidden ${warn ? "border-amber-300" : "border-line"} ${className}`}>
+      <div className="flex items-end gap-1 px-3 border-b border-line overflow-x-auto bg-surface-2">
         {tabs.map(t => {
           const isActive = t.id === active.id;
           return (

@@ -56,7 +56,7 @@ export function TimerBar({
   const solveLeft = Math.max(0, SOLVE_CAP_SEC - solveSec);
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-white px-3 py-1.5">
+    <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface px-3 py-1.5">
       <TimerPill
         label="Intake"
         title={`Reading and planning. Budget ${INTAKE_BUDGET_SEC / 60} min.`}
@@ -97,7 +97,7 @@ export function TimerBar({
         </button>
       )}
       {(phase === "intake" || phase === "solve") && (
-        <button onClick={onPause} className="rounded-md border border-line-strong bg-white px-3 py-1 text-xs font-medium hover:bg-paper">
+        <button onClick={onPause} className="rounded-md border border-line-strong bg-surface px-3 py-1 text-xs font-medium hover:bg-paper">
           Pause
         </button>
       )}
@@ -106,7 +106,7 @@ export function TimerBar({
           onClick={onReset}
           title="Reset both timers to 0:00"
           aria-label="Reset timers"
-          className="rounded-md border border-line-strong w-6 h-6 flex items-center justify-center text-xs hover:bg-white"
+          className="rounded-md border border-line-strong w-6 h-6 flex items-center justify-center text-xs hover:bg-surface"
         >
           ↺
         </button>
@@ -126,7 +126,7 @@ export function TimerBar({
           onClick={onMarkUnresolved}
           title="20-min mark — okay to leave unresolved and revisit tomorrow."
           className={`rounded-full px-2 py-1 text-[11px] font-medium border transition ${
-            outcome === "unresolved" ? "bg-ink text-white border-ink" : "bg-red-50 border-red-300 text-red-800 hover:bg-white"
+            outcome === "unresolved" ? "bg-ink text-on-ink border-ink" : "bg-red-50 border-red-300 text-red-800 hover:bg-surface"
           }`}
         >
           {outcome === "unresolved" ? "✓ unresolved" : "20m · mark unresolved"}
@@ -157,7 +157,7 @@ function TimerPill({
     <div
       title={title}
       className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 border transition-colors ${
-        active ? style.pill : "bg-white border-line"
+        active ? style.pill : "bg-surface border-line"
       } ${dim ? "opacity-50" : ""}`}
     >
       {active && <span className={`w-1.5 h-1.5 rounded-full ${style.dot} ${blink ? "timer-blink" : "animate-pulse"}`} />}

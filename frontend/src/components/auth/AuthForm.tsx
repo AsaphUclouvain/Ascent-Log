@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { safeNext, useAuth } from "@/components/layout/AuthProvider";
+import { useAuth } from "@/components/layout/AuthProvider";
+import { ROUTES, safeNext } from "@/lib/routes";
 import { LogoMark } from "@/components/ui/Logo";
 import { ButtonBusy } from "@/components/ui/Spinner";
 
@@ -46,11 +47,11 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
     }
   };
 
-  const otherHref = `${isLogin ? "/register" : "/login"}${next !== "/" ? `?next=${encodeURIComponent(next)}` : ""}`;
+  const otherHref = `${isLogin ? ROUTES.register : ROUTES.login}${next !== ROUTES.app ? `?next=${encodeURIComponent(next)}` : ""}`;
 
   return (
     <div className="min-h-[70vh] flex items-center justify-center py-6">
-      <div className="w-full max-w-[380px] rounded-xl border border-line bg-white p-6 sm:p-8 shadow-sm animate-fade-in-up">
+      <div className="w-full max-w-[380px] rounded-xl border border-line bg-surface p-6 sm:p-8 shadow-sm animate-fade-in-up">
         <div className="flex justify-center"><LogoMark size={40} /></div>
         <h1 className="text-[22px] font-bold leading-tight mt-4 text-center">{isLogin ? "Sign in to Ascent Log" : "Create your account"}</h1>
 
@@ -64,7 +65,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
                 value={name}
                 maxLength={80}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 w-full rounded-md border border-line-strong bg-white px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
             </label>
           )}
@@ -77,7 +78,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
               inputMode="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 w-full rounded-md border border-line-strong bg-white px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+              className="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
           </label>
           <label className="block">
@@ -90,7 +91,7 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
               autoComplete={isLogin ? "current-password" : "new-password"}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-md border border-line-strong bg-white pl-3 pr-10 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+              className="mt-1 w-full rounded-md border border-line-strong bg-surface pl-3 pr-10 py-2.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
             />
             <button
               type="button"

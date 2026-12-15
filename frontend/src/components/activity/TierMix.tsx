@@ -1,7 +1,7 @@
 import { tierLabel } from "@/components/ui/TierBadge";
 import { BoneText } from "@/components/ui/Skeleton";
 
-const UNRESOLVED_HEX = "#C4CCD4";
+const UNRESOLVED_HEX = "var(--line-strong)";
 
 const NO_TIERS = [0, 0, 0, 0, 0];
 
@@ -26,7 +26,7 @@ export default function TierMix({ tiers = NO_TIERS, unresolved }: { tiers?: numb
           : <span className="text-[28px] font-bold leading-none tabular-nums">{unaided}%</span>}
         <span className="text-[12px] text-ink-muted">unaided</span>
       </div>
-      <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-[#EBEEF2]" aria-hidden>
+      <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-track" aria-hidden>
         {total > 0 && parts.map((p) => p.n > 0 && (
           <span key={p.key} title={`${p.title}: ${p.n}`} style={{ width: `${(p.n / total) * 100}%`, background: p.color }} />
         ))}

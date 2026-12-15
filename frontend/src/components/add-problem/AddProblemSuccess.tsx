@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Check } from "lucide-react";
+import { sessionPath } from "@/lib/routes";
 
 interface AddProblemSuccessProps {
   slug: string;
@@ -14,8 +15,8 @@ export default function AddProblemSuccess({
 }: AddProblemSuccessProps) {
   return (
     <div className="max-w-3xl mx-auto p-8">
-      <div className="border border-line bg-white rounded-lg p-6 flex items-start gap-4">
-        <div className="shrink-0 w-9 h-9 rounded-full bg-[#1A7F37] flex items-center justify-center">
+      <div className="border border-line bg-surface rounded-lg p-6 flex items-start gap-4">
+        <div className="shrink-0 w-9 h-9 rounded-full bg-success flex items-center justify-center">
           <Check className="w-5 h-5 text-white" strokeWidth={2.5} />
         </div>
         <div>
@@ -32,7 +33,7 @@ export default function AddProblemSuccess({
               Add another
             </button>
             <Link
-              href="/session?group=manual-entries"
+              href={sessionPath({ group: "manual-entries" })}
               className="text-sm font-medium text-accent hover:text-accent-dark underline underline-offset-4"
             >
               Practice it

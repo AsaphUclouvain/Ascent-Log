@@ -13,9 +13,9 @@ import { Bone } from "@/components/ui/Skeleton";
  * on hover, the pattern's average weight (docs/DECISIONS.md, 26 to 29).
  */
 
-export const GREEN = "#2DA44E";
-export const ORANGE = "#E8590C";
-export const GREY = "#C4CCD4";
+export const GREEN = "var(--success)";
+export const ORANGE = "var(--accent)";
+export const GREY = "var(--line-strong)";
 
 export function ringCount(s: PatternStat) {
   return s.ring_count || 6;
@@ -66,9 +66,9 @@ export function MasteryMapBones() {
       <div className="overflow-hidden pt-12">
         <svg viewBox={`${-PAD_X} ${-PAD_Y} ${w} ${h}`} style={{ width: "100%", minWidth: MIN_WIDTH }} className="block mx-auto skeleton-pulse">
           {[1, 0.8, 0.6, 0.4, 0.2].map((f) => (
-            <circle key={f} cx={c} cy={c} r={RADIUS * f} fill="none" stroke="#E4E7EB" strokeWidth={1.5} />
+            <circle key={f} cx={c} cy={c} r={RADIUS * f} fill="none" stroke="var(--track)" strokeWidth={1.5} />
           ))}
-          <circle cx={c} cy={c} r={RADIUS * 0.35} fill="#E7EAEE" />
+          <circle cx={c} cy={c} r={RADIUS * 0.35} fill="var(--track)" />
         </svg>
       </div>
     </div>
@@ -201,7 +201,7 @@ export default function MasteryMap({
 
   return (
     <div ref={wrapRef} className="relative min-w-0 max-w-full">
-      <div className="absolute left-0 top-0 z-10 flex items-center rounded-lg border border-line-strong bg-white shadow-sm divide-x divide-line overflow-hidden">
+      <div className="absolute left-0 top-0 z-10 flex items-center rounded-lg border border-line-strong bg-surface shadow-sm divide-x divide-line overflow-hidden">
         <ZoomButton label="Zoom out" onClick={() => setZoomIdx((z) => Math.max(0, z - 1))} disabled={zoomIdx === 0}>
           <Minus size={18} strokeWidth={2.25} />
         </ZoomButton>
@@ -228,14 +228,14 @@ export default function MasteryMap({
           }}
         >
           {Array.from({ length: rings }, (_, k) => k + 1).map((k) => (
-            <circle key={k} cx={c} cy={c} r={(R * k) / rings} fill="none" stroke={k === rings ? "#D0D7DE" : "#E5E7EB"} strokeWidth={k === rings ? 1.5 : 1} />
+            <circle key={k} cx={c} cy={c} r={(R * k) / rings} fill="none" stroke={k === rings ? "var(--line-strong)" : "var(--line)"} strokeWidth={k === rings ? 1.5 : 1} />
           ))}
           {data.map((d, i) => {
             const [x, y] = at(i, rings);
-            return <line key={d.pattern} x1={c} y1={c} x2={x} y2={y} stroke={d.pattern === active ? "#D0D7DE" : "#EEF0F2"} />;
+            return <line key={d.pattern} x1={c} y1={c} x2={x} y2={y} stroke={d.pattern === active ? "var(--line-strong)" : "var(--track)"} />;
           })}
           {data.length > 2 && (
-            <polygon points={points.map((p) => p.join(",")).join(" ")} fill="rgba(232,89,12,0.13)" stroke={ORANGE} strokeWidth={2} strokeLinejoin="round" />
+            <polygon points={points.map((p) => p.join(",")).join(" ")} fill="rgb(var(--c-accent) / 0.13)" stroke={ORANGE} strokeWidth={2} strokeLinejoin="round" />
           )}
           {/* invisible hover wedges, under the dots so the dots stay focusable */}
           {data.map((d, i) => (
@@ -264,7 +264,7 @@ export default function MasteryMap({
                   cy={y}
                   r={on ? 6 : 4}
                   fill={dotColor(d)}
-                  stroke="#fff"
+                  stroke="var(--surface)"
                   strokeWidth={on ? 2 : 1}
                 />
               </g>
@@ -281,7 +281,7 @@ export default function MasteryMap({
             // top labels grow upward, bottom ones downward, side ones stay centred
             const shift = sin < -0.4 ? -(lines.length - 1) : sin > 0.4 ? 0 : -(lines.length - 1) / 2;
             const on = d.pattern === active;
-            const nameFill = d.at_ceiling ? GREEN : on ? "#1F2328" : d.map_level ? "#424A53" : "#8C959F";
+            const nameFill = d.at_ceiling ? GREEN : on ? "var(--ink)" : d.map_level ? "var(--ink-muted)" : "var(--ink-faint)";
             return (
               <text
                 key={d.pattern}
@@ -307,10 +307,10 @@ export default function MasteryMap({
       {activeStat && tip && (
         <div
           role="status"
-          className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-md bg-[#1F2328] px-2.5 py-1.5 text-white shadow-lg whitespace-nowrap"
+          className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-full rounded-md bg-ink px-2.5 py-1.5 text-on-ink shadow-lg whitespace-nowrap"
           style={{ left: tip.x, top: tip.y - 14 }}
         >
-          <span className="text-[11px] text-white/70">Avg weight </span>
+          <span className="text-[11px] text-on-ink/70">Avg weight </span>
           <span className="text-[15px] font-semibold tabular-nums">{averageWeight(activeStat)}%</span>
         </div>
       )}

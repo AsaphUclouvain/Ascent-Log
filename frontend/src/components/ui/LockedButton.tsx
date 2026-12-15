@@ -50,7 +50,7 @@ export default function LockedButton({ label, hint, className = "" }: { label: s
       <span
         id={tipId}
         role="tooltip"
-        className={`absolute right-0 top-full z-30 mt-1.5 whitespace-nowrap rounded-md bg-ink px-2.5 py-1.5 text-[12px] font-medium text-white shadow-lg transition-opacity duration-150 pointer-events-none ${open ? "opacity-100 visible" : "opacity-0 invisible"}`}
+        className={`absolute right-0 top-full z-30 mt-1.5 whitespace-nowrap rounded-md bg-ink px-2.5 py-1.5 text-[12px] font-medium text-on-ink shadow-lg transition-opacity duration-150 pointer-events-none ${open ? "opacity-100 visible" : "opacity-0 invisible"}`}
       >
         {hint}
       </span>

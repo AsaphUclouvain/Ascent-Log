@@ -13,7 +13,7 @@ interface Props {
 
 export function SnoozeDrawer({ draft, onChange, onCancel, onSubmit, submitting, error }: Props) {
   return (
-    <div className="rounded-lg border border-line bg-white p-4 shadow-sm animate-fade-in">
+    <div className="rounded-lg border border-line bg-surface p-4 shadow-sm animate-fade-in">
       <div className="flex items-start justify-between gap-3">
         <div>
           <div className="text-[14px] font-semibold">Snooze</div>
@@ -28,7 +28,7 @@ export function SnoozeDrawer({ draft, onChange, onCancel, onSubmit, submitting, 
           <select
             value={draft.days}
             onChange={(e) => onChange({ ...draft, days: Number(e.target.value) })}
-            className="w-full rounded-md border border-line-strong bg-white px-3 py-2 text-sm"
+            className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm"
           >
             {SNOOZE_DELAY_OPTIONS.map((d) => (
               <option key={d} value={d}>
@@ -43,7 +43,7 @@ export function SnoozeDrawer({ draft, onChange, onCancel, onSubmit, submitting, 
             value={draft.reason}
             onChange={(e) => onChange({ ...draft, reason: e.target.value })}
             placeholder="e.g. focus on graphs this week, will return"
-            className="w-full rounded-md border border-line-strong bg-white px-3 py-2 text-sm outline-none focus:border-accent"
+            className="w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm outline-none focus:border-accent"
           />
         </label>
         <button onClick={onSubmit} disabled={submitting} className="rounded-md bg-accent text-white px-5 py-2 text-sm font-semibold hover:bg-accent-dark disabled:opacity-50">

@@ -23,7 +23,7 @@ export function GroupSelect({ value, onChange, className }: Props) {
       value={value}
       onChange={(e) => onChange(e.target.value)}
       aria-label="Group"
-      className={className ?? "rounded-md border border-line-strong bg-white px-2.5 py-1.5 text-[13px]"}
+      className={className ?? "rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px]"}
     >
       {options.map((o) => (
         <option key={o.slug} value={o.slug}>

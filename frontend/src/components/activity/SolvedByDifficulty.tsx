@@ -1,4 +1,4 @@
-import { DIFFICULTIES, DIFFICULTY_HEX } from "@/lib/difficulty";
+import { DIFFICULTIES, DIFFICULTY_FILL } from "@/lib/difficulty";
 import { BoneText } from "@/components/ui/Skeleton";
 
 /**
@@ -21,9 +21,9 @@ export default function SolvedByDifficulty({ total, byDifficulty = {} }: { total
           const n = byDifficulty[d] ?? 0;
           return (
             <li key={d} className="grid grid-cols-[56px_minmax(0,1fr)_28px] items-center gap-2">
-              <span className="text-[12px] font-medium" style={{ color: DIFFICULTY_HEX[d] }}>{d}</span>
-              <span className="h-1.5 rounded-full bg-[#EBEEF2] overflow-hidden">
-                <span className="block h-full rounded-full" style={{ width: `${(n / max) * 100}%`, background: DIFFICULTY_HEX[d] }} />
+              <span className="text-[12px] font-medium" style={{ color: DIFFICULTY_FILL[d] }}>{d}</span>
+              <span className="h-1.5 rounded-full bg-track overflow-hidden">
+                <span className="block h-full rounded-full" style={{ width: `${(n / max) * 100}%`, background: DIFFICULTY_FILL[d] }} />
               </span>
               {loading
                 ? <BoneText className="text-[12px]" />

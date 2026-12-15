@@ -218,7 +218,7 @@ export default function MarkdownTextarea({
               <SquareCode size={14} />
             </button>
             {menu === "code" && (
-              <div role="menu" className="absolute left-0 top-7 z-30 w-36 rounded-lg border border-line bg-white p-1 shadow-lg">
+              <div role="menu" className="absolute left-0 top-7 z-30 w-36 rounded-lg border border-line bg-surface p-1 shadow-lg">
                 <div className="px-2 pb-1 pt-0.5 mono text-[10px] uppercase tracking-wider text-ink-muted">Code block</div>
                 {CODE_BLOCK_LANGUAGES.map((lang) => (
                   <button key={lang} type="button" role="menuitem" className={menuItem} onMouseDown={(e) => e.preventDefault()} onClick={() => codeBlock(lang)}>
@@ -268,7 +268,7 @@ export default function MarkdownTextarea({
               <Ellipsis size={14} />
             </button>
             {menu === "more" && (
-              <div role="menu" className="absolute left-0 top-7 z-30 w-40 rounded-lg border border-line bg-white p-1 shadow-lg">
+              <div role="menu" className="absolute left-0 top-7 z-30 w-40 rounded-lg border border-line bg-surface p-1 shadow-lg">
                 {MORE_ITEMS.map((item) => (
                   <button
                     key={item.label}
@@ -301,7 +301,7 @@ export default function MarkdownTextarea({
               aria-selected={view === key}
               title={label}
               onClick={() => { setView(key); setMenu(null); }}
-              className={`w-6 h-5 flex items-center justify-center rounded transition-colors ${view === key ? "bg-white text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
+              className={`w-6 h-5 flex items-center justify-center rounded transition-colors ${view === key ? "bg-surface text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
             >
               {icon}
             </button>
@@ -310,17 +310,17 @@ export default function MarkdownTextarea({
       </div>
       {imageError && <p className="mb-1.5 shrink-0 text-[11px] text-red-600">{imageError}</p>}
       {view === "editor" && (
-        <div className="flex-1 min-h-0 overflow-hidden border border-line rounded-[14px] bg-white" style={boxStyle}>
+        <div className="flex-1 min-h-0 overflow-hidden border border-line rounded-[14px] bg-surface" style={boxStyle}>
           {textarea}
         </div>
       )}
       {view === "preview" && (
-        <div className="flex-1 min-h-0 overflow-hidden border border-line rounded-[14px] bg-white" style={boxStyle}>
+        <div className="flex-1 min-h-0 overflow-hidden border border-line rounded-[14px] bg-surface" style={boxStyle}>
           {preview}
         </div>
       )}
       {view === "splitted" && (
-        <div className="flex-1 grid grid-cols-2 min-h-0 overflow-hidden border border-line rounded-[14px] bg-white divide-x divide-line" style={boxStyle}>
+        <div className="flex-1 grid grid-cols-2 min-h-0 overflow-hidden border border-line rounded-[14px] bg-surface divide-x divide-line" style={boxStyle}>
           {textarea}
           {preview}
         </div>

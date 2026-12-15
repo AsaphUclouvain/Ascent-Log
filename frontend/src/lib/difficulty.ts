@@ -2,15 +2,15 @@
 export const DIFFICULTIES = ["Easy", "Medium", "Hard"] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
 
-export const DIFFICULTY_HEX: Record<Difficulty, string> = {
-  Easy: "#1A7F37",
-  Medium: "#BF8700",
-  Hard: "#CF222E",
+export const DIFFICULTY_FILL: Record<Difficulty, string> = {
+  Easy: "var(--success)",
+  Medium: "var(--warn)",
+  Hard: "var(--danger)",
 };
 
 /** Text colour class for a difficulty label; unknown labels stay muted. */
 export const DIFF_COLOR: Record<string, string> = {
-  Easy: "text-[#1A7F37]",
-  Medium: "text-[#BF8700]",
-  Hard: "text-[#CF222E]",
+  Easy: "text-success",
+  Medium: "text-warn",
+  Hard: "text-danger",
 };

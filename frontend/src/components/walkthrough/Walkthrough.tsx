@@ -217,14 +217,14 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
   return (
     <div className="walkthrough flex min-h-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div role="tablist" aria-label="Walkthrough mode" className="inline-flex rounded-md border border-line-strong bg-white p-0.5">
+        <div role="tablist" aria-label="Walkthrough mode" className="inline-flex rounded-md border border-line-strong bg-surface p-0.5">
           {(["review", "link"] as const).map((m) => (
             <button
               key={m}
               role="tab"
               aria-selected={mode === m}
               onClick={() => switchMode(m)}
-              className={`rounded px-3 py-1 text-[13px] font-medium ${mode === m ? "bg-ink text-white" : "text-ink-muted hover:text-ink"}`}
+              className={`rounded px-3 py-1 text-[13px] font-medium ${mode === m ? "bg-ink text-on-ink" : "text-ink-muted hover:text-ink"}`}
             >
               {m === "review" ? "Review" : "Link"}
             </button>
@@ -242,8 +242,8 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
       </div>
 
       <div className="grid min-h-0 grid-cols-1 gap-3 lg:grid-cols-2">
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-white" aria-label="Optimized explanation">
-          <div className="flex h-10 shrink-0 items-center justify-between border-b border-line bg-[#FBFBFC] px-4 text-[13px] font-semibold">
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface" aria-label="Optimized explanation">
+          <div className="flex h-10 shrink-0 items-center justify-between border-b border-line bg-surface-2 px-4 text-[13px] font-semibold">
             <span>Optimized explanation</span>
             <span className="text-[12px] font-normal text-ink-muted">{links.length} {links.length === 1 ? "link" : "links"}</span>
           </div>
@@ -289,8 +289,8 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
           </div>
         </section>
 
-        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-white" aria-label="Optimized code">
-          <div className="flex h-10 shrink-0 items-center justify-between border-b border-line bg-[#FBFBFC] px-4 text-[13px] font-semibold">
+        <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface" aria-label="Optimized code">
+          <div className="flex h-10 shrink-0 items-center justify-between border-b border-line bg-surface-2 px-4 text-[13px] font-semibold">
             <span>Code</span>
             <span className="text-[12px] font-normal text-ink-muted">{languageLabel(shownLanguage)}</span>
           </div>
@@ -330,8 +330,8 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
       </div>
 
       {linkMode && (notice || drafting) && (
-        <div className="walkthrough__bar sticky bottom-0 z-10 rounded-lg border border-line-strong bg-white p-3 shadow-[0_-4px_16px_rgba(31,35,40,0.08)]" data-testid="walkthrough-bar">
-          {notice && <p className="mb-2 text-[13px] text-[#9A6700]" role="status">{notice}</p>}
+        <div className="walkthrough__bar sticky bottom-0 z-10 rounded-lg border border-line-strong bg-surface p-3 shadow-[0_-4px_16px_rgb(0,0,0,0.08)]" data-testid="walkthrough-bar">
+          {notice && <p className="mb-2 text-[13px] text-warn" role="status">{notice}</p>}
           {drafting && (
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <div className="min-w-0 flex-1 text-[13px]">
@@ -340,11 +340,11 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
               </div>
               <div className="flex items-center gap-2">
                 {editing !== null && (
-                  <button onClick={() => removeLink(editing)} className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-white px-3 py-1.5 text-[13px] font-medium text-[#CF222E] hover:bg-paper">
+                  <button onClick={() => removeLink(editing)} className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-[13px] font-medium text-danger hover:bg-paper">
                     <Trash2 size={14} aria-hidden /> Delete
                   </button>
                 )}
-                <button onClick={resetDraft} className="rounded-md border border-line-strong bg-white px-3 py-1.5 text-[13px] font-medium hover:bg-paper">
+                <button onClick={resetDraft} className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-[13px] font-medium hover:bg-paper">
                   Cancel
                 </button>
                 {editing !== null ? (
@@ -367,7 +367,7 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
       )}
 
       {linkMode && links.length > 0 && (
-        <section className="rounded-lg border border-line bg-white" aria-label="Links">
+        <section className="rounded-lg border border-line bg-surface" aria-label="Links">
           <h2 className="border-b border-line px-4 py-2 text-[13px] font-semibold">Links</h2>
           <ul className="divide-y divide-line">
             {links.map((l, i) => (
@@ -376,7 +376,7 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
                   <span className="line-clamp-1 break-words">“{l.quote}”</span>
                   <span className="text-[12px] text-ink-muted">{describeLines(l.lines)}</span>
                 </button>
-                <button onClick={() => removeLink(i)} aria-label={`Delete link ${i + 1}`} className="rounded p-1 text-ink-muted hover:bg-paper hover:text-[#CF222E]">
+                <button onClick={() => removeLink(i)} aria-label={`Delete link ${i + 1}`} className="rounded p-1 text-ink-muted hover:bg-paper hover:text-danger">
                   <X size={16} aria-hidden />
                 </button>
               </li>

@@ -77,8 +77,8 @@ export function activityLevel(attempts: number): 0 | 1 | 2 | 3 | 4 {
   return 4;
 }
 
-/** Fill for each level: grey for none, then the orange accent from light to dark. */
-export const LEVEL_FILL = ["#EBEEF2", "#FBD3BC", "#F4A06C", "#E8590C", "#A93A06"] as const;
+/** Fill for each level: grey for none, then the orange accent from light to strong (globals.css --heat-*). */
+export const LEVEL_FILL = ["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)", "var(--heat-4)"] as const;
 
 export function plural(n: number, word: string): string {
   return `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;

@@ -29,7 +29,7 @@ interface Props {
 
 export function TierOutcomePanel({ tier, onTierChange, outcome, onOutcomeChange, debugCount, earlierWrongTries, earlierAttempts, showDebugPrompt, onMarkWrong }: Props) {
   return (
-    <div className="flex h-full flex-col rounded-lg border border-line bg-white p-4 gap-4 overflow-y-auto">
+    <div className="flex h-full flex-col rounded-lg border border-line bg-surface p-4 gap-4 overflow-y-auto">
       <div>
         <div className="text-[13px] font-semibold">Outcome</div>
         <div className="mt-2 inline-flex rounded-md border border-line-strong p-0.5">
@@ -38,7 +38,7 @@ export function TierOutcomePanel({ tier, onTierChange, outcome, onOutcomeChange,
               key={o}
               onClick={() => onOutcomeChange(o)}
               className={`rounded px-3 py-1 text-[13px] font-medium transition ${
-                outcome === o ? "bg-ink text-white" : "text-ink-muted hover:text-ink"
+                outcome === o ? "bg-ink text-on-ink" : "text-ink-muted hover:text-ink"
               }`}
             >
               {OUTCOME_LABEL[o]}
@@ -78,16 +78,16 @@ export function TierOutcomePanel({ tier, onTierChange, outcome, onOutcomeChange,
               <span
                 key={i}
                 className={`w-7 h-7 rounded-full border flex items-center justify-center mono text-xs ${
-                  i < debugCount ? "bg-ink text-white border-ink" : "bg-white border-line text-ink-muted"
+                  i < debugCount ? "bg-ink text-on-ink border-ink" : "bg-surface border-line text-ink-muted"
                 }`}
               >
                 {i + 1}
               </span>
             ))}
-            <button onClick={onMarkWrong} disabled={debugCount >= WRONG_TRIES_CAP} className="ml-1 rounded-md border border-line-strong bg-white px-3 py-1 text-[13px] font-medium hover:bg-paper disabled:opacity-40">
+            <button onClick={onMarkWrong} disabled={debugCount >= WRONG_TRIES_CAP} className="ml-1 rounded-md border border-line-strong bg-surface px-3 py-1 text-[13px] font-medium hover:bg-paper disabled:opacity-40">
               Wrong / TLE
             </button>
-            {showDebugPrompt && <span className="text-[12px] text-[#9A6700]">Cap reached: log as T4</span>}
+            {showDebugPrompt && <span className="text-[12px] text-warn">Cap reached: log as T4</span>}
           </div>
           {earlierAttempts > 0 && (
             <div className="mt-2 text-[12px] text-ink-muted" title="Wrong tries from this problem's earlier attempts. The cap applies to each attempt.">
@@ -98,7 +98,7 @@ export function TierOutcomePanel({ tier, onTierChange, outcome, onOutcomeChange,
       )}
 
       {outcome === "gave_up" && (
-        <div className="flex flex-1 items-center justify-center text-[#C4CCD4]">
+        <div className="flex flex-1 items-center justify-center text-line-strong">
           <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.3" aria-label="Gave up"><path d="M5 21V4M5 4h11l-2 4 2 4H5" strokeLinejoin="round" /></svg>
         </div>
       )}

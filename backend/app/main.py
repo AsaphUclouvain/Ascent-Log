@@ -33,7 +33,7 @@ from contextlib import asynccontextmanager
 
 from .core.config import CORS_ORIGINS
 from .core.database import engine
-from .routers import auth, problems, attempts, redo, stats, quotes, motivation, toolbox, images
+from .routers import account, auth, problems, attempts, redo, stats, quotes, motivation, toolbox, images
 
 
 @asynccontextmanager
@@ -91,6 +91,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(account.router)
 app.include_router(problems.router)
 app.include_router(attempts.router)
 app.include_router(redo.router)

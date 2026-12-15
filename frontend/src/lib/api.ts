@@ -291,6 +291,9 @@ export type UploadedImage = {
   created_at?: string | null;
 };
 
+/** The account's data as a JSON download (Settings → Your data). A plain link, so the browser saves it. */
+export const ACCOUNT_EXPORT_URL = `${API}/account/export`;
+
 export function imageUrl(id: number): string {
   return `${API}/images/${id}`;
 }
@@ -302,6 +305,14 @@ export const api = {
   register: (body: { email: string; password: string; display_name?: string }) =>
     req<User>(`/auth/register`, { method: "POST", body: JSON.stringify(body), allowAnonymous: true }),
   logout: () => req<null>(`/auth/logout`, { method: "POST", allowAnonymous: true }),
+  updateProfile: (body: { display_name: string | null }) =>
+    req<User>(`/account/profile`, { method: "PATCH", body: JSON.stringify(body) }),
+  changePassword: (body: { current_password: string; new_password: string }) =>
+    req<null>(`/account/password`, { method: "POST", body: JSON.stringify(body) }),
+  otherSessions: () => req<{ others: number }>(`/account/sessions`),
+  signOutOthers: () => req<{ others: number }>(`/account/sessions/sign-out-others`, { method: "POST" }),
+  deleteAccount: (password: string) =>
+    req<null>(`/account`, { method: "DELETE", body: JSON.stringify({ password }) }),
   mastery: (problem_id?: number) => req<Mastery[]>(`/attempts/mastery${problem_id ? `?problem_id=${problem_id}` : ""}`),
   listProblems: (params?: Record<string,string>) => {
     const qs = params ? "?" + new URLSearchParams(params).toString() : "";

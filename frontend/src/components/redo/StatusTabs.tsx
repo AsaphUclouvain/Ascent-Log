@@ -26,7 +26,7 @@ export function StatusTabs({ tabs, active, onChange }: Props) {
           }`}
         >
           {label}
-          <span className={`ml-1.5 rounded-full px-1.5 text-[11px] ${active === id ? "bg-ink text-white" : "bg-[#EFF1F3] text-ink-muted"}`}>{count}</span>
+          <span className={`ml-1.5 rounded-full px-1.5 text-[11px] ${active === id ? "bg-ink text-on-ink" : "bg-track text-ink-muted"}`}>{count}</span>
           {active === id && <span className="absolute left-2 right-2 -bottom-px h-[2px] bg-accent" />}
         </button>
       ))}

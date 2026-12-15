@@ -29,10 +29,10 @@ export default function EmptyIcon({
 }) {
   return (
     <div className={`flex flex-col items-center justify-center gap-2 text-center ${className}`} role="status">
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#C4CCD4" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="var(--line-strong)" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         {paths[kind]}
       </svg>
-      {label && <span className="text-[13px] text-[#8C959F]">{label}</span>}
+      {label && <span className="text-[13px] text-ink-faint">{label}</span>}
       {children}
     </div>
   );

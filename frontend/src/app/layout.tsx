@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import Nav from "@/components/ui/Nav";
 import ScrollRestore from "@/components/layout/ScrollRestore";
 import QueryProvider from "@/components/layout/QueryProvider";
 import AuthProvider from "@/components/layout/AuthProvider";
-import AppShell from "@/components/layout/AppShell";
+import ThemeSync from "@/components/layout/ThemeSync";
+import { THEME_BOOT_SCRIPT } from "@/lib/theme";
+import { SITE } from "@/config/site";
 
 export const metadata: Metadata = {
-  title: "Ascent Log — coding practice tracker",
-  description: "Methodology-driven practice tracker. Tiered hint ladder, dual timers, redo by tier.",
+  title: { default: SITE.name, template: `%s · ${SITE.name}` },
+  description: SITE.description,
 };
 
 export default function RootLayout({
@@ -17,14 +18,17 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    // suppressHydrationWarning: the boot script may add the `dark` class before React hydrates.
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+      </head>
       <body className="paper min-h-screen">
+        <ThemeSync />
         <QueryProvider>
           <ScrollRestore />
-          <AuthProvider>
-            <Nav />
-            <AppShell>{children}</AppShell>
-          </AuthProvider>
+          {/* The two route groups draw their own frames: app/(app)/layout.tsx and app/(marketing)/layout.tsx. */}
+          <AuthProvider>{children}</AuthProvider>
         </QueryProvider>
       </body>
     </html>

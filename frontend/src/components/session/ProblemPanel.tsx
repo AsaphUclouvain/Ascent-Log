@@ -61,7 +61,7 @@ export function ProblemPanel({
   const cfg = tabConfig(current);
 
   return (
-    <div className="rounded-lg border border-line bg-white p-4 h-full overflow-y-auto">
+    <div className="rounded-lg border border-line bg-surface p-4 h-full overflow-y-auto">
       {selected || selecting ? (
         <div className="flex items-center gap-2">
           <span className="text-[12px] text-ink-muted shrink-0" title="How sure are you that you can solve it, before starting?">Confidence</span>
@@ -72,7 +72,7 @@ export function ProblemPanel({
                 disabled={!selected}
                 onClick={() => onConfidenceChange(n)}
                 className={`w-7 h-7 rounded-md border text-xs font-medium transition ${
-                  confidence === n ? "bg-ink text-white border-ink" : "bg-white border-line-strong hover:bg-paper"
+                  confidence === n ? "bg-ink text-on-ink border-ink" : "bg-surface border-line-strong hover:bg-paper"
                 }`}
               >
                 {n}
@@ -90,7 +90,7 @@ export function ProblemPanel({
                 aria-selected={current.slug === t.slug}
                 onClick={() => onModeChange(t.slug)}
                 className={`shrink-0 whitespace-nowrap rounded px-3 py-1 text-[13px] font-medium transition ${
-                  current.slug === t.slug ? "bg-ink text-white" : "text-ink-muted hover:text-ink"
+                  current.slug === t.slug ? "bg-ink text-on-ink" : "text-ink-muted hover:text-ink"
                 }`}
               >
                 {t.name}

@@ -5,19 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type User } from "@/lib/api";
 import { DRAFT_KEY } from "@/hooks/useSessionDraft";
 import { LogoLoader } from "@/components/ui/Spinner";
-
-export const PUBLIC_PATHS = ["/login", "/register"];
-
-export function isPublicPath(path: string | null) {
-  return !!path && PUBLIC_PATHS.some((p) => path === p || path.startsWith(`${p}/`));
-}
-
-/** Only same-site paths are allowed as a post-login destination. */
-export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
-  if (isPublicPath(next.split("?")[0])) return "/";
-  return next;
-}
+import { ROUTES, isPublicPath, loginPath } from "@/lib/routes";
 
 type AuthState = {
   user: User | null;
@@ -64,7 +52,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
   useEffect(() => {
     if (loading || user || isPublicPath(path)) return;
     const here = window.location.pathname + window.location.search;
-    router.replace(`/login?next=${encodeURIComponent(here)}`);
+    router.replace(loginPath(here));
   }, [loading, user, path, router]);
 
   const logout = useCallback(async () => {
@@ -78,7 +66,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     } catch {}
     qc.clear();
     setUser(null);
-    window.location.assign("/login");
+    window.location.assign(ROUTES.home);
   }, [qc]);
 
   const signedOutOnPrivate = !user && !isPublicPath(path);

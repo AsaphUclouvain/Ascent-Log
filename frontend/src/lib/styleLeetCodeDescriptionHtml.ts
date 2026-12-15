@@ -375,7 +375,7 @@ function styleLabeledBlocks(doc: Document, root: Element): void {
       if (continuation.length === 0) return;
       addClasses(strong, EXAMPLE_LABEL_CLASSES);
       markStyled(strong);
-      const card = wrapInDiv(doc, container, "border border-stone-200 rounded-lg p-4 space-y-3 bg-white");
+      const card = wrapInDiv(doc, container, "border border-stone-200 rounded-lg p-4 space-y-3 bg-surface");
       continuation.forEach((el) => {
         if (el.localName === 'pre')
           el.className="whitespace-pre-wrap break-words";
@@ -391,7 +391,7 @@ function styleLabeledBlocks(doc: Document, root: Element): void {
       if (continuation.length === 0) return;
       addClasses(strong, NEUTRAL_LABEL_CLASSES);
       markStyled(strong);
-      const card = wrapInDiv(doc, container, "border border-stone-200 rounded-lg p-4 space-y-2 bg-white");
+      const card = wrapInDiv(doc, container, "border border-stone-200 rounded-lg p-4 space-y-2 bg-surface");
       continuation.forEach((el) => {
         addClasses(el, "list-none pl-0 space-y-1 font-mono text-[13px] text-stone-700");
         markStyled(el);

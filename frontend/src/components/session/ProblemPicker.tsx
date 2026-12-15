@@ -59,7 +59,7 @@ export function ProblemPicker({
         onChange={(e) => onQueryChange(e.target.value)}
         placeholder={placeholder}
         aria-label="Search problems"
-        className="mt-3 w-full rounded-md border border-line-strong bg-white px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+        className="mt-3 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
       />
       {loading ? (
         <Loading label="Loading problems" className="mt-2 -mx-1">

@@ -20,9 +20,9 @@ export function RedoLockToast({ dueDate, onClose }: { dueDate: string; onClose: 
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-auto w-full max-w-[440px] rounded-lg border border-line bg-white shadow-lg px-4 py-3 flex items-start gap-3 animate-slide-down"
+      className="pointer-events-auto w-full max-w-[440px] rounded-lg border border-line bg-surface shadow-lg px-4 py-3 flex items-start gap-3 animate-slide-down"
     >
-      <svg className="shrink-0 mt-0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#E8590C" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <svg className="shrink-0 mt-0.5" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
         <rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" />
       </svg>
       <p className="text-[13px] text-ink-muted leading-relaxed flex-1">
