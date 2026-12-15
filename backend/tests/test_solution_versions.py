@@ -80,7 +80,7 @@ def test_links_come_with_the_version():
     notes, code = "Use a set.", "seen = set()"
     link = {"start": 0, "end": len(notes), "quote": notes, "lines": [1]}
     _post(pid, 30, optimized_approach_notes=notes, code_submission=code, code_links=[link])
-    assert _latest(pid)["code_links"] == [link]
+    assert _latest(pid)["code_links"] == [{**link, "ranges": []}]
 
 
 def test_deleting_the_starting_version_keeps_the_later_one():

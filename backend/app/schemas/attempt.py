@@ -5,7 +5,7 @@ from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..core.mastery_config import WRONG_TRIES_CAP
-from ..services.code_links import MAX_LINES_PER_LINK, MAX_LINKS
+from ..services.code_links import MAX_LINES_PER_LINK, MAX_LINKS, MAX_RANGES_PER_LINK
 from .problem import Mode, ProblemOut
 
 
@@ -20,13 +20,25 @@ class ThinkingEntry(BaseModel):
     note: str
 
 
+class CodeRange(BaseModel):
+    """code_submission[start:end], whose text is `quote`. `before` / `after` are
+    the code around it, filled in by the server (services/code_links.py)."""
+    start: int = Field(..., ge=0)
+    end: int = Field(..., ge=1)
+    quote: str = Field(..., min_length=1, max_length=100_000)
+    before: str = Field("", max_length=64)
+    after: str = Field("", max_length=64)
+
+
 class CodeLink(BaseModel):
     """One walkthrough link: optimized_approach_notes[start:end] (whose text is
-    `quote`) explains these code lines (1-based). Rules: services/code_links.py."""
+    `quote`) explains these whole code lines (1-based) and/or these exact pieces
+    of the code. At least one of the two. Rules: services/code_links.py."""
     start: int = Field(..., ge=0)
     end: int = Field(..., ge=1)
     quote: str = Field(..., min_length=1, max_length=20_000)
-    lines: List[int] = Field(..., min_length=1, max_length=MAX_LINES_PER_LINK)
+    lines: List[int] = Field(default_factory=list, max_length=MAX_LINES_PER_LINK)
+    ranges: List[CodeRange] = Field(default_factory=list, max_length=MAX_RANGES_PER_LINK)
 
 
 class AttemptBase(BaseModel):

@@ -1,13 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Link2, Trash2, X } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { ChevronLeft, ChevronRight, Eye, EyeOff, Link2, ScanEye, Trash2, X } from "lucide-react";
 import { highlightLines, languageLabel } from "@/lib/highlight";
 import {
   type CodeLink,
-  describeLines,
+  type CodeRange,
+  type CodeVisibility,
+  type LinePiece,
+  codeRows,
+  decorateLine,
+  describeTarget,
+  focusOf,
+  lineStarts,
   overlappingLink,
+  rangeLines,
   segmentText,
+  togglePiece,
   trimSpan,
 } from "@/lib/codeLinks";
 import { SECTION_SCROLL } from "@/components/ui/scrollArea";
@@ -24,8 +33,10 @@ interface WalkthroughProps {
   initialMode?: WalkthroughMode;
 }
 
-/** What Review mode lights up: one link (from its span) or one line (and every span that explains it). */
+/** What Review mode lights up: one link (from its span, a code piece or Next/Previous) or one line (and every span that explains it). */
 type Focus = { kind: "link"; index: number } | { kind: "line"; line: number } | null;
+
+type Span = { start: number; end: number };
 
 /** Character offset of a DOM point inside `root`, counting only its text (= the explanation). */
 function textOffset(root: HTMLElement, node: Node, offset: number): number {
@@ -35,14 +46,53 @@ function textOffset(root: HTMLElement, node: Node, offset: number): number {
   return range.toString().length;
 }
 
-/** Scrolls `scroller` so `el` is in view, without moving the page around it. */
-function revealIn(scroller: HTMLElement | null, el: HTMLElement | null | undefined) {
-  if (!scroller || !el) return;
-  const box = scroller.getBoundingClientRect();
-  const r = el.getBoundingClientRect();
-  const pad = 24;
-  if (r.top < box.top + pad) scroller.scrollTop -= box.top + pad - r.top;
-  else if (r.bottom > box.bottom - pad) scroller.scrollTop += Math.min(r.bottom - (box.bottom - pad), r.top - box.top - pad);
+/**
+ * Offset in the code of a DOM point inside the code pane. Each line's source
+ * sits in a `.walkthrough__src` with `data-start` (its first character in the
+ * code); line numbers are outside it and don't count. A hidden run counts as
+ * its `data-len` characters, so selecting around it still maps to the code.
+ */
+function codeOffset(pane: HTMLElement, node: Node, offset: number): number | null {
+  const el = node instanceof Element ? node : node.parentElement;
+  const row = el?.closest<HTMLElement>("[data-line]");
+  const src = row?.querySelector<HTMLElement>(".walkthrough__src");
+  if (!row || !src || !pane.contains(row)) {
+    // The point sits between rows: take the start of the next row with source.
+    if (!(node instanceof Element) || !pane.contains(node)) return null;
+    const next = Array.from(node.childNodes).slice(offset).map((c) => (c instanceof Element ? c.querySelector<HTMLElement>(".walkthrough__src") : null)).find(Boolean);
+    return next ? Number(next.dataset.start) : null;
+  }
+  const start = Number(src.dataset.start);
+  const range = document.createRange();
+  range.selectNodeContents(src);
+  if (!src.contains(node)) return range.comparePoint(node, offset) < 0 ? start : start + Number(src.dataset.len);
+  range.setEnd(node, offset);
+  let n = range.toString().length;
+  src.querySelectorAll<HTMLElement>(".walkthrough__hidden").forEach((h) => {
+    if (range.isPointInRange(h, 0) && range.comparePoint(h, h.childNodes.length) <= 0 && !(node === h || h.contains(node))) {
+      n += Number(h.dataset.len) - (h.textContent?.length ?? 0);
+    }
+  });
+  return start + n;
+}
+
+/**
+ * One line's source. Memoized so that a render that leaves its HTML alone never
+ * touches its DOM: rewriting it would drop the selection being made in the code.
+ */
+const CodeSource = memo(function CodeSource({ start, length, html }: { start: number; length: number; html: string }) {
+  return <code className="walkthrough__src" data-start={start} data-len={length} dangerouslySetInnerHTML={{ __html: html }} />;
+});
+
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+/**
+ * Brings `el` into view, scrolling its pane first and the page only when the
+ * pane alone can't show it (phones, where the panes are stacked). `scroll-margin`
+ * in the CSS keeps it clear of the edges and of the sticky line numbers.
+ */
+function reveal(el: Element | null | undefined) {
+  el?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
 }
 
 const explainedBy = (line: number, parts: number) =>
@@ -51,42 +101,80 @@ const explainedBy = (line: number, parts: number) =>
 const toggle = (lines: number[], n: number) =>
   lines.includes(n) ? lines.filter((x) => x !== n) : [...lines, n].sort((a, b) => a - b);
 
+const isTyping = (t: EventTarget | null) =>
+  t instanceof HTMLElement && (t.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName));
+
+const VISIBILITY: { value: CodeVisibility; label: string; title: string; Icon: typeof Eye }[] = [
+  { value: "all", label: "All", title: "Show all the code", Icon: Eye },
+  { value: "hide", label: "Hide", title: "Hide the selected code", Icon: EyeOff },
+  { value: "only", label: "Only", title: "Show only the selected code", Icon: ScanEye },
+];
+
 /**
  * The optimized explanation and its code side by side, with links between them.
- * Review: tap a linked part of the explanation to light its lines green, or a
- * line to light the parts that explain it. Link: select words, tap lines, Add link.
+ * Review: tap a linked part of the explanation (or step with Previous / Next) to
+ * light its code, or tap marked code to light the parts that explain it.
+ * Link: select words, then select any code (like selecting text) or tap whole
+ * lines, and Add link. Next to the code, All / Hide / Only show or hide the
+ * selected code for recall; that only changes the view, never the code.
  */
 export default function Walkthrough({ notes, code, language, links, onChange, initialMode = "review" }: WalkthroughProps) {
   const [mode, setMode] = useState<WalkthroughMode>(initialMode);
   const [focus, setFocus] = useState<Focus>(null);
-  // Link mode: the span being linked (new) or the link being edited, and its lines.
-  const [pendingSpan, setPendingSpan] = useState<{ start: number; end: number } | null>(null);
+  const [visibility, setVisibility] = useState<CodeVisibility>("all");
+  // Link mode: the span being linked (new) or the link being edited, and the code it points at.
+  const [pendingSpan, setPendingSpan] = useState<Span | null>(null);
   const [pendingLines, setPendingLines] = useState<number[]>([]);
+  const [pendingRanges, setPendingRanges] = useState<CodeRange[]>([]);
+  /** The last code selected (by drag, keyboard or touch handles), until it is added. Not drawn: redrawing the
+   *  code would drop the browser's own selection, which already shows it. */
+  const [codeSelection, setCodeSelection] = useState<Span | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const editingRef = useRef(editing);
   editingRef.current = editing;
 
+  const rootRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLDivElement>(null);
-  const textScrollRef = useRef<HTMLDivElement>(null);
   const codeScrollRef = useRef<HTMLDivElement>(null);
-  const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
   const spanRefs = useRef<Map<number, HTMLElement>>(new Map());
 
   const { lines: lineHtml, language: shownLanguage } = useMemo(() => highlightLines(code, language), [code, language]);
+  const starts = useMemo(() => lineStarts(code), [code]);
   const segments = useMemo(() => {
     if (!pendingSpan) return segmentText(notes, links);
     // The span being linked shows as its own segment (-1) until it becomes a link.
-    return segmentText(notes, [...links, { ...pendingSpan, quote: "", lines: [] }]).map((s) =>
-      s.link === links.length ? { ...s, link: -1 } : s
-    );
+    return segmentText(notes, [...links, pendingSpan]).map((s) => (s.link === links.length ? { ...s, link: -1 } : s));
   }, [notes, links, pendingSpan]);
 
-  const linkedLines = useMemo(() => new Set(links.flatMap((l) => l.lines)), [links]);
+  // Every line a link touches, by its whole lines or its pieces: these lines are marked and tappable.
+  const linksOfLine = useMemo(() => {
+    const map = new Map<number, number[]>();
+    links.forEach((l, i) => {
+      const touched = new Set([...l.lines, ...(l.ranges ?? []).flatMap((r) => rangeLines(starts, r))]);
+      touched.forEach((n) => map.set(n, [...(map.get(n) ?? []), i]));
+    });
+    return map;
+  }, [links, starts]);
+
+  const drafting = pendingSpan !== null || editing !== null;
+
+  /** The code the visibility buttons act on: the draft's, the lit link's, else every linked piece of code. */
+  const selected = useMemo(() => {
+    if (mode === "link" && drafting) return focusOf([{ start: 0, end: 0, quote: "", lines: pendingLines, ranges: pendingRanges }]);
+    if (mode === "review" && focus?.kind === "link" && links[focus.index]) return focusOf([links[focus.index]]);
+    if (mode === "review" && focus?.kind === "line") return focusOf((linksOfLine.get(focus.line) ?? []).map((i) => links[i]));
+    return focusOf(links);
+  }, [mode, drafting, pendingLines, pendingRanges, focus, links, linksOfLine]);
+  const hasSelected = selected.lines.size > 0 || selected.ranges.length > 0;
+  const shownVisibility: CodeVisibility = hasSelected ? visibility : "all";
+  const rows = useMemo(() => codeRows(code, shownVisibility, selected), [code, shownVisibility, selected]);
 
   const resetDraft = useCallback(() => {
     setPendingSpan(null);
     setPendingLines([]);
+    setPendingRanges([]);
+    setCodeSelection(null);
     setEditing(null);
     window.getSelection()?.removeAllRanges();
   }, []);
@@ -98,59 +186,155 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
     resetDraft();
   };
 
-  // Link mode: a text selection inside the explanation becomes the span to link.
+  const addPiece = useCallback(
+    (span: Span) => {
+      setPendingRanges((ranges) => togglePiece(ranges, code, span));
+      setCodeSelection(null);
+      window.getSelection()?.removeAllRanges();
+    },
+    [code]
+  );
+
+  // Link mode: a selection in the explanation becomes the span to link; one in the code, a piece to add.
   useEffect(() => {
     if (mode !== "link") return;
     const onSelection = () => {
-      const root = textRef.current;
       const sel = window.getSelection();
-      if (!root || !sel || sel.isCollapsed || sel.rangeCount === 0) return;
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
       const range = sel.getRangeAt(0);
-      if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) return;
-      const span = trimSpan(notes, textOffset(root, range.startContainer, range.startOffset), textOffset(root, range.endContainer, range.endOffset));
+      const text = textRef.current;
+      const pane = codeScrollRef.current;
+      if (pane && pane.contains(range.startContainer) && pane.contains(range.endContainer)) {
+        const a = codeOffset(pane, range.startContainer, range.startOffset);
+        const b = codeOffset(pane, range.endContainer, range.endOffset);
+        setCodeSelection(a === null || b === null ? null : trimSpan(code, a, b));
+        return;
+      }
+      if (!text || !text.contains(range.startContainer) || !text.contains(range.endContainer)) return;
+      const span = trimSpan(notes, textOffset(text, range.startContainer, range.startOffset), textOffset(text, range.endContainer, range.endOffset));
       if (!span) return;
-      const hit = overlappingLink(links, span);
-      if (hit !== -1) {
-        setNotice("That overlaps a part that is already linked. Tap the linked part to change its lines.");
+      if (overlappingLink(links, span) !== -1) {
+        setNotice("That overlaps a part that is already linked. Tap the linked part to change its code.");
         return;
       }
       setNotice(null);
       if (editingRef.current !== null) {
-        // Leaving a link's edit for a new span: its lines are not the new span's.
+        // Leaving a link's edit for a new span: its code is not the new span's.
         setEditing(null);
         setPendingLines([]);
+        setPendingRanges([]);
       }
       setPendingSpan(span);
     };
     document.addEventListener("selectionchange", onSelection);
     return () => document.removeEventListener("selectionchange", onSelection);
-  }, [mode, notes, links]);
+  }, [mode, notes, code, links]);
 
-  // Review mode: bring what lit up into view in the other pane.
+  // A mouse drag over the code adds its selection at once; touch and keyboard use the bar's button.
+  const onCodeMouseUp = () => {
+    if (mode !== "link") return;
+    window.setTimeout(() => {
+      const pane = codeScrollRef.current;
+      const sel = window.getSelection();
+      if (!pane || !sel || sel.isCollapsed || sel.rangeCount === 0) return;
+      const range = sel.getRangeAt(0);
+      if (!pane.contains(range.startContainer) || !pane.contains(range.endContainer)) return;
+      const a = codeOffset(pane, range.startContainer, range.startOffset);
+      const b = codeOffset(pane, range.endContainer, range.endOffset);
+      const span = a === null || b === null ? null : trimSpan(code, a, b);
+      if (!span) return;
+      if (!pendingSpan && editingRef.current === null) {
+        setNotice("First select some words in the explanation.");
+        return;
+      }
+      addPiece(span);
+    }, 0);
+  };
+
+  // Review mode: bring what lit up into view in the other pane (or both, for Next / Previous).
+  const pendingReveal = useRef<{ index: number; both: boolean } | null>(null);
   useEffect(() => {
-    if (focus?.kind === "link") {
-      const first = links[focus.index]?.lines[0];
-      if (first) revealIn(codeScrollRef.current, lineRefs.current[first - 1]);
-    } else if (focus?.kind === "line") {
-      const index = links.findIndex((l) => l.lines.includes(focus.line));
-      if (index !== -1) revealIn(textScrollRef.current, spanRefs.current.get(index));
+    const pane = codeScrollRef.current;
+    if (focus?.kind === "line") {
+      const index = linksOfLine.get(focus.line)?.[0];
+      if (index !== undefined) reveal(spanRefs.current.get(index));
+    } else if (focus?.kind === "link" && pendingReveal.current) {
+      const { index, both } = pendingReveal.current;
+      const line = links[index]?.lines[0];
+      reveal(pane?.querySelector(`mark[data-links~="${index}"]`) ?? (line ? pane?.querySelector(`[data-line="${line}"]`) : null));
+      // Phones: the explanation is above the code; keep the code in view, the part is shown in the bar's hint.
+      if (both && window.matchMedia("(min-width: 1024px)").matches) reveal(spanRefs.current.get(index));
     }
-  }, [focus, links]);
+    pendingReveal.current = null;
+  }, [focus, linksOfLine, links, rows]);
+
+  const focusLink = (index: number, both = false) => {
+    pendingReveal.current = { index, both };
+    setFocus({ kind: "link", index });
+  };
+
+  const activeIndex = focus?.kind === "link" ? focus.index : null;
+  const step = (dir: 1 | -1) => {
+    if (!links.length) return;
+    const next = activeIndex === null ? (dir === 1 ? 0 : links.length - 1) : activeIndex + dir;
+    if (next < 0 || next >= links.length) return;
+    focusLink(next, true);
+  };
+  const stepRef = useRef(step);
+  stepRef.current = step;
+
+  // Review mode keys, only while focus is in the walkthrough and not in a field: ← / → step, Esc clears.
+  useEffect(() => {
+    if (mode !== "review") return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      const root = rootRef.current;
+      if (!root || !root.contains(document.activeElement) || isTyping(e.target)) return;
+      if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+        e.preventDefault();
+        stepRef.current(e.key === "ArrowRight" ? 1 : -1);
+      } else if (e.key === "Escape") setFocus(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [mode]);
 
   const lineIsLit = (n: number) => {
-    if (mode === "link") return editing !== null || pendingSpan ? pendingLines.includes(n) : false;
+    if (mode === "link") return drafting ? pendingLines.includes(n) : false;
     if (focus?.kind === "link") return links[focus.index]?.lines.includes(n) ?? false;
     return focus?.kind === "line" && focus.line === n;
   };
   const spanIsLit = (index: number) => {
     if (mode === "link") return index === -1 || index === editing;
     if (focus?.kind === "link") return focus.index === index;
-    return focus?.kind === "line" && (links[index]?.lines.includes(focus.line) ?? false);
+    return focus?.kind === "line" && (linksOfLine.get(focus.line)?.includes(index) ?? false);
+  };
+
+  /** The pieces drawn on line n: linked, lit, picked, and hidden runs. */
+  const piecesOf = (n: number, hidden: Span[]): LinePiece[] => {
+    const lineStart = starts[n - 1];
+    const lineEnd = n < starts.length ? starts[n] - 1 : code.length;
+    const onLine = (r: Span) => r.start < lineEnd && r.end > lineStart;
+    const local = (r: Span) => ({ start: Math.max(r.start, lineStart) - lineStart, end: Math.min(r.end, lineEnd) - lineStart });
+    const pieces: LinePiece[] = [];
+    if (mode === "link") {
+      if (drafting) pendingRanges.filter(onLine).forEach((r) => pieces.push({ ...local(r), className: "walkthrough__piece--picked" }));
+    } else {
+      links.forEach((l, i) =>
+        (l.ranges ?? []).filter(onLine).forEach((r) => {
+          const lit = focus?.kind === "link" ? focus.index === i : focus?.kind === "line" && focus.line === n;
+          pieces.push({ ...local(r), links: [i], className: lit ? "walkthrough__piece--lit" : "walkthrough__piece--linked" });
+        })
+      );
+    }
+    hidden.forEach((h) => pieces.push({ ...h, hidden: true }));
+    return pieces.filter((p) => p.end > p.start);
   };
 
   const onSpan = (index: number) => {
     if (mode === "review") {
-      setFocus((f) => (f?.kind === "link" && f.index === index ? null : { kind: "link", index }));
+      if (focus?.kind === "link" && focus.index === index) setFocus(null);
+      else focusLink(index);
       return;
     }
     // A tap (not the end of a drag) on a linked part opens it for editing.
@@ -158,17 +342,29 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
     if (sel && !sel.isCollapsed) return;
     setPendingSpan(null);
     setNotice(null);
+    setCodeSelection(null);
     setEditing(index);
     setPendingLines(links[index].lines);
+    setPendingRanges(links[index].ranges ?? []);
   };
 
-  const onLine = (n: number) => {
+  const onLine = (n: number, e?: MouseEvent) => {
     if (mode === "review") {
-      if (!linkedLines.has(n)) return;
+      // A tap on a linked piece lights that piece's link; elsewhere on a marked line, the line.
+      const mark = (e?.target as Element | null)?.closest?.("mark[data-links]");
+      if (mark) {
+        const index = Number(mark.getAttribute("data-links")!.split(" ")[0]);
+        if (focus?.kind === "link" && focus.index === index) setFocus(null);
+        else focusLink(index);
+        return;
+      }
+      if (!linksOfLine.has(n)) return;
       setFocus((f) => (f?.kind === "line" && f.line === n ? null : { kind: "line", line: n }));
       return;
     }
-    if (!pendingSpan && editing === null) {
+    // Link mode: the code itself is for selecting, like text; a whole line is its number (or Enter on it).
+    if (e && !(e.target as Element | null)?.closest?.(".walkthrough__gutter")) return;
+    if (!drafting) {
       setNotice("First select some words in the explanation.");
       return;
     }
@@ -176,16 +372,17 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
     setPendingLines((lines) => toggle(lines, n));
   };
 
+  const hasTarget = pendingLines.length > 0 || pendingRanges.length > 0;
   const addLink = () => {
-    if (!pendingSpan || !pendingLines.length) return;
-    const link = { ...pendingSpan, quote: notes.slice(pendingSpan.start, pendingSpan.end), lines: pendingLines };
+    if (!pendingSpan || !hasTarget) return;
+    const link = { ...pendingSpan, quote: notes.slice(pendingSpan.start, pendingSpan.end), lines: pendingLines, ranges: pendingRanges };
     onChange([...links, link].sort((a, b) => a.start - b.start));
     resetDraft();
   };
   const saveEdit = () => {
     if (editing === null) return;
-    if (!pendingLines.length) return removeLink(editing);
-    onChange(links.map((l, i) => (i === editing ? { ...l, lines: pendingLines } : l)));
+    if (!hasTarget) return removeLink(editing);
+    onChange(links.map((l, i) => (i === editing ? { ...l, lines: pendingLines, ranges: pendingRanges } : l)));
     resetDraft();
   };
   const removeLink = (index: number) => {
@@ -203,20 +400,19 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
 
   spanRefs.current.clear();
   const linkMode = mode === "link";
-  const drafting = pendingSpan !== null || editing !== null;
   const draftQuote = editing !== null ? links[editing]?.quote : pendingSpan ? notes.slice(pendingSpan.start, pendingSpan.end) : "";
+  const selectionQuote = codeSelection ? code.slice(codeSelection.start, codeSelection.end).replace(/\s+/g, " ") : "";
+  const active = activeIndex !== null ? links[activeIndex] : undefined;
 
   const reviewHint =
     links.length === 0
       ? "Nothing is linked yet. Switch to Link to connect parts of your explanation to the code."
-      : focus?.kind === "link"
-        ? describeLines(links[focus.index]?.lines ?? [])
-        : focus?.kind === "line"
-          ? explainedBy(focus.line, links.filter((l) => l.lines.includes(focus.line)).length)
-          : "Tap an underlined part of the explanation, or a marked line of code.";
+      : focus?.kind === "line"
+        ? explainedBy(focus.line, linksOfLine.get(focus.line)?.length ?? 0)
+        : "Tap an underlined part of the explanation or marked code to see what goes with it, or step through below.";
 
   return (
-    <div className="walkthrough flex min-h-0 flex-col gap-3">
+    <div ref={rootRef} className="walkthrough flex min-h-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div role="tablist" aria-label="Walkthrough mode" className="inline-flex rounded-md border border-line-strong bg-surface p-0.5">
           {(["review", "link"] as const).map((m) => (
@@ -235,20 +431,19 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
           {linkMode
             ? drafting
               ? editing !== null
-                ? "Tap lines to add or remove them from this link."
-                : "Now tap the code lines these words explain. Lines don't have to be next to each other."
-              : "Select words in the explanation, then tap the lines they explain. Tap a linked part to change it."
+                ? "Select code to add or remove a piece, or tap line numbers for whole lines."
+                : "Now select the code these words explain, a variable or any part, or tap line numbers for whole lines."
+              : "Select words in the explanation, then the code they explain. Tap a linked part to change it."
             : reviewHint}
         </p>
       </div>
 
       <div className="grid min-h-0 grid-cols-1 gap-3 lg:grid-cols-2">
         <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface" aria-label="Optimized explanation">
-          <div className="flex h-10 shrink-0 items-center justify-between border-b border-line bg-surface-2 px-4 text-[13px] font-semibold">
+          <div className="flex h-10 shrink-0 items-center border-b border-line bg-surface-2 px-4 text-[13px] font-semibold">
             <span>Optimized explanation</span>
-            <span className="text-[12px] font-normal text-ink-muted">{links.length} {links.length === 1 ? "link" : "links"}</span>
           </div>
-          <div ref={textScrollRef} className="walkthrough__pane overflow-auto p-4">
+          <div className="walkthrough__pane overflow-auto p-4">
             <div
               ref={textRef}
               data-testid="walkthrough-text"
@@ -270,6 +465,7 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
                     role={pending ? undefined : "button"}
                     tabIndex={pending ? undefined : 0}
                     aria-pressed={pending ? undefined : lit}
+                    aria-current={!linkMode && activeIndex === index ? "step" : undefined}
                     onClick={pending ? undefined : () => onSpan(index)}
                     onKeyDown={pending ? undefined : activate(() => onSpan(index))}
                     className={`walkthrough__span rounded-[3px] ${
@@ -291,37 +487,77 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
         </section>
 
         <section className="flex min-h-0 flex-col overflow-hidden rounded-lg border border-line bg-surface" aria-label="Optimized code">
-          <div className="flex h-10 shrink-0 items-center justify-between border-b border-line bg-surface-2 px-4 text-[13px] font-semibold">
-            <span>Code</span>
-            <span className="text-[12px] font-normal text-ink-muted">{languageLabel(shownLanguage)}</span>
+          <div className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-line bg-surface-2 pl-4 pr-2 text-[13px] font-semibold">
+            <span className="truncate">
+              Code <span className="ml-1 text-[12px] font-normal text-ink-muted">{languageLabel(shownLanguage)}</span>
+            </span>
+            <div role="radiogroup" aria-label="Show code" className="inline-flex shrink-0 rounded-md border border-line-strong bg-surface p-0.5">
+              {VISIBILITY.map(({ value, label, title, Icon }) => (
+                <button
+                  key={value}
+                  role="radio"
+                  aria-checked={shownVisibility === value}
+                  disabled={value !== "all" && !hasSelected}
+                  onClick={() => setVisibility(value)}
+                  title={title}
+                  data-testid={`walkthrough-show-${value}`}
+                  className={`inline-flex items-center gap-1 rounded px-2 py-0.5 text-[12px] font-medium disabled:cursor-not-allowed disabled:opacity-40 ${
+                    shownVisibility === value ? "bg-ink text-on-ink" : "text-ink-muted hover:text-ink"
+                  }`}
+                >
+                  <Icon size={13} aria-hidden /> {label}
+                </button>
+              ))}
+            </div>
           </div>
-          <div ref={codeScrollRef} className="walkthrough__pane walkthrough__code overflow-auto py-2" data-testid="walkthrough-code">
+          <div
+            ref={codeScrollRef}
+            onMouseUp={onCodeMouseUp}
+            className="walkthrough__pane walkthrough__code overflow-auto py-2"
+            data-testid="walkthrough-code"
+            data-visibility={shownVisibility}
+          >
             <div className="hljs min-w-full w-max">
-              {lineHtml.map((html, i) => {
-                const n = i + 1;
+              {rows.map((row) => {
+                if (row.kind === "fold") {
+                  return (
+                    <button
+                      key={`fold-${row.from}`}
+                      onClick={() => setVisibility("all")}
+                      className="walkthrough__fold"
+                      data-testid="walkthrough-fold"
+                      title="Show all the code"
+                    >
+                      <span className="walkthrough__gutter" aria-hidden>⋮</span>
+                      <span>{row.from === row.to ? `Line ${row.from} hidden` : `Lines ${row.from}–${row.to} hidden`}</span>
+                    </button>
+                  );
+                }
+                const n = row.line;
                 const lit = lineIsLit(n);
-                const linked = linkedLines.has(n);
+                const linked = linksOfLine.has(n);
                 const clickable = linkMode || linked;
+                const source = code.slice(starts[n - 1], n < starts.length ? starts[n] - 1 : code.length);
+                const html = decorateLine(lineHtml[n - 1] ?? "", piecesOf(n, row.hidden));
                 return (
                   <div
                     key={n}
-                    ref={(el) => {
-                      lineRefs.current[i] = el;
-                    }}
                     data-line={n}
                     role={clickable ? "button" : undefined}
                     tabIndex={clickable ? 0 : undefined}
                     aria-pressed={clickable ? lit : undefined}
                     aria-label={clickable ? `Line ${n}` : undefined}
-                    onClick={() => onLine(n)}
+                    onClick={(e) => onLine(n, e)}
                     onKeyDown={clickable ? activate(() => onLine(n)) : undefined}
-                    className={`walkthrough__line flex ${clickable ? "cursor-pointer" : ""} ${lit ? (linkMode ? "walkthrough__line--picked" : "walkthrough__line--lit") : ""}`}
+                    className={`walkthrough__line flex ${clickable ? "cursor-pointer" : ""} ${linkMode ? "walkthrough__line--selectable" : ""} ${
+                      lit ? (linkMode ? "walkthrough__line--picked" : "walkthrough__line--lit") : ""
+                    }`}
                   >
                     <span className="walkthrough__gutter" aria-hidden>
                       <span className={`walkthrough__dot ${linked ? "walkthrough__dot--on" : ""}`} />
                       {n}
                     </span>
-                    <code className="walkthrough__src" dangerouslySetInnerHTML={{ __html: html || " " }} />
+                    <CodeSource start={starts[n - 1]} length={source.length} html={html || " "} />
                   </div>
                 );
               })}
@@ -330,6 +566,48 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
         </section>
       </div>
 
+      {!linkMode && links.length > 0 && (
+        <div
+          className="walkthrough__bar sticky bottom-0 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-line-strong bg-surface p-3 shadow-[0_-4px_16px_rgb(0,0,0,0.08)]"
+          role="group"
+          aria-label="Step through the explanation"
+          data-testid="walkthrough-steps"
+        >
+          <div className="min-w-0 flex-1 text-[13px]" aria-live="polite">
+            {active ? (
+              <>
+                <span className="line-clamp-2 break-words font-medium text-ink" data-testid="walkthrough-step-quote">“{active.quote}”</span>
+                <span className="text-ink-muted">{describeTarget(active)}</span>
+              </>
+            ) : (
+              <span className="text-ink-muted">Step through each linked part of your explanation and its code.</span>
+            )}
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              onClick={() => step(-1)}
+              disabled={activeIndex === null || activeIndex === 0}
+              aria-keyshortcuts="ArrowLeft"
+              title="Previous linked part (←)"
+              data-testid="walkthrough-prev"
+              className="inline-flex items-center gap-1 rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px] font-medium hover:bg-paper disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <ChevronLeft size={15} aria-hidden /> Previous
+            </button>
+            <button
+              onClick={() => step(1)}
+              disabled={activeIndex === links.length - 1}
+              aria-keyshortcuts="ArrowRight"
+              title="Next linked part (→)"
+              data-testid="walkthrough-next"
+              className="inline-flex items-center gap-1 rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {activeIndex === null ? "Start" : "Next"} <ChevronRight size={15} aria-hidden />
+            </button>
+          </div>
+        </div>
+      )}
+
       {linkMode && (notice || drafting) && (
         <div className="walkthrough__bar sticky bottom-0 z-10 rounded-lg border border-line-strong bg-surface p-3 shadow-[0_-4px_16px_rgb(0,0,0,0.08)]" data-testid="walkthrough-bar">
           {notice && <p className="mb-2 text-[13px] text-warn" role="status">{notice}</p>}
@@ -337,9 +615,22 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <div className="min-w-0 flex-1 text-[13px]">
                 <span className="line-clamp-2 break-words font-medium text-ink">“{draftQuote}”</span>
-                <span className="text-ink-muted">{pendingLines.length ? describeLines(pendingLines) : "No lines yet"}</span>
+                <span className="text-ink-muted" data-testid="walkthrough-draft-target">
+                  {describeTarget({ lines: pendingLines, ranges: pendingRanges })}
+                </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {codeSelection && (
+                  <button
+                    // Keep the code selection when the button is pressed (touch, keyboard).
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => addPiece(codeSelection)}
+                    data-testid="walkthrough-add-piece"
+                    className="max-w-[16rem] truncate rounded-md border border-accent bg-surface px-3 py-1.5 text-[13px] font-medium text-accent hover:bg-paper"
+                  >
+                    + “{selectionQuote.length > 20 ? `${selectionQuote.slice(0, 19)}…` : selectionQuote}”
+                  </button>
+                )}
                 {editing !== null && (
                   <button onClick={() => removeLink(editing)} className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 py-1.5 text-[13px] font-medium text-danger hover:bg-paper">
                     <Trash2 size={14} aria-hidden /> Delete
@@ -355,7 +646,7 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
                 ) : (
                   <button
                     onClick={addLink}
-                    disabled={!pendingLines.length}
+                    disabled={!hasTarget}
                     className="inline-flex items-center gap-1.5 rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-accent-dark disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <Link2 size={14} aria-hidden /> Add link
@@ -375,7 +666,7 @@ export default function Walkthrough({ notes, code, language, links, onChange, in
               <li key={`${l.start}-${l.end}`} className="flex items-center gap-3 px-4 py-2 text-[13px]">
                 <button onClick={() => onSpan(i)} className="min-w-0 flex-1 text-left hover:text-accent">
                   <span className="line-clamp-1 break-words">“{l.quote}”</span>
-                  <span className="text-[12px] text-ink-muted">{describeLines(l.lines)}</span>
+                  <span className="text-[12px] text-ink-muted">{describeTarget(l)}</span>
                 </button>
                 <button onClick={() => removeLink(i)} aria-label={`Delete link ${i + 1}`} className="rounded p-1 text-ink-muted hover:bg-paper hover:text-danger">
                   <X size={16} aria-hidden />

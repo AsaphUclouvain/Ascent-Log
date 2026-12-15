@@ -269,7 +269,6 @@ function SessionInner() {
   const scratchpad = (
     <ThinkingScratchpad thinkingLog={draft.thinkingLog} onAdd={addThought} />
   );
-  const linkCount = reanchorLinks(draft.codeLinks, draft.optimized, draft.code).length;
   const approachEditor = (
     <TabbedMarkdownEditor
       warn={!intakeGateOk && timer.phase === "intake"}
@@ -288,12 +287,12 @@ function SessionInner() {
       action={
         <Link
           href={ROUTES.walkthrough}
-          title="Link parts of the optimized explanation to lines of code"
+          title="Link parts of the optimized explanation to the code"
           data-testid="open-walkthrough"
           className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-2 py-1 text-[12px] font-medium text-ink-muted hover:border-accent hover:text-accent"
         >
           <Link2 size={13} aria-hidden />
-          Walkthrough{linkCount > 0 ? ` · ${linkCount}` : ""}
+          Walkthrough
         </Link>
       }
       tabs={[

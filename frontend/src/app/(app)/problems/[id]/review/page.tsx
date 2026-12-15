@@ -34,8 +34,8 @@ function retryHint(dueIso: string) {
 /** Opens the attempt's walkthrough: its optimized explanation and code side by side, linked. */
 function WalkthroughLink({ problemId, attempt }: { problemId: number; attempt: Attempt }) {
   const ready = !!attempt.optimized_approach_notes?.trim() && !!attempt.code_submission?.trim();
-  const count = attempt.code_links?.length ?? 0;
-  const label = <><Link2 size={13} aria-hidden /> Walkthrough{count > 0 ? ` · ${count}` : ""}</>;
+  const linked = (attempt.code_links?.length ?? 0) > 0;
+  const label = <><Link2 size={13} aria-hidden /> Walkthrough</>;
   const cls = `inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] font-medium`;
   if (!ready) {
     return (
@@ -48,7 +48,7 @@ function WalkthroughLink({ problemId, attempt }: { problemId: number; attempt: A
     <Link
       href={problemWalkthroughPath(problemId, attempt.id)}
       data-testid="open-walkthrough"
-      title={count ? "Review the explanation linked to the code" : "Link the optimized explanation to the code"}
+      title={linked ? "Review the explanation linked to the code" : "Link the optimized explanation to the code"}
       className={`${cls} border-line-strong bg-surface text-ink-muted hover:border-accent hover:text-accent`}
     >
       {label}
