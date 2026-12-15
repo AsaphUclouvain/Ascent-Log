@@ -3,6 +3,7 @@ import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";
 import type { QueueTone, RedoItem } from "@/lib/redo/types";
 import { capLabelForTier } from "@/lib/redo/rules";
+import { problemReviewPath } from "@/lib/routes";
 import { isAfterToday, localDateString, shortDate } from "@/lib/dates";
 import { Bone, BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
 
@@ -30,7 +31,7 @@ const iconBtn = "w-8 h-8 inline-flex items-center justify-center rounded-md text
 export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta, isCompleted }: Props) {
   const tier = r.tier_at_creation ?? 0;
   const cap = capLabelForTier(tier);
-  const href = `/problems/${r.problem_id}/review?attempt_id=${r.attempt_id}`;
+  const href = problemReviewPath(r.problem_id!, r.attempt_id);
   const due = dueLabel(r.due_date);
   const snoozesLeft = r.snoozes_left;
   const noSnoozesLeft = snoozesLeft === 0;

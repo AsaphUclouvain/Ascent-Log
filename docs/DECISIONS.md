@@ -788,3 +788,14 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 **Rejected.**
 - **Keeping the homepage link on desktop only:** the same link the user asked to remove, just in another menu; the logo covers it on every screen size.
 - **Removing the name at the top of the desktop Account menu:** the user asked about the drawer; a name under an "Account" button tells you which account you're in before you open Settings, and it is not a "Signed in as" line. Easy to remove if the user wants.
+
+### 79. Every API endpoint the app calls is listed in one object: `frontend/src/config/api.ts`
+
+**What.** `ENDPOINTS` in `frontend/src/config/api.ts` names every backend path the frontend calls, grouped the way the backend routers are (`auth`, `account`, `problems`, `attempts`, `redo`, `stats`, `images`, `motivation`, `toolbox`, `health`). A path with an id or a query is a one-line function (`ENDPOINTS.attempts.lock(problemId, today)`); a fixed path is a string. The same file holds the base (`/api`, or `NEXT_PUBLIC_API_URL`) and `apiUrl(path)` for the two places that need a full URL (the export link in Settings and uploaded images in Markdown). `lib/api.ts` keeps the calling: cookies, error messages, the sign-in redirect and the typed `api.*` functions, now with no path strings in it. The query-string helper that `lib/routes.ts` already had moved to `lib/url.ts`, and both files use it, so query encoding is written once. `tests/endpoints.test.mts` pins each built path to the string the old inline code produced.
+**Cleanup on the way.** The unused `API_URL` export, the `ACCOUNT_EXPORT_URL` constant and the `imageUrl` wrapper are gone (their callers use `apiUrl` directly), as are the hand-written `URLSearchParams` blocks in `redoQueue`, `listProblems`, `patternStats` and `calibration`. The Redo card built a review-page link by hand; it now uses `problemReviewPath`.
+**Why.** The user found it harder to keep track of features as the app grew and asked for one place that shows every endpoint the app requests, as a JavaScript object. The paths were all in `lib/api.ts` already, but mixed into the calling code with three different ways of building query strings.
+**Rejected.**
+- **A JSON file:** path builders need parameters and encoding, which JSON can't hold; the user asked for a JavaScript object.
+- **One wrapper function per endpoint in the config (method, body, types):** that duplicates `lib/api.ts`. The config says where; `lib/api.ts` says how.
+- **Putting API paths in `lib/routes.ts`:** those are pages the browser opens, and the middleware imports that file; keeping the two lists apart avoids confusing a page link with an API call.
+- **Listing the backend's paths from its OpenAPI schema at build time:** more machinery than one hand-kept object, for 40 paths.

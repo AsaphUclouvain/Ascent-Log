@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
-import { ACCOUNT_EXPORT_URL } from "@/lib/api";
+import { ENDPOINTS, apiUrl } from "@/config/api";
 import { clearLocal, countLocal, type LocalGroup } from "@/lib/localData";
 import { SettingsRow, SettingsSection, buttonClass } from "./SettingsSection";
 
@@ -23,7 +23,7 @@ export default function DataSection() {
   return (
     <SettingsSection id="data" title="Your data" description="Your attempts are stored on the server. Drafts and layout stay in this browser until you save or clear them.">
       <SettingsRow label="Export" help="Every attempt, its notes and code, your redo schedule and practice days, as one JSON file.">
-        <a href={ACCOUNT_EXPORT_URL} download className={buttonClass}>
+        <a href={apiUrl(ENDPOINTS.account.export)} download className={buttonClass}>
           <Download className="w-4 h-4" aria-hidden /> Download JSON
         </a>
       </SettingsRow>

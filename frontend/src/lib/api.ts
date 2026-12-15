@@ -1,15 +1,8 @@
-/**
- * Browser calls go to same-origin `/api/*`, which Next.js rewrites to the
- * backend (see next.config.mjs). Keeping the API on the app's own origin is
- * what lets the httpOnly session cookie work without third-party cookies.
- * NEXT_PUBLIC_API_URL can still point straight at a backend for local setups.
- */
+import { ENDPOINTS, apiUrl } from "../config/api";
 import { localDateString, userTimeZone } from "./dates";
 import type { CodeLink } from "./codeLinks";
 import { isPublicPath, loginPath } from "./routes";
 import type { SolutionVersion } from "./solutionVersions";
-
-const API = process.env.NEXT_PUBLIC_API_URL || "/api";
 
 /** An existing problem the Add Problem entry would duplicate (409 "problem_exists"):
  * "link" is the same root link, "title" the same title (case and spacing ignored). */
@@ -73,7 +66,7 @@ function goToLogin() {
 }
 
 async function req<T>(path: string, opts?: RequestInit & { allowAnonymous?: boolean }): Promise<T> {
-  const url = `${API}${path}`;
+  const url = apiUrl(path);
   const { allowAnonymous, ...init } = opts || {};
   let res: Response;
   try {
@@ -295,36 +288,26 @@ export type UploadedImage = {
   created_at?: string | null;
 };
 
-/** The account's data as a JSON download (Settings → Your data). A plain link, so the browser saves it. */
-export const ACCOUNT_EXPORT_URL = `${API}/account/export`;
-
-export function imageUrl(id: number): string {
-  return `${API}/images/${id}`;
-}
-
 export const api = {
-  me: () => req<User>(`/auth/me`, { allowAnonymous: true }),
+  me: () => req<User>(ENDPOINTS.auth.me, { allowAnonymous: true }),
   login: (body: { email: string; password: string }) =>
-    req<User>(`/auth/login`, { method: "POST", body: JSON.stringify(body), allowAnonymous: true }),
+    req<User>(ENDPOINTS.auth.login, { method: "POST", body: JSON.stringify(body), allowAnonymous: true }),
   register: (body: { email: string; password: string; display_name?: string }) =>
-    req<User>(`/auth/register`, { method: "POST", body: JSON.stringify(body), allowAnonymous: true }),
-  logout: () => req<null>(`/auth/logout`, { method: "POST", allowAnonymous: true }),
+    req<User>(ENDPOINTS.auth.register, { method: "POST", body: JSON.stringify(body), allowAnonymous: true }),
+  logout: () => req<null>(ENDPOINTS.auth.logout, { method: "POST", allowAnonymous: true }),
   updateProfile: (body: { display_name: string | null }) =>
-    req<User>(`/account/profile`, { method: "PATCH", body: JSON.stringify(body) }),
+    req<User>(ENDPOINTS.account.profile, { method: "PATCH", body: JSON.stringify(body) }),
   changePassword: (body: { current_password: string; new_password: string }) =>
-    req<null>(`/account/password`, { method: "POST", body: JSON.stringify(body) }),
-  otherSessions: () => req<{ others: number }>(`/account/sessions`),
-  signOutOthers: () => req<{ others: number }>(`/account/sessions/sign-out-others`, { method: "POST" }),
+    req<null>(ENDPOINTS.account.password, { method: "POST", body: JSON.stringify(body) }),
+  otherSessions: () => req<{ others: number }>(ENDPOINTS.account.sessions),
+  signOutOthers: () => req<{ others: number }>(ENDPOINTS.account.signOutOthers, { method: "POST" }),
   deleteAccount: (password: string) =>
-    req<null>(`/account`, { method: "DELETE", body: JSON.stringify({ password }) }),
-  mastery: (problem_id?: number) => req<Mastery[]>(`/attempts/mastery${problem_id ? `?problem_id=${problem_id}` : ""}`),
-  listProblems: (params?: Record<string,string>) => {
-    const qs = params ? "?" + new URLSearchParams(params).toString() : "";
-    return req<Problem[]>(`/problems/${qs}`);
-  },
-  getProblem: (id: number) => req<Problem>(`/problems/${id}`),
+    req<null>(ENDPOINTS.account.self, { method: "DELETE", body: JSON.stringify({ password }) }),
+  mastery: (problem_id?: number) => req<Mastery[]>(ENDPOINTS.attempts.mastery(problem_id)),
+  listProblems: (params?: Record<string, string>) => req<Problem[]>(ENDPOINTS.problems.list(params)),
+  getProblem: (id: number) => req<Problem>(ENDPOINTS.problems.one(id)),
   review: (problemId: number, attemptId?: number) =>
-    req<ReviewResponse>(`/problems/${problemId}/review${attemptId ? `?attempt_id=${attemptId}` : ""}`),
+    req<ReviewResponse>(ENDPOINTS.problems.review(problemId, attemptId)),
   addProblem: async (body: {
     source: SourceSlug;
     url: string;
@@ -336,7 +319,7 @@ export const api = {
     force?: boolean;
   }): Promise<AddProblemResult> => {
     try {
-      await req<Problem>(`/problems/add`, {
+      await req<Problem>(ENDPOINTS.problems.add, {
         method: "POST",
         body: JSON.stringify({
           source: body.source,
@@ -364,59 +347,40 @@ export const api = {
       throw error;
     }
   },
-  listGroups: () => req<Group[]>(`/problems/groups`),
+  listGroups: () => req<Group[]>(ENDPOINTS.problems.groups),
   /** A problem's page on its source, fetched by the API (browsers cannot read other sites). */
   fetchSourcePage: (source: SourceSlug, slug: string) =>
-    req<{ url: string; body: string }>(
-      `/problems/source-page?source=${encodeURIComponent(source)}&slug=${encodeURIComponent(slug)}`
-    ),
-  
-  listAttempts: (problem_id?: number) => req<Attempt[]>(`/attempts/${problem_id ? `?problem_id=${problem_id}` : ""}`),
-  createAttempt: (body: any) => req<Attempt>(`/attempts/`, { method: "POST", body: JSON.stringify({ client_date: localDateString(), time_zone: userTimeZone(), ...body })}),
+    req<{ url: string; body: string }>(ENDPOINTS.problems.sourcePage(source, slug)),
+
+  listAttempts: (problem_id?: number) => req<Attempt[]>(ENDPOINTS.attempts.list(problem_id)),
+  createAttempt: (body: any) => req<Attempt>(ENDPOINTS.attempts.create, { method: "POST", body: JSON.stringify({ client_date: localDateString(), time_zone: userTimeZone(), ...body })}),
   saveCodeLinks: (attemptId: number, code_links: CodeLink[]) =>
-    req<Attempt>(`/attempts/${attemptId}`, { method: "PUT", body: JSON.stringify({ code_links }) }),
-  latestSolution: (problem_id: number) => req<SolutionVersion | null>(`/attempts/latest-solution?problem_id=${problem_id}`),
-  problemHistory: (problem_id: number) => req<ProblemHistory>(`/attempts/history?problem_id=${problem_id}`),
-  redoLock: (problem_id: number) => req<RedoLock>(`/attempts/lock?problem_id=${problem_id}&today=${localDateString()}`),
+    req<Attempt>(ENDPOINTS.attempts.one(attemptId), { method: "PUT", body: JSON.stringify({ code_links }) }),
+  latestSolution: (problem_id: number) => req<SolutionVersion | null>(ENDPOINTS.attempts.latestSolution(problem_id)),
+  problemHistory: (problem_id: number) => req<ProblemHistory>(ENDPOINTS.attempts.history(problem_id)),
+  redoLock: (problem_id: number) => req<RedoLock>(ENDPOINTS.attempts.lock(problem_id, localDateString())),
 
-  redoQueue: (due_before?: string, group?: string, opts?: { include_completed?: boolean; include_superseded?: boolean; status?: string }) => {
-    const p = new URLSearchParams();
-    if (due_before) p.set("due_before", due_before);
-    if (group) p.set("group", group);
-    if (opts?.include_completed) p.set("include_completed", "true");
-    if (opts?.include_superseded) p.set("include_superseded", "true");
-    if (opts?.status) p.set("status", opts.status);
-    const qs = p.toString() ? `?${p.toString()}` : "";
-    return req<RedoItem[]>(`/redo-queue/${qs}`);
-  },
-  completeRedo: (id: number) => req<any>(`/redo-queue/${id}/complete?today=${localDateString()}`, { method: "POST"}),
-  snoozeRedo: (id: number, days=1, reason?: string) => {
-    // Prefer JSON body for intentional snoozing with reason; fallback to query for legacy
-    if (reason !== undefined) {
-      return req<any>(`/redo-queue/${id}/snooze`, { method: "POST", body: JSON.stringify({ days, reason }) });
-    }
-    return req<any>(`/redo-queue/${id}/snooze?days=${days}`, { method: "POST"});
-  },
+  redoQueue: (due_before?: string, group?: string, opts?: { include_completed?: boolean; include_superseded?: boolean; status?: string }) =>
+    req<RedoItem[]>(ENDPOINTS.redo.list({ due_before, group, ...opts })),
+  completeRedo: (id: number) => req<any>(ENDPOINTS.redo.complete(id, localDateString()), { method: "POST" }),
+  snoozeRedo: (id: number, days = 1, reason?: string) =>
+    // With a reason, days go in the JSON body; without one, in the query (the older call).
+    reason !== undefined
+      ? req<any>(ENDPOINTS.redo.snooze(id), { method: "POST", body: JSON.stringify({ days, reason }) })
+      : req<any>(ENDPOINTS.redo.snooze(id, days), { method: "POST" }),
 
-  patternStats: (group?: string) => {
-    const qs = group ? `?group=${encodeURIComponent(group)}` : "";
-    return req<PatternStat[]>(`/stats/patterns${qs}`);
-  },
-  activity: (start: string, end: string, tz: string) =>
-    req<Activity>(`/stats/activity?start=${start}&end=${end}&tz=${encodeURIComponent(tz)}`),
-  streak: (tz: string) => req<Streak>(`/stats/streak?tz=${encodeURIComponent(tz)}`),
+  patternStats: (group?: string) => req<PatternStat[]>(ENDPOINTS.stats.patterns(group)),
+  activity: (start: string, end: string, tz: string) => req<Activity>(ENDPOINTS.stats.activity(start, end, tz)),
+  streak: (tz: string) => req<Streak>(ENDPOINTS.stats.streak(tz)),
   /** Today counts toward the streak: the user started work in a session. Same day again changes nothing. */
-  markPracticeDay: (tz: string) => req<Streak>(`/stats/practice-days?tz=${encodeURIComponent(tz)}`, { method: "POST" }),
-  calibration: (group?: string) => {
-    const qs = group ? `?group=${encodeURIComponent(group)}` : "";
-    return req<Calibration>(`/stats/calibration${qs}`);
-  },
-  health: () => req<{status:string, db:string}>(`/health`),
+  markPracticeDay: (tz: string) => req<Streak>(ENDPOINTS.stats.practiceDays(tz), { method: "POST" }),
+  calibration: (group?: string) => req<Calibration>(ENDPOINTS.stats.calibration(group)),
+  health: () => req<{status:string, db:string}>(ENDPOINTS.health),
 
   uploadImage: async (file: File): Promise<UploadedImage> => {
     let res: Response;
     try {
-      res = await fetch(`${API}/images/`, {
+      res = await fetch(apiUrl(ENDPOINTS.images.upload), {
         method: "POST",
         credentials: "include",
         headers: {
@@ -437,20 +401,19 @@ export const api = {
   },
 
   // The home page quote (backend/app/routers/motivation.py)
-  motivationToday: () => req<{quote:string, author:string, id?:number}>(`/motivation/today`),
-  motivationRandom: () => req<{quote:string, author:string, id?:number}>(`/motivation/random`),
+  motivationToday: () => req<{quote:string, author:string, id?:number}>(ENDPOINTS.motivation.today),
+  motivationRandom: () => req<{quote:string, author:string, id?:number}>(ENDPOINTS.motivation.random),
 
   // Toolbox — Python fundamentals practice
-  toolboxTopics: () => req<ToolboxTopicSummary[]>(`/toolbox/topics`),
-  toolboxTopic: (slug: string) => req<ToolboxTopicDetail>(`/toolbox/topics/${encodeURIComponent(slug)}`),
-  toolboxAttempts: (slug: string) => req<ToolboxAttempt[]>(`/toolbox/topics/${encodeURIComponent(slug)}/attempts`),
+  toolboxTopics: () => req<ToolboxTopicSummary[]>(ENDPOINTS.toolbox.topics),
+  toolboxTopic: (slug: string) => req<ToolboxTopicDetail>(ENDPOINTS.toolbox.topic(slug)),
+  toolboxAttempts: (slug: string) => req<ToolboxAttempt[]>(ENDPOINTS.toolbox.attempts(slug)),
   toolboxRun: (slug: string, code: string) =>
-    req<ToolboxRunResult>(`/toolbox/topics/${encodeURIComponent(slug)}/run`, { method: "POST", body: JSON.stringify({ code }) }),
+    req<ToolboxRunResult>(ENDPOINTS.toolbox.run(slug), { method: "POST", body: JSON.stringify({ code }) }),
   toolboxRecordAttempt: (slug: string, body: { code: string; confidence: number; note?: string }) =>
-    req<ToolboxAttempt>(`/toolbox/topics/${encodeURIComponent(slug)}/attempts`, { method: "POST", body: JSON.stringify(body) }),
+    req<ToolboxAttempt>(ENDPOINTS.toolbox.attempts(slug), { method: "POST", body: JSON.stringify(body) }),
 };
 
-export const API_URL = API;
 
 // Toolbox — Python fundamentals practice (static catalog + persisted attempts)
 export type ToolboxStatus = "New" | "Needs review" | "Practiced" | "Reliable";

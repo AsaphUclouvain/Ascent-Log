@@ -2,7 +2,10 @@
  * The site's paths, in one place. The marketing site (app/(marketing)) and the
  * app (app/(app)) share no pages; they meet only through these links. The
  * middleware imports this file too, so keep it free of browser-only code.
+ * API endpoints are in config/api.ts.
  */
+import { withQuery } from "./url";
+
 export const ROUTES = {
   /** The product homepage: public, part of the marketing site. */
   home: "/",
@@ -23,10 +26,6 @@ export const ROUTES = {
 } as const;
 
 type Id = number | string;
-const withQuery = (path: string, q: Record<string, Id | undefined>) => {
-  const qs = Object.entries(q).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&");
-  return qs ? `${path}?${qs}` : path;
-};
 /** A problem's review page, optionally opened on one attempt. */
 export const problemReviewPath = (id: Id, attemptId?: Id) => withQuery(`${ROUTES.problems}/${id}/review`, { attempt_id: attemptId });
 /** A logged attempt's walkthrough: its optimized explanation linked to its code. */

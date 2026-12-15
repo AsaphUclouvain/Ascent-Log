@@ -1,6 +1,6 @@
 import DOMPurify from "isomorphic-dompurify";
 import { Marked, type Tokens } from "marked";
-import { imageUrl } from "./api";
+import { ENDPOINTS, apiUrl } from "../config/api";
 import { codeBlockHtml, escapeHtml } from "./highlight";
 
 /**
@@ -26,8 +26,8 @@ function resolveImageSrc(src: string, resolver?: ImageSrcResolver): string {
   const resolved = resolver?.(value);
   if (resolved) return resolved;
   const uploaded = /^image:(\d+)$/.exec(value);
-  if (uploaded) return imageUrl(Number(uploaded[1]));
-  if (/^\/images\/\d+$/.test(value)) return imageUrl(Number(value.split("/").pop()));
+  if (uploaded) return apiUrl(ENDPOINTS.images.one(uploaded[1]));
+  if (/^\/images\/\d+$/.test(value)) return apiUrl(value);
   return value;
 }
 
