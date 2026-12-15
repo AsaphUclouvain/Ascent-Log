@@ -43,6 +43,8 @@ export const ENDPOINTS = {
     review: (id: Id, attemptId?: Id) => withQuery(`/problems/${seg(id)}/review`, { attempt_id: attemptId }),
     add: "/problems/add",
     groups: "/problems/groups",
+    /** Pattern names in the user's catalogue, for the Problems page's filter. */
+    patterns: (group?: string) => withQuery("/problems/patterns", { group }),
     /** A problem's page on its source site, fetched by the server. */
     sourcePage: (source: string, slug: string) => withQuery("/problems/source-page", { source, slug }),
   },

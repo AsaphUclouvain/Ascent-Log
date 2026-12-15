@@ -6,6 +6,7 @@ import type { CodeLink } from "./codeLinks";
 export const qk = {
   problems: (params?: Record<string,string>) => ["problems", params ?? {}] as const,
   problem: (id: number) => ["problem", id] as const,
+  patterns: (group?: string) => ["patterns", group ?? "all"] as const,
   review: (problemId: number, attemptId?: number) => ["review", problemId, attemptId ?? "latest"] as const,
   attempts: (problemId?: number) => ["attempts", problemId ?? "all"] as const,
   redoQueue: (dueBefore?: string) => ["redoQueue", dueBefore ?? "all"] as const,
@@ -19,19 +20,21 @@ export const qk = {
 // ---------- problems ----------
 const PAGE_SIZE = 50;
 
-export function useInfiniteProblems(params?: { search?: string; difficulty?: string; group?: string }) {
+export function useInfiniteProblems(params?: { search?: string; difficulty?: string; group?: string; pattern?: string }) {
   const search = params?.search?.trim() ?? "";
   const difficulty = params?.difficulty && params.difficulty !== "All" ? params.difficulty : "";
   const group = params?.group?.trim() ?? "";
+  const pattern = params?.pattern?.trim() ?? "";
 
   return useInfiniteQuery({
-    queryKey: qk.problems({ search, difficulty, group }),
+    queryKey: qk.problems({ search, difficulty, group, pattern }),
     queryFn: ({ pageParam = 0 }) => api.listProblems({
       skip: String(pageParam),
       limit: String(PAGE_SIZE),
       ...(search ? { search } : {}),
       ...(difficulty ? { difficulty } : {}),
       ...(group ? { group } : {}),
+      ...(pattern ? { pattern } : {}),
     }),
     getNextPageParam: (lastPage, _allPages, lastPageParam) => {
       if (!lastPage || lastPage.length < PAGE_SIZE) return undefined;
@@ -170,7 +173,15 @@ export function useGroups() {
   });
 }
 
-/** The sources the Add Problem page offers. */
+/** Pattern names in the user's catalogue, or in one group of it, A to Z. */
+export function usePatterns(group?: string) {
+  return useQuery({
+    queryKey: qk.patterns(group),
+    queryFn: () => api.listPatterns(group),
+    staleTime: 10 * 60 * 1000,
+  });
+}
+
 // ---------- toolbox ----------
 export function useToolboxTopics() {
   return useQuery({

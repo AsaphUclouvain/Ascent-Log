@@ -4,9 +4,13 @@ import itertools
 import random
 
 from app import models
-from app.services.search import EXACT, PREFIX, SUBSTRING, TYPO, WORDS, levenshtein, max_typos, normalize, rank, score
+from app.services.search import EXACT, PREFIX, SUBSTRING, TYPO, WORDS, has_pattern, levenshtein, max_typos, normalize, pattern_score, rank, score
 
-from .conftest import TestingSessionLocal, client
+from fastapi.testclient import TestClient
+
+from app.routers.auth import reset_rate_limit
+
+from .conftest import TestingSessionLocal, app, client
 
 CATALOG = [
     (1, "Two Sum", "two-sum"),
@@ -212,3 +216,123 @@ def test_api_blank_search_lists_alphabetically():
     listed = _api_titles(search="   ")
     assert listed == sorted(listed)
     assert len(listed) == len(CATALOG)
+
+
+# ---------- patterns ----------
+
+def test_pattern_names_match_without_typos():
+    assert pattern_score("two pointers", ["Two Pointers"]) == EXACT
+    assert pattern_score("sliding", ["Sliding Window"]) == PREFIX
+    assert pattern_score("pointer two", ["Arrays", "Two Pointers"]) == WORDS
+    assert pattern_score("help", ["Heap / Priority Queue"]) is None
+    assert pattern_score("inters", ["Two Pointers"]) is None  # inside a word is not enough
+    assert pattern_score("heap", None) is None
+    assert has_pattern(["Heap / Priority Queue"], "heap priority queue")
+    assert not has_pattern(["Heap / Priority Queue"], "heap")
+
+
+def test_pattern_matches_rank_after_every_title_match():
+    rows = [
+        (1, "Trapping Rain Water", None, ["Two Pointers"]),
+        (2, "Pointer Games", None, []),            # title word start
+        (3, "Container With Most Water", None, ["Two Pointers"]),
+        (4, "Two Sum", None, ["Arrays & Hashing"]),
+        (5, "Pointr Puzzle", None, []),            # title typo
+    ]
+    assert rank("pointers", rows) == [2, 5, 1, 3]  # pattern matches: shorter title first
+    # Rows without patterns still work (title-only callers).
+    assert rank("pointers", [(r[0], r[1], r[2]) for r in rows]) == [2, 5]
+
+
+PATTERN_ROWS = [
+    # (title, difficulty, patterns)
+    ("Pat A Pairs", "Easy", ["Two Pointers"]),
+    ("Pat B Pairs", "Medium", ["Two Pointers"]),
+    ("Pat C Window", "Medium", ["Sliding Window"]),
+    ("Pat D Pairs", "Hard", ["two pointers"]),       # other spelling, same pattern
+    ("Pat E Heap", "Medium", ["Heap / Priority Queue"]),
+    ("Pat F Pairs", "Medium", ["Arrays", "Two Pointers"]),
+    ("Pat G Plain", "Easy", []),
+    ("Pat H Pairs", "Medium", ["Two Pointers"]),
+]
+
+
+def _seed_pattern_list():
+    db = TestingSessionLocal()
+    try:
+        if db.query(models.Group).filter_by(slug="pattern-test").first():
+            return
+        group = models.Group(name="Pattern test", slug="pattern-test")
+        db.add(group)
+        db.flush()
+        for title, diff, pats in PATTERN_ROWS:
+            p = models.Problem(title=title, leetcode_slug=title.lower().replace(" ", "-"), difficulty=diff, patterns=pats)
+            db.add(p)
+            db.flush()
+            db.add(models.GroupMembership(problem_id=p.id, group_id=group.id))
+        db.commit()
+    finally:
+        db.close()
+
+
+def _pattern_titles(**params):
+    r = client.get("/problems/", params={"group": "pattern-test", **params})
+    assert r.status_code == 200, r.text
+    return [p["title"] for p in r.json()]
+
+
+def test_api_pattern_filter_runs_before_paging():
+    _seed_pattern_list()
+    # The old filter ran on each page after paging: page 1 (A, B) kept both, but
+    # page 2 (C, D) dropped C and later matches were spread over pages.
+    pairs = ["Pat A Pairs", "Pat B Pairs", "Pat D Pairs", "Pat F Pairs", "Pat H Pairs"]
+    assert _pattern_titles(pattern="Two Pointers") == pairs
+    paged = [t for skip in (0, 2, 4) for t in _pattern_titles(pattern="Two Pointers", skip=skip, limit=2)]
+    assert paged == pairs
+    assert _pattern_titles(pattern="Two Pointers", skip=4, limit=2) == ["Pat H Pairs"]
+    assert _pattern_titles(pattern="Two Pointers", skip=6, limit=2) == []
+
+
+def test_api_pattern_filter_combines_with_difficulty_and_search():
+    _seed_pattern_list()
+    assert _pattern_titles(pattern="two pointers", difficulty="Medium") == ["Pat B Pairs", "Pat F Pairs", "Pat H Pairs"]
+    assert _pattern_titles(pattern="Two Pointers", search="pat f") == ["Pat F Pairs"]
+    assert _pattern_titles(pattern="Two Pointers", search="window") == []
+    assert _pattern_titles(pattern="Graphs") == []
+    assert _pattern_titles(pattern="   ") == [t for t, _, _ in PATTERN_ROWS]  # blank = no filter
+
+
+def test_api_search_finds_problems_by_pattern_name():
+    _seed_pattern_list()
+    # "window" is in Pat C's title; "sliding" only in its pattern.
+    assert _pattern_titles(search="sliding window") == ["Pat C Window"]
+    assert _pattern_titles(search="heap priority") == ["Pat E Heap"]
+    found = _pattern_titles(search="two pointers")
+    assert sorted(found) == ["Pat A Pairs", "Pat B Pairs", "Pat D Pairs", "Pat F Pairs", "Pat H Pairs"]
+    paged = [t for skip in (0, 3) for t in _pattern_titles(search="two pointers", skip=skip, limit=3)]
+    assert paged == found
+
+
+def test_api_lists_pattern_names_of_the_users_catalogue():
+    _seed_pattern_list()
+    r = client.get("/problems/patterns", params={"group": "pattern-test"})
+    assert r.status_code == 200, r.text
+    assert r.json() == ["Arrays", "Heap / Priority Queue", "Sliding Window", "Two Pointers"]
+    assert client.get("/problems/patterns", params={"group": "nope"}).status_code == 404
+
+    # Another user's manual entry: its pattern stays out of my list, and in theirs.
+    reset_rate_limit()
+    other = TestClient(app)
+    assert other.post("/auth/register", json={"email": "patterns-other@example.com", "password": "longenough1"}).status_code == 201
+    r = other.post("/problems/add", json={"source": "leetcode", "url": "https://leetcode.com/problems/pattern-private-x/",
+                                           "title": "Pattern Private X", "difficulty": "Easy"})
+    assert r.status_code == 201, r.text
+    db = TestingSessionLocal()
+    try:
+        db.get(models.Problem, r.json()["id"]).patterns = ["Zebra Private"]
+        db.commit()
+    finally:
+        db.close()
+    assert "Zebra Private" in other.get("/problems/patterns").json()
+    assert "Zebra Private" not in client.get("/problems/patterns").json()
+    reset_rate_limit()

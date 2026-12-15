@@ -28,10 +28,15 @@ def list_problems(
     if difficulty:
         q = q.filter(models.Problem.difficulty == difficulty)
     q = group_rules.filter_by_group(q, db, user, group_slug)
+    if pattern and search_service.normalize(pattern):
+        # Patterns are a JSON list, so match them in Python (same on SQLite and
+        # Postgres), and filter before searching and paging so no match is lost.
+        rows = q.with_entities(models.Problem.id, models.Problem.patterns).all()
+        q = q.filter(models.Problem.id.in_([pid for pid, pats in rows if search_service.has_pattern(pats, pattern)]))
     if search and search_service.normalize(search):
         # Ranked, typo-tolerant search (app/services/search.py): score every
-        # candidate's title, then page through the ranked ids.
-        rows = q.with_entities(models.Problem.id, models.Problem.title, models.Problem.leetcode_slug).all()
+        # candidate's title and patterns, then page through the ranked ids.
+        rows = q.with_entities(models.Problem.id, models.Problem.title, models.Problem.leetcode_slug, models.Problem.patterns).all()
         page_ids = search_service.rank(search, rows)[skip:skip + limit]
         if not page_ids:
             return []
@@ -39,9 +44,6 @@ def list_problems(
         problems = [by_id[pid] for pid in page_ids if pid in by_id]
     else:
         problems = q.order_by(models.Problem.title.asc(), models.Problem.id.asc()).offset(skip).limit(limit).all()
-    # pattern filtering done in python for JSON compatibility across DBs
-    if pattern:
-        problems = [p for p in problems if p.patterns and pattern in p.patterns]
     return attach_groups(db, user, problems)
 
 
@@ -58,6 +60,24 @@ def attach_groups(db: Session, user, problems):
 def list_groups():
     """The groups, in tab order. The session tabs and filters show "All" and then these."""
     return [schemas.GroupOut(slug=g.slug, name=g.name, per_user=g.per_user) for g in group_rules.GROUPS]
+
+
+@router.get("/patterns", response_model=List[str])
+def list_patterns(
+    group_slug: Optional[str] = Query(None, alias="group", description="all or a group slug, as for GET /problems/"),
+    db: Session = Depends(get_db),
+    user: Optional[models.User] = Depends(get_optional_user),
+):
+    """The pattern names in this user's catalogue (or one group of it), A to Z, for
+    the Problems page's pattern filter. Names that differ only in case or
+    punctuation are listed once. Other users' manual entries are left out."""
+    q = db.query(models.Problem.patterns).filter(group_rules.in_users_catalogue(db, user))
+    names: dict[str, str] = {}
+    for (pats,) in group_rules.filter_by_group(q, db, user, group_slug).all():
+        for name in pats or []:
+            if key := search_service.normalize(name):
+                names.setdefault(key, name)
+    return sorted(names.values(), key=str.casefold)
 
 
 @router.get("/source-page")

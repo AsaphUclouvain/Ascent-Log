@@ -19,7 +19,12 @@ Every title gets a tier; a lower tier ranks first:
                    neighbouring letters counts as one edit
 
 Inside a tier, results sort by fewer typos, then an earlier match, then a
-shorter title, then the title alphabetically. See docs/DECISIONS.md (Search).
+shorter title, then the title alphabetically.
+
+A problem whose title doesn't match but whose pattern does ("two pointers",
+"sliding win") comes after every title match, in the PATTERN tier. A pattern
+name must match exactly, by its start or by word starts: no typos, so "help"
+doesn't list every Heap problem. See docs/DECISIONS.md (Search, 30 and 83).
 """
 
 from __future__ import annotations
@@ -31,7 +36,7 @@ from typing import Iterable, Optional, Sequence
 
 _NON_ALNUM = re.compile(r"[^a-z0-9]+")
 
-EXACT, PREFIX, WORDS, SUBSTRING, TYPO = range(5)
+EXACT, PREFIX, WORDS, SUBSTRING, TYPO, PATTERN = range(6)
 
 
 @lru_cache(maxsize=20_000)
@@ -166,15 +171,32 @@ def score(query: str, title: str, slug: Optional[str] = None) -> Optional[Match]
     return Match(TYPO, total, 0)
 
 
+def pattern_score(query: str, patterns: Optional[Iterable[str]]) -> Optional[int]:
+    """The best tier (EXACT, PREFIX or WORDS) at which an already normalized query
+    matches one of a problem's pattern names, or None."""
+    tiers = [m.tier for m in (score(query, p) for p in patterns or [] if p) if m and m.tier <= WORDS]
+    return min(tiers, default=None)
+
+
+def has_pattern(patterns: Optional[Iterable[str]], pattern: str) -> bool:
+    """Whether a problem's patterns include ``pattern``, ignoring case and punctuation."""
+    key = normalize(pattern)
+    return any(normalize(p) == key for p in patterns or [])
+
+
 def rank(query: str, rows: Iterable[tuple]) -> list[int]:
-    """Return the ids of rows (id, title, slug) that match query, best first."""
+    """Return the ids of rows (id, title, slug, patterns) that match query, best
+    first. Title matches come first; then problems matched only by a pattern name."""
     q = normalize(query)
     if not q:
         return []
     scored = []
-    for pid, title, slug in rows:
-        m = score(q, title or "", slug)
+    for pid, title, slug, *rest in rows:
+        title = title or ""
+        m = score(q, title, slug)
         if m is not None:
-            scored.append((m.tier, m.typos, m.position, len(title or ""), (title or "").lower(), pid))
+            scored.append((m.tier, m.typos, m.position, len(title), title.lower(), pid))
+        elif rest and (tier := pattern_score(q, rest[0])) is not None:
+            scored.append((PATTERN, tier, 0, len(title), title.lower(), pid))
     scored.sort()
     return [row[-1] for row in scored]

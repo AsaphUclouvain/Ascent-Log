@@ -349,6 +349,7 @@ export const api = {
     }
   },
   listGroups: () => req<Group[]>(ENDPOINTS.problems.groups),
+  listPatterns: (group?: string) => req<string[]>(ENDPOINTS.problems.patterns(group)),
   /** A problem's page on its source, fetched by the API (browsers cannot read other sites). */
   fetchSourcePage: (source: SourceSlug, slug: string) =>
     req<{ url: string; body: string }>(ENDPOINTS.problems.sourcePage(source, slug)),

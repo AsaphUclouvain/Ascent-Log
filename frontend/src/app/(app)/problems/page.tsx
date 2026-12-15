@@ -2,7 +2,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Problem } from "@/lib/api";
-import { useAttempts, useInfiniteProblems, useMastery, useProblem } from "@/lib/queries";
+import { useAttempts, useInfiniteProblems, useMastery, usePatterns, useProblem } from "@/lib/queries";
 import { GroupSelect } from "@/components/groups/GroupSelect";
 import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";
@@ -71,6 +71,7 @@ function AttemptBones() {
 export default function ProblemsPage() {
   const [diff, setDiff] = useState("All");
   const [group, setGroup] = useState("all");
+  const [pattern, setPattern] = useState("");
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -94,7 +95,7 @@ export default function ProblemsPage() {
   }, [selectedId]);
 
   const { data: infiniteData, fetchNextPage, hasNextPage, isFetchingNextPage, status, error, refetch, isLoading } =
-    useInfiniteProblems({ search, difficulty: diff, group });
+    useInfiniteProblems({ search, difficulty: diff, group, pattern });
   const allProblems = useMemo(() => infiniteData?.pages.flatMap((p) => p) ?? [], [infiniteData]);
 
   const observer = useRef<IntersectionObserver | null>(null);
@@ -144,12 +145,13 @@ export default function ProblemsPage() {
           <input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Search problems"
+            placeholder="Search problems or patterns"
             aria-label="Search problems"
             className="w-full rounded-md border border-line-strong bg-surface pl-8 pr-3 py-1.5 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
           />
         </div>
         <GroupSelect value={group} onChange={setGroup} />
+        <PatternSelect group={group} value={pattern} onChange={setPattern} />
         <div className="inline-flex rounded-md border border-line-strong bg-surface p-0.5">
           {["All", "Easy", "Medium", "Hard"].map((d) => (
             <button key={d} onClick={() => setDiff(d)} className={`px-2.5 py-1 rounded text-[13px] ${diff === d ? "bg-ink text-on-ink" : "text-ink-muted hover:text-ink"}`}>{d}</button>
@@ -178,7 +180,7 @@ export default function ProblemsPage() {
                   >
                     <StatusIcon mastered={!!m?.mastered} tried={!!t} />
                     <span className="truncate font-medium">{p.title}</span>
-                    <span className="hidden sm:block truncate text-[13px] text-ink-muted">{(p.patterns ?? [])[0] || ""}</span>
+                    <span className="hidden sm:block truncate text-[13px] text-ink-muted" title={(p.patterns ?? []).join(", ")}>{(p.patterns ?? []).join(", ")}</span>
                     <span className={`text-[13px] ${DIFF_COLOR[p.difficulty ?? ""] || "text-ink-muted"}`}>{p.difficulty}</span>
                     <span className="hidden sm:block">{t ? <TierBadge tier={t.best} size="xs" /> : null}</span>
                     <span className="hidden sm:block text-right text-[13px] text-ink-muted">{t?.tries ?? ""}</span>
@@ -198,6 +200,25 @@ export default function ProblemsPage() {
       <ProblemDrawer problem={selected} mastery={masteryById.get(selectedId)} onClose={() => setSelectedId(null)} problemId={selectedId} />
     )}
     </>
+  );
+}
+
+/** Filter by one pattern ("" = every pattern), from the patterns in the chosen group. */
+function PatternSelect({ group, value, onChange }: { group: string; value: string; onChange: (value: string) => void }) {
+  const { data: patterns } = usePatterns(group);
+  const options = patterns ?? [];
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      aria-label="Pattern"
+      className="max-w-[200px] rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-[13px]"
+    >
+      <option value="">All patterns</option>
+      {/* Keep the chosen pattern selectable when another group doesn't have it. */}
+      {value && !options.includes(value) && <option value={value}>{value}</option>}
+      {options.map((p) => <option key={p} value={p}>{p}</option>)}
+    </select>
   );
 }
 

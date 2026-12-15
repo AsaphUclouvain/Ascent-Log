@@ -26,6 +26,9 @@ test("ids, dates and zones land where the backend reads them", () => {
   assert.equal(E.redo.snooze(5, 1), "/redo-queue/5/snooze?days=1");
   assert.equal(E.stats.activity("2026-01-01", "2026-12-31", "Europe/Brussels"), "/stats/activity?start=2026-01-01&end=2026-12-31&tz=Europe%2FBrussels");
   assert.equal(E.stats.patterns(), "/stats/patterns");
+  assert.equal(E.problems.patterns(), "/problems/patterns");
+  assert.equal(E.problems.patterns("blind-75"), "/problems/patterns?group=blind-75");
+  assert.equal(E.problems.list({ pattern: "Heap / Priority Queue" }), "/problems/?pattern=Heap%20%2F%20Priority%20Queue");
   assert.equal(E.problems.sourcePage("leetcode", "two-sum"), "/problems/source-page?source=leetcode&slug=two-sum");
   assert.equal(E.toolbox.run("a b"), "/toolbox/topics/a%20b/run");
 });
