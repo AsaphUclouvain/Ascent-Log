@@ -34,7 +34,7 @@ echo "NEXT_PUBLIC_API_URL=http://localhost:8000" > .env.local
 npm run dev   # http://localhost:3000
 ```
 
-**Tests:** `cd backend && pytest` for the API; `cd frontend && npm test` for the source parsers (Node's own test runner, no framework), plus `npx tsc --noEmit`, `npm run lint` and `npm run build`.
+**Tests:** `cd backend && pytest` for the API; `cd frontend && npm test` for the source parsers and the quick sketch model (Node's own test runner, no framework), plus `npx tsc --noEmit`, `npm run lint` and `npm run build`.
 
 **Docker (Postgres) — if you prefer:**
 ```bash
