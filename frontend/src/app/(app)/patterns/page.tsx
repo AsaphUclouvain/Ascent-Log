@@ -7,7 +7,8 @@ import EmptyIcon from "@/components/ui/EmptyIcon";
 import InsightsTabs from "@/components/insights/InsightsTabs";
 import { Bone, BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
 import { GroupSelect } from "@/components/groups/GroupSelect";
-import MasteryMap, { MasteryLegend, MasteryMapBones, dotColor, masteryPercent } from "@/components/insights/MasteryMap";
+import MasteryMap, { MasteryLegend, MasteryMapBones, dotColor } from "@/components/insights/MasteryMap";
+import { masteryPercent } from "@/lib/masteryMap";
 
 // Shared by the loaded page and its loading state, so both have one shape.
 const GRID = "grid grid-cols-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,1fr)] gap-4 items-start";

@@ -5,8 +5,6 @@ import { PatternStat } from "@/lib/api";
 import { Bone } from "@/components/ui/Skeleton";
 import { averageWeight, masteryPercent } from "@/lib/masteryMap";
 
-export { averageWeight, masteryPercent };
-
 /**
  * The mastery map: six fixed rings, one axis per pattern.
  * The backend sends each pattern's rings and its level (0..6); this only draws.

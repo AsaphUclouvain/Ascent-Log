@@ -192,6 +192,7 @@ export type RedoItem = {
   difficulty?: string;
   patterns?: string[];
   mastery_weight?: number | null;
+  mastered?: boolean | null; // a weight of 80 alone is not mastery
   snoozes_left?: number | null;
 };
 

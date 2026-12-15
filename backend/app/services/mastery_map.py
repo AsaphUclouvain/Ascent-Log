@@ -100,10 +100,10 @@ class MapPosition:
     rings: List[Ring] = field(default_factory=list)
     ring_index: int = 0        # last ring passed (0 = none yet)
     next_ring: Optional[Ring] = None
-    ring_fill: float = 0.0     # 0..1 through the next ring (1 only once passed)
+    ring_fill: float = 0.0     # 0..1 through the next ring (1 only on the outer ring)
     level: float = 0.0         # 0..RING_COUNT, where the curve is drawn
     at_ceiling: bool = False   # the outer ring is reached
-    progress: float = 0.0      # mastered + best partial credit over the whole count (the list's bar)
+    progress: float = 0.0      # mastered + best partial credit, never below the passed ring (the list's bar)
 
 
 def position(problem_count: int, mastered: int, locked_ring: int = 0,
@@ -122,7 +122,9 @@ def position(problem_count: int, mastered: int, locked_ring: int = 0,
     base_need = max([r.problems for r in rings if r.index <= base], default=0)
     nxt = next((r for r in rings if r.index > base), None)
 
-    progress = m + best_credit(unmastered_peaks, count - m)
+    # The list's bar: every problem's credit over the whole count, and never
+    # below what the last passed ring needed (passed rings stay passed).
+    progress = max(m + best_credit(unmastered_peaks, count - m), float(base_need))
 
     if nxt is None:
         # Outer ring passed (or no problems at all).

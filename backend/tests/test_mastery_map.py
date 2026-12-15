@@ -305,3 +305,7 @@ def test_locked_ring_with_partial_credit_stays_on_the_locked_ring():
     # 10 problems, 2 mastered: ring 3 locked. It grows to 40 (ring 3 now needs 8).
     p = position(40, 2, locked_ring=3, unmastered_peaks=[60, 60])
     assert p.ring_index == 3 and p.level == 3   # 2 + 1.5 is still below 8
+    # The list's bar is floored at the locked ring here, not in the app.
+    assert p.progress == 8
+    # Above the floor, partial credit moves it again.
+    assert position(40, 7, locked_ring=3, unmastered_peaks=[60, 60]).progress == pytest.approx(8.5)

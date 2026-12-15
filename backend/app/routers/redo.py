@@ -179,6 +179,7 @@ def get_redo_queue(
             difficulty=problem.difficulty if problem else None,
             patterns=problem.patterns if problem else [],
             mastery_weight=round(m.weight, 1) if m else None,
+            mastered=m.mastered if m else None,
             snoozes_left=(
                 max(0, MAX_SNOOZES_PER_PROBLEM - snoozes_used.get(attempt.problem_id, 0))
                 if attempt and rs.completed_at is None and (rs.status or "active") in ("active", "snoozed")

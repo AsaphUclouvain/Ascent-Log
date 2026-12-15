@@ -133,7 +133,7 @@ export default function Dashboard() {
                       <div className="text-[14px] font-medium truncate">{r.problem_title}</div>
                       <div className="text-[12px] text-ink-muted truncate">{(r.patterns || [])[0] || r.difficulty || ""}</div>
                     </div>
-                    {r.mastery_weight != null ? <MasteryMeter weight={r.mastery_weight} /> : null}
+                    {r.mastery_weight != null ? <MasteryMeter weight={r.mastery_weight} mastered={r.mastered} /> : null}
                     <span className={`text-[12px] w-14 text-right ${r.due_date <= todayStr ? "text-accent font-medium" : "text-ink-muted"}`}>
                       {r.due_date <= todayStr ? "Today" : shortDate(r.due_date)}
                     </span>

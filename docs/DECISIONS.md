@@ -724,7 +724,7 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 
 ### 72. Inside a ring, problems not mastered yet move the curve by their peak weight
 
-**What.** Only mastered problems pass a ring, as before (decision 21). Inside the ring you are working on, a problem not mastered yet now counts `min(peak weight / 80, 0.9)`: an unaided first solve (60) counts 0.75, a full solution (10) counts 0.125. Toward the next ring, which still needs k more mastered problems, the k unmastered problems with the most credit add theirs. Example: 100 problems, 7 mastered and one more at 60 sit (7 − 5 + 0.75) / 5 = 55% of the way from ring 1 to ring 2. The list's bar and the map label use mastered + the best credit over the whole capped count (`map_progress` in the API), still never below the last passed ring and 100 only at the outer ring. The cap, 0.9, is `MAP_PARTIAL_CREDIT_CAP` in `mastery_config.py`. Mastery maths, the threshold, the qualifying outcomes and redo scheduling are unchanged. The hover average (decision 22) is unchanged.
+**What.** Only mastered problems pass a ring, as before (decision 21). Inside the ring you are working on, a problem not mastered yet now counts `min(peak weight / 80, 0.9)`: an unaided first solve (60) counts 0.75, a full solution (10) counts 0.125. Toward the next ring, which still needs k more mastered problems, the k unmastered problems with the most credit add theirs. Example: 100 problems, 7 mastered and one more at 60 sit (7 − 5 + 0.75) / 5 = 55% of the way from ring 1 to ring 2. The list's bar and the map label use mastered + the best credit over the whole capped count (`map_progress` in the API), still never below the last passed ring and 100 only at the outer ring. *Since decision 73 the backend applies that floor; the app shows `map_progress` as it comes.* The cap, 0.9, is `MAP_PARTIAL_CREDIT_CAP` in `mastery_config.py`. Mastery maths, the threshold, the qualifying outcomes and redo scheduling are unchanged. The hover average (decision 22) is unchanged.
 **Why.** The user solved problems and saw the weights rise, but the map did not move: mastering needs a second good solve, and the redo lock holds that back for days, so only the hover average changed. The user approved making the progress inside each ring show those gains while mastered counts keep deciding the rings.
 **How it stays honest.**
 - Every unmastered credit is below 1, so the curve only reaches a ring when enough problems are mastered, never early.
@@ -736,3 +736,13 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Uncapped credit (peak / 80, up to 1.25):** a problem above 80 but not mastered (full solutions only) would count as a full problem, and could fill a ring without a mastered problem.
 - **Counting every unmastered problem toward the next ring:** the curve could reach the next ring with none of its problems mastered.
 
+### 73. The backend owns the map bar's floor; the mastery meter never guesses mastery
+
+**What.**
+- `map_progress` now comes from the backend already floored at what the last passed ring needed (`position()` in `services/mastery_map.py`). `lib/masteryMap.ts` only turns it into a percentage; its own copy of the floor (`lockedMastered`) and the fallback to `mastered_count` are gone.
+- `masteryPercent` and `averageWeight` are imported from `lib/masteryMap.ts` directly; `MasteryMap.tsx` no longer re-exports them.
+- The redo list (`GET /redo`) sends `mastered` with `mastery_weight`. The mastery meter shows "mastered" only when the server says so; when it does not know, it reads as not mastered. Before, the redo cards and the Logbook's redo rows treated any weight of 80 or more as mastered, which decision 3 rules out (the latest solve must be good).
+**Why.** Found in the refactor review of decisions 71 and 72: the floor rule lived in both the backend and the app, so the two could drift, and the meter's tooltip could call a problem pushed past 80 by full solutions "mastered".
+**Rejected.**
+- **Keeping the floor in the app:** the same rule in two places, against "the backend is authoritative for mastery".
+- **Hiding the meter's mastered state in the redo list:** the server already knows it; sending one boolean is simpler and honest.

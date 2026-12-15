@@ -10,13 +10,13 @@ export default function MasteryMeter({
 }: {
   weight: number;
   threshold?: number;
-  /** From the server when known: a high weight alone is not mastery (the latest solve must be good). */
-  mastered?: boolean;
+  /** From the server. A high weight alone is not mastery (the latest solve must be good), so unknown reads as not mastered. */
+  mastered?: boolean | null;
   showLabel?: boolean;
   wide?: boolean;
 }) {
   const w = clampWeight(weight);
-  const isMastered = mastered ?? w >= threshold;
+  const isMastered = mastered ?? false;
   const title = isMastered
     ? `Mastery ${Math.round(w)} of ${WEIGHT_SCALE}: mastered.`
     : `Mastery ${Math.round(w)} of ${WEIGHT_SCALE}. Mastered at ${threshold} with a solve that needed no video or full solution.`;

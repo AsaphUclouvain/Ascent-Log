@@ -48,7 +48,7 @@ export function QueueCard({ item: r, tone, onComplete, onSnooze, showSnoozedMeta
         </div>
       </Link>
       <span className="hidden sm:block"><TierBadge tier={tier} size="xs" /></span>
-      <span className="hidden sm:block">{r.mastery_weight != null ? <MasteryMeter weight={r.mastery_weight} /> : null}</span>
+      <span className="hidden sm:block">{r.mastery_weight != null ? <MasteryMeter weight={r.mastery_weight} mastered={r.mastered} /> : null}</span>
       <span className={`hidden sm:block text-[13px] ${due === "Overdue" || due === "Today" ? "text-accent font-medium" : "text-ink-muted"}`}>
         {isCompleted ? (r.completed_at ? new Date(r.completed_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "") : due}
       </span>

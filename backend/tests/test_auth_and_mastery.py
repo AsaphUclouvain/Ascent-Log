@@ -223,6 +223,7 @@ def test_mastered_problem_stops_scheduling_redos():
     assert m["mastered"] is False and m["threshold"] == 80 and m["weight"] == 76.2
     queue_item = _active_redos(client, pid)[0]
     assert queue_item["mastery_weight"] == m["weight"]
+    assert queue_item["mastered"] is False
     r = client.post("/attempts/", json={
         "problem_id": pid, "mode": "neetcode_learning", "tier_reached": 0, "outcome": "solved",
         "attempted_at": datetime.now(timezone.utc).isoformat(),

@@ -15,6 +15,8 @@ export interface RedoItem {
   completed_at?: string | null;
   /** The problem's mastery weight (0–100); mastered at 80. */
   mastery_weight?: number | null;
+  /** Whether the problem is mastered now: a weight of 80 alone is not mastery. */
+  mastered?: boolean | null;
   /** Snoozes still allowed on this problem (3 in total until you log an attempt). */
   snoozes_left?: number | null;
 }

@@ -18,9 +18,11 @@ test("the bar stops at 99 until the outer ring is reached", () => {
   assert.equal(masteryPercent(stat({ map_count: 2, map_progress: 2, at_ceiling: true })), 100);
 });
 
-test("never below the last passed ring, and old answers without map_progress still work", () => {
+test("it shows the backend's progress as is: the passed-ring floor is the backend's job", () => {
+  // The backend already floors map_progress at the passed ring (4 of 40 here).
   const rings = [{ index: 1, percent: 5, problems: 2 }, { index: 2, percent: 10, problems: 4 }];
-  assert.equal(masteryPercent(stat({ map_count: 40, map_progress: 1.5, ring_index: 2, rings })), 10);
-  assert.equal(masteryPercent(stat({ map_count: 10, mastered_count: 3 })), 30);
+  assert.equal(masteryPercent(stat({ map_count: 40, map_progress: 4, mastered_count: 2, ring_index: 2, rings })), 10);
+  assert.equal(masteryPercent(stat({ map_count: 10, mastered_count: 3 })), 0); // no map_progress: nothing to show
   assert.equal(masteryPercent(stat({ map_count: 0 })), 0);
+  assert.equal(masteryPercent(stat({ map_count: 1, map_progress: 0.29 })), 29); // 0.29 * 100 = 28.999… still reads 29
 });
