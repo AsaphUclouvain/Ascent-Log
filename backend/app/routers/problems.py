@@ -59,7 +59,7 @@ def attach_groups(db: Session, user, problems):
 @router.get("/groups", response_model=List[schemas.GroupOut])
 def list_groups():
     """The groups, in tab order. The session tabs and filters show "All" and then these."""
-    return [schemas.GroupOut(slug=g.slug, name=g.name, per_user=g.per_user) for g in group_rules.GROUPS]
+    return [schemas.GroupOut(slug=g.slug, name=g.name, per_user=g.per_user, on_map=g.slug not in group_rules.NOT_ON_MAP) for g in group_rules.GROUPS]
 
 
 @router.get("/patterns", response_model=List[str])

@@ -133,7 +133,7 @@ export type SourceSlug = "leetcode" | "datalemur";
 export type Source = { slug: SourceSlug; name: string };
 
 /** A study set the session tabs and filters show (NeetCode 150, Blind 75, ...). */
-export type Group = { slug: string; name: string; per_user: boolean };
+export type Group = { slug: string; name: string; per_user: boolean; on_map: boolean };
 
 /** The tab and filter that shows every problem. Not a group. */
 export const ALL_GROUP = "all";

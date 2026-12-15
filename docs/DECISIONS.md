@@ -889,3 +889,17 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Mixing pattern matches in with title matches:** a problem named in the query should stay on top.
 - **A pattern filter in the session picker:** the search already finds a pattern there, and a dropdown of patterns next to the problems would sit against decision 77.
 - **Taking the pattern list from `GET /stats/patterns`:** it needs a sign-in, refuses SQL and Manual entries, and computes mastery the list doesn't need.
+
+## Refactor review of D77 to D83 (December 15)
+
+### 86. One owner for each rule the review found written twice; no behaviour change
+
+**What.** A review of the merges for decisions 77 to 83 (session tags, menu, API endpoints, line numbers, Solved bars, map filters, quick sketch). D77, D78, D79 and D80 needed nothing. Changes:
+- **Map groups:** which groups the mastery map leaves out was written in the backend (`groups.NOT_ON_MAP`) and again as slugs in the Patterns page. `GET /problems/groups` now sends `on_map` per group, and `GroupSelect` takes `mapOnly` instead of a list of slugs. The Patterns page's copy, which also sat between its imports, is gone.
+- **Solved bars:** the server already keeps solved ≤ total (D81); the bar no longer clamps it a second time.
+- **Sketch:** the four arrowhead names were listed in `model.ts` (`ARROW_HEADS`, unused) and again in `parse.ts`; reading a stored line now checks against `ARROW_HEADS`. The unused `ShapeKind` type is removed. The five `add…` edits share one `withShape` helper, and the dialog's two "select this shape (and table cell)" lines share `selectOnly`.
+- The old `/manual-entry` redirect uses `ROUTES.addProblem` instead of a typed path.
+**Why.** The user wants an automatic refactor review after every change and less code than AI tends to write: a rule written in two places drifts apart (as D73 found for the map).
+**Rejected.**
+- **Splitting `SketchDialog.tsx` (about 470 lines) further:** its parts already sit in `selection`, `clipboard`, `useSketchHistory` and `SketchInspector`; what is left is the pointer and key handling that shares the dialog's state, and splitting it would pass that state through more props without removing code.
+- **Removing exports used only inside their own sketch module:** they are part of the module's tested surface through `index.ts`; making them private changes no behaviour and only churns imports.

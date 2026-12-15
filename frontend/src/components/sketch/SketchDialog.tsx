@@ -203,12 +203,17 @@ export default function SketchDialog({
     return { x: e.clientX - rect.left, y: e.clientY - rect.top };
   }
 
+  /** Selects just this shape; for a table, also the cell under `p`. */
+  function selectOnly(hit: SketchShape, p: { x: number; y: number }) {
+    setSelection(only(hit.id, hit.kind === "table" ? tableCellAt(hit, p.x, p.y) : -1));
+  }
+
   /** Selects a shape on press: a table also remembers which cell was pressed. */
   function pick(hit: SketchShape, p: { x: number; y: number }, shift: boolean): string[] {
     const sel = selRef.current;
     if (shift) { const next = toggle(sel, hit.id); setSelection(next); return next.ids; }
     if (sel.ids.includes(hit.id) && sel.ids.length > 1) return sel.ids;
-    setSelection(only(hit.id, hit.kind === "table" ? tableCellAt(hit, p.x, p.y) : -1));
+    selectOnly(hit, p);
     return [hit.id];
   }
 
@@ -307,7 +312,7 @@ export default function SketchDialog({
     const p = pointFrom(e);
     const hit = shapeAt(sketchRef.current, p.x, p.y);
     if (!hit) return;
-    setSelection(only(hit.id, hit.kind === "table" ? tableCellAt(hit, p.x, p.y) : -1));
+    selectOnly(hit, p);
     requestAnimationFrame(() => labelRef.current?.focus());
   }
 

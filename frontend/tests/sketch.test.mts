@@ -120,6 +120,16 @@ test("a stored draft is read back, and broken parts are dropped", () => {
   assert.deepEqual(parseSketch(JSON.stringify(broken)), { shapes: [s.shapes[0]], edges: [] });
 });
 
+test("a stored line keeps a known arrowhead; an unknown one falls back to the old arrow flag", () => {
+  const s = connect(cells(100, 144), "c0", "c1").sketch;
+  const withEdge = (edge: Record<string, unknown>) => parseSketch(JSON.stringify({ ...s, edges: [{ ...s.edges[0], head: undefined, ...edge }] })).edges[0].head;
+  assert.equal(withEdge({ head: "both" }), "both");
+  assert.equal(withEdge({ head: "start" }), "start");
+  assert.equal(withEdge({ head: "sideways" }), "none");
+  assert.equal(withEdge({ head: "sideways", arrow: true }), "end");
+  assert.equal(withEdge({ arrow: true }), "end");
+});
+
 // ---------- selection, group edits, arrows, colours, tables, layers ----------
 
 function tree(): Sketch {

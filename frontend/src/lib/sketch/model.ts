@@ -67,7 +67,6 @@ export interface SketchText extends ShapeBase {
 }
 
 export type SketchShape = SketchNode | SketchCell | SketchTable | SketchText;
-export type ShapeKind = SketchShape["kind"];
 
 /** Which ends of a line carry an arrowhead. "end" points at `to`. */
 export type ArrowHead = "none" | "end" | "start" | "both";

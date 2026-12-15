@@ -100,6 +100,8 @@ class GroupOut(BaseModel):
     slug: str
     name: str
     per_user: bool = False
+    # Whether the mastery map offers this group (groups.NOT_ON_MAP).
+    on_map: bool = True
 
 
 class SourceOut(BaseModel):

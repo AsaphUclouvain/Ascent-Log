@@ -22,7 +22,7 @@ export default function SolvedByDifficulty({ total, byDifficulty = {}, outOf = {
       <ul className="mt-4 space-y-2.5">
         {DIFFICULTIES.map((d) => {
           const n = byDifficulty[d] ?? 0;
-          const of = Math.max(n, outOf[d] ?? 0);
+          const of = outOf[d] ?? 0; // the server keeps solved <= total
           return (
             <li key={d} className="grid grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-2">
               <span className="text-[12px] font-medium" style={{ color: DIFFICULTY_FILL[d] }}>{d}</span>

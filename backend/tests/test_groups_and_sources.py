@@ -35,6 +35,11 @@ def test_groups_endpoint_lists_groups_only_never_sources():
     assert not set(slugs) & {s.slug for s in source_rules.SOURCES}
 
 
+def test_groups_endpoint_says_which_groups_the_mastery_map_offers():
+    on_map = {g["slug"]: g["on_map"] for g in client.get("/problems/groups").json()}
+    assert on_map == {"neetcode-150": True, "blind-75": True, "all-sql": False, "manual-entries": False}
+
+
 def test_sources_endpoint_lists_leetcode_and_datalemur():
     assert client.get("/problems/sources").json() == [
         {"slug": "leetcode", "name": "LeetCode"},

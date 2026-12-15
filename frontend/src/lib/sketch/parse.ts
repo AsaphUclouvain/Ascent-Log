@@ -1,6 +1,6 @@
 /** Reading a stored sketch (the draft in this browser), from any version saved so far. */
 import {
-  CELL, CELL_MAX, CELL_MIN, COLORS, EDGE_LABEL_MAX, EMPTY_SKETCH, LABEL_MAX, TABLE_MAX, TEXT_MAX, TEXT_MIN, TEXT_SIZE,
+  ARROW_HEADS, CELL, CELL_MAX, CELL_MIN, COLORS, EDGE_LABEL_MAX, EMPTY_SKETCH, LABEL_MAX, TABLE_MAX, TEXT_MAX, TEXT_MIN, TEXT_SIZE,
   clamp, clampRadius,
   type ArrowHead, type ColorKey, type Sketch, type SketchEdge, type SketchShape,
 } from "./model";
@@ -57,7 +57,7 @@ function readShape(o: Raw): SketchShape | null {
 
 /** Sketches saved before arrowheads had a side had `arrow: true` for a head at the end. */
 function headOf(o: Raw): ArrowHead {
-  if (o.head === "none" || o.head === "end" || o.head === "start" || o.head === "both") return o.head;
+  if (ARROW_HEADS.includes(o.head as ArrowHead)) return o.head as ArrowHead;
   return o.arrow === true ? "end" : "none";
 }
 

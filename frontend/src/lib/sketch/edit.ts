@@ -69,16 +69,21 @@ export function colorItems(sketch: Sketch, ids: string[], color: ColorKey | unde
 
 // ---------- adding ----------
 
+/** The sketch with `shape` added on top, and the shape, for the caller to select. */
+function withShape<S extends SketchShape>(sketch: Sketch, shape: S): { sketch: Sketch; shape: S } {
+  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+}
+
 export function addNode(sketch: Sketch, x: number, y: number): { sketch: Sketch; shape: SketchNode } {
   const shape: SketchNode = { id: newId("n"), kind: "node", x: Math.round(x), y: Math.round(y), r: NODE_R, label: "" };
-  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+  return withShape(sketch, shape);
 }
 
 /** A cell centred on the tap, flush against a nearby cell so cells line up into an array. */
 export function addCell(sketch: Sketch, x: number, y: number): { sketch: Sketch; shape: SketchCell } {
   const at = snapCell(sketch, x - CELL / 2, y - CELL / 2, CELL);
   const shape: SketchCell = { id: newId("c"), kind: "cell", x: at.x, y: at.y, label: "" };
-  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+  return withShape(sketch, shape);
 }
 
 export const TABLE_ROWS = 3;
@@ -90,12 +95,12 @@ export function addTable(sketch: Sketch, x: number, y: number, rows = TABLE_ROWS
     id: newId("t"), kind: "table", x: Math.round(x), y: Math.round(y), rows, cols, size: CELL,
     cells: Array(rows * cols).fill(""), tints: Array(rows * cols).fill(""), indices: true,
   };
-  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+  return withShape(sketch, shape);
 }
 
 export function addText(sketch: Sketch, x: number, y: number): { sketch: Sketch; shape: SketchText } {
   const shape: SketchText = { id: newId("x"), kind: "text", x: Math.round(x), y: Math.round(y), label: "", size: TEXT_SIZE };
-  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+  return withShape(sketch, shape);
 }
 
 const oneWay = (head: ArrowHead) => head === "end" || head === "start";
@@ -150,7 +155,7 @@ export function appendCell(sketch: Sketch, afterId: string): { sketch: Sketch; s
   let x = from.x + side;
   while (cellAt(sketch, x, from.y)) x += side;
   const shape: SketchCell = { id: newId("c"), kind: "cell", x, y: from.y, label: "", ...(from.size === undefined ? {} : { size: from.size }) };
-  return { sketch: { ...sketch, shapes: [...sketch.shapes, shape] }, shape };
+  return withShape(sketch, shape);
 }
 
 // ---------- tables ----------
