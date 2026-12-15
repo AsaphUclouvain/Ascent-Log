@@ -780,3 +780,11 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 **Rejected.**
 - **Hide the tags behind a reveal button that logs "pattern only":** the user preferred removing them; one more control for something the source page already offers.
 - **Removing the stored tags:** the map, the Patterns page and grouping need them.
+
+### 78. The menu drawer has no homepage link and no "Signed in as" line
+
+**What.** The phone menu drawer ends with Settings and Sign out. The "Ascent Log home" link under Settings and the "Signed in as <name>" line above Sign out are gone. The desktop Account menu loses its "Ascent Log home" item too, so it reads: the account's name, Settings, Sign out. The logo in the top bar still links to the homepage, and the account's name, email and join date stay on the Settings page.
+**Why.** The user found both lines out of place: app menus on other sites don't carry a link back to their own homepage (the logo already does that), and the name in the drawer repeats what Settings shows.
+**Rejected.**
+- **Keeping the homepage link on desktop only:** the same link the user asked to remove, just in another menu; the logo covers it on every screen size.
+- **Removing the name at the top of the desktop Account menu:** the user asked about the drawer; a name under an "Account" button tells you which account you're in before you open Settings, and it is not a "Signed in as" line. Easy to remove if the user wants.

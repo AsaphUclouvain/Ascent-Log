@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { Home, LogOut, Settings } from "lucide-react";
+import { LogOut, Settings } from "lucide-react";
 import { useAuth } from "@/components/layout/AuthProvider";
 import { ROUTES } from "@/lib/routes";
 import Logo, { LogoMark } from "@/components/ui/Logo";
@@ -11,7 +11,8 @@ import Logo, { LogoMark } from "@/components/ui/Logo";
 // Calibration share the Insights tab. The Toolbox is unfinished: its pages sit in
 // app/(app)/_toolbox (a private folder, so Next serves no route) and it has no link here
 // until it is ready (DECISIONS 53). Settings sits in the account menu, and in
-// the drawer's footer on small screens (DECISIONS 61).
+// the drawer's footer on small screens (DECISIONS 61). The logo is the only link
+// back to the homepage, and the drawer shows no "Signed in as" line (DECISIONS 78).
 const links = [
   { href: ROUTES.app, label: "Logbook", match: [ROUTES.app] },
   { href: ROUTES.session, label: "Session", match: [ROUTES.session, ROUTES.walkthrough] },
@@ -167,7 +168,7 @@ export default function Nav() {
               })}
             </nav>
 
-            <div className="p-3 border-t border-line space-y-1">
+            <div className="p-3 border-t border-line space-y-2">
               <Link
                 href={ROUTES.settings}
                 onClick={() => setOpen(false)}
@@ -177,12 +178,6 @@ export default function Nav() {
               >
                 <Settings className="w-4 h-4" aria-hidden /> Settings
               </Link>
-              <Link href={ROUTES.home} onClick={() => setOpen(false)} className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[14px] text-ink-muted hover:bg-paper transition">
-                <Home className="w-4 h-4" aria-hidden /> Ascent Log home
-              </Link>
-            </div>
-            <div className="p-4 border-t border-line space-y-3">
-              <div className="mono text-[11px] text-ink-muted truncate">Signed in as <span className="text-ink">{who}</span></div>
               <button
                 onClick={() => { setOpen(false); void logout(); }}
                 className="w-full rounded-md border border-line bg-surface px-4 py-2 text-sm hover:bg-paper transition"
@@ -197,7 +192,7 @@ export default function Nav() {
   );
 }
 
-/** Desktop account button: a small menu with Settings, the homepage and Sign out. */
+/** Desktop account button: a small menu with the account's name, Settings and Sign out. */
 function AccountMenu({ who, email, onSignOut }: { who: string; email: string; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -240,7 +235,6 @@ function AccountMenu({ who, email, onSignOut }: { who: string; email: string; on
           </div>
           <div className="my-1 h-px bg-line" />
           <Link role="menuitem" href={ROUTES.settings} className={item}><Settings className="w-4 h-4" aria-hidden /> Settings</Link>
-          <Link role="menuitem" href={ROUTES.home} className={item}><Home className="w-4 h-4" aria-hidden /> Ascent Log home</Link>
           <div className="my-1 h-px bg-line" />
           <button role="menuitem" onClick={onSignOut} className={item}><LogOut className="w-4 h-4" aria-hidden /> Sign out</button>
         </div>
