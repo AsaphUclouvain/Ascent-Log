@@ -1,9 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRedoQueue, usePatternStats, useAttempts, useMastery, useStreak } from "@/lib/queries";
-import { userTimeZone } from "@/lib/dates";
 import type { Streak } from "@/lib/api";
-import { localDateString, shortDate } from "@/lib/dates";
+import { localDateString, shortDate, userTimeZone } from "@/lib/dates";
 import { useAuth } from "@/components/layout/AuthProvider";
 import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";

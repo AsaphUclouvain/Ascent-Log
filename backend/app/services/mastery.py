@@ -130,10 +130,13 @@ def attempt_day(a) -> Optional[date]:
     return t
 
 
-def _closed_before(rs, moment: Optional[datetime]) -> bool:
-    """The redo was ticked off with "Mark done" before this moment."""
+def _closed_before(rs, moment) -> bool:
+    """The redo was ticked off with "Mark done" before this moment (or at all,
+    when the attempt has no moment to compare with)."""
     done = _aware(getattr(rs, "completed_at", None))
-    return isinstance(done, datetime) and (moment is None or done <= moment)
+    if not isinstance(done, datetime):
+        return False
+    return not isinstance(moment, datetime) or done <= moment
 
 
 def _due_before(rows: List, i: int) -> Optional[date]:
@@ -152,7 +155,7 @@ def _due_before(rows: List, i: int) -> Optional[date]:
             d = getattr(rs, "due_date", None)
             if d is None or (prev_day is not None and d <= prev_day):
                 continue
-            if _closed_before(rs, moment if isinstance(moment, datetime) else None):
+            if _closed_before(rs, moment):
                 continue
             dues.append(d)
     return min(dues) if dues else None
