@@ -7,7 +7,7 @@ import { useMastery } from "@/lib/queries";
 import { fmt } from "@/lib/sessionKeys";
 import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";
-import { MASTERY_THRESHOLD } from "@/lib/mastery";
+import { MASTERY_THRESHOLD, weightPhrase } from "@/lib/mastery";
 import Spinner from "@/components/ui/Spinner";
 import { ROUTES } from "@/lib/routes";
 
@@ -116,10 +116,11 @@ export function DoneScreen({ result, onLogAnother }: Props) {
   const before = result.mastery_weight_before;
   const delta = weight != null && before != null ? weight - before : null;
   let headline = "Redo scheduled";
-  if (result.mastered ?? m?.mastered) headline = "Mastered: off the redo queue";
-  else if (weight != null) {
-    const change = delta == null ? "" : delta >= 0 ? ` (+${delta.toFixed(1)})` : ` (${delta.toFixed(1)})`;
-    headline = `Redo scheduled · mastery ${Math.round(weight)} of ${threshold}${change}`;
+  const change = delta == null ? "" : delta >= 0 ? ` (+${delta.toFixed(1)})` : ` (${delta.toFixed(1)})`;
+  if (result.mastered ?? m?.mastered) {
+    headline = weight != null ? `Mastered: off the redo queue · ${weightPhrase(weight)}${change}` : "Mastered: off the redo queue";
+  } else if (weight != null) {
+    headline = `Redo scheduled · ${weightPhrase(weight)}${change}`;
   }
 
   return (

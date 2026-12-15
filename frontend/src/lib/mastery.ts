@@ -48,6 +48,25 @@ export function isMastered(weight: number, latestOutcome: Outcome | null | undef
   return weight >= MASTERY_THRESHOLD && isGood(latestOutcome, latestTier);
 }
 
+/** The scale a weight is shown on. The mastery line (MASTERY_THRESHOLD) is a mark on it, not its end. */
+export const WEIGHT_SCALE = 100;
+
+/** A weight held to 0–100, as the bar fills. */
+export function clampWeight(weight: number): number {
+  return Math.max(0, Math.min(WEIGHT_SCALE, weight));
+}
+
+/** "60 / 100", or "84 / 100 · mastered": the number stays when mastered. */
+export function weightLabel(weight: number, mastered: boolean): string {
+  const n = `${Math.round(clampWeight(weight))} / ${WEIGHT_SCALE}`;
+  return mastered ? `${n} · mastered` : n;
+}
+
+/** "mastery 60 of 100", for sentences such as the done screen's headline. */
+export function weightPhrase(weight: number): string {
+  return `mastery ${Math.round(clampWeight(weight))} of ${WEIGHT_SCALE}`;
+}
+
 /** Whole days from a YYYY-MM-DD due date to a YYYY-MM-DD day (negative when before). */
 export function daysBetween(dueIso: string, dayIso: string): number {
   const [y1, m1, d1] = dueIso.split("-").map(Number);

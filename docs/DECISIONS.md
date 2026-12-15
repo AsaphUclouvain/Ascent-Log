@@ -709,3 +709,11 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 **What.** When a redo starts from a version, that version's walkthrough links are copied into the draft too. As you edit, they follow their words and lines the same way they already do (D57–D59): a link whose words are gone is dropped, line numbers past the end of the code are dropped. Each attempt saves its own links, so editing them on a redo never changes the older version's. Start blank clears them.
 **Why.** The links describe that text; carrying them over saves re-linking an explanation that barely changed, and the existing re-anchoring already handles edits.
 **Rejected.** Starting every redo with no links: the user would redo the same linking each time, which is the retyping this change removes.
+
+### 71. A mastery weight reads out of 100; 80 is a mark on the bar, and mastered keeps its number
+
+**What.** Every weight label is written out of 100: the meter shows "60 / 100", and a mastered problem shows "84 / 100 · mastered" instead of the bare word "mastered". The done screen's headline reads "mastery 42 of 100 (+32.4)", and a mastered one reads "Mastered: off the redo queue · mastery 82 of 100 (+21.6)". The tick at 80 on the bar stays where it was. The wording lives in `lib/mastery.ts` (`weightLabel`, `weightPhrase`, `WEIGHT_SCALE`), with unit tests. The threshold, the formula and the backend rules are unchanged.
+**Why.** The bar already ran to 100, but the label said "of 80", which made 80 look like the maximum. The user agreed: show the weight out of 100 with a marker where mastery starts, and keep the number once a problem is mastered.
+**Rejected.**
+- **Keeping "of 80":** the label and the bar disagreed about the scale.
+- **Replacing the number with "mastered":** hides how far past the line the problem is.
