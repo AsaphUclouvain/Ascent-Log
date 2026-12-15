@@ -26,7 +26,7 @@ export function useStartingVersion(problemId: number | null | undefined, draft: 
 
   const loadLatest = useCallback(() => {
     if (!problemId || !latest) return;
-    if (hasOwnText && !window.confirm(`Replace the editors with your solution from attempt #${latest.number}? What you typed in this session is lost.`)) return;
+    if (hasOwnText && !window.confirm(`Replace the editors with your version #${latest.number}? What you typed in this session is lost.`)) return;
     patch(loadVersion(problemId, latest));
   }, [problemId, latest, hasOwnText, patch]);
 

@@ -33,7 +33,7 @@ export function VersionChanges({ before, after, beforeNumber }: { before: Attemp
   return (
     <div className="mt-4 space-y-4" data-testid="version-changes">
       <p className="text-[12px] text-ink-muted">
-        Compared with attempt #{beforeNumber}. <span className="text-emerald-800">+ added</span>,{" "}
+        Compared with version #{beforeNumber}. <span className="text-emerald-800">+ added</span>,{" "}
         <span className="text-red-700">− removed</span>.
       </p>
       {diffs.map(({ key, label, diff, added, removed }) => (

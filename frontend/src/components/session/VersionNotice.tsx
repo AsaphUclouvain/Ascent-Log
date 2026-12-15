@@ -35,7 +35,7 @@ export function VersionNotice({
       {fromHere ? (
         <>
           <span className="min-w-0" title="Logging saves your edits as a new version; this one stays as it was.">
-            Started from attempt #{fromHere.number}
+            Started from version #{fromHere.number}
             {when(fromHere.attemptedAt)}
           </span>
           <span className="ml-auto flex items-center gap-1">
@@ -50,7 +50,7 @@ export function VersionNotice({
       ) : (
         <>
           <span className="min-w-0">
-            Your solution from attempt #{latest!.number}
+            Your version #{latest!.number}
             {when(latest!.attempted_at)} is saved
           </span>
           <span className="ml-auto">
