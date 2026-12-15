@@ -828,3 +828,32 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 **Why.** The user saw SQL on the map, and SQL problems have no algorithm patterns; Manual entries is a mix of anything. The audit had also flagged that "All" counted every user's problems (Stack showed 3%): it used the whole problems table and every attempt of the user, even on problems outside it.
 **Rejected.**
 - **Hiding only the "SQL" pattern name:** SQL problems would still sit in "All" and in counts.
+
+## Quick sketch: selection, groups, arrows, colours, tables (December 15)
+
+### 83. The quick sketch works on selections, and draws what DSA explanations draw: directed and weighted edges, tables with indices, pointer labels, colour states
+
+**What.**
+- **Select tool and area selection.** Dragging on empty canvas with Select draws a dashed box and selects every shape it touches, plus every line whose two ends are selected, so a dragged-over tree comes with its lines. Shift-click adds or removes one item; Ctrl/Cmd+A selects everything. An area drag never adds a shape; the shape tools still add one per tap.
+- **Group actions.** A selection moves as one (relative positions kept; lines join shapes, not points, so they follow), deletes in one step (Delete, or the bin), scales from its top-left corner with the corner handle (positions and sizes together, so an array stays joined; each size stops at its own limit), copies, cuts, pastes and duplicates (Ctrl/Cmd+C, X, V, D; a copy keeps the lines between copied shapes and gets new ids; each paste lands 24 px further on). Arrow keys nudge it 1 px, with Shift one grid step. Each of these is one Undo step; Redo is Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y.
+- **Arrowheads.** A line's `head` is none, end, start or both, set before drawing (in the Line tool's bar) and changeable on existing lines, one or many at once. A one-way arrow may get a one-way arrow back (A→B and B→A in a directed graph); the pair is drawn 5 px apart so both arrows show. A line can also carry a short label (a weight, `next`) beside its middle, with a white halo, and be dashed (a pointer, an optional link).
+- **Colours.** Six palette colours (orange, blue, green, red, purple, gray) plus none, for shapes, text and lines; each fills softly with a darker outline, and an arrowhead takes its line's colour. A table cell can be tinted on its own (the current DP cell, a path).
+- **Tables.** One shape for a matrix, a DP table or an array with indices: rows × columns up to 20, cells typed in the bar (Enter goes down a column, Tab along a row, like a spreadsheet), row and column numbers from 0 drawn outside (togglable).
+- **Text.** A free label for pointer names (`i`, `left`, `head`) and short notes.
+- **Layers.** Bring to front / send to back (`]` / `[`) reorder shapes; lines always sit under shapes, so a line never cuts through a node.
+- **Grid snap** is an optional toggle (off by default): new shapes and dragged shapes land on the 16 px grid the canvas dots show. A single array cell still snaps to its neighbours instead.
+- The bar above the canvas is one row that scrolls sideways, so the canvas never jumps when the selection changes (it wrapped onto two or three rows on phones and moved the shapes under the finger).
+
+**Why.** The user found the first version poor: deleting 20 circles meant 20 taps, and directed graphs, colours and tables were missing. They asked for the tool to follow how people draw these pictures, for example in LeetCode solution posts: directed and weighted edges, arrays and DP tables with indices, pointer names, and colour for state (current, visited, in the answer).
+
+**How it is built.** `lib/sketch.ts` became `lib/sketch/`: `model.ts` (types, palette, geometry, hit tests, `itemsInBox`), `edit.ts` (pure edits, each returning a new sketch), `draw.ts` (the one SVG used by the editor and the PNG), `parse.ts` (reading drafts of any version). In `components/sketch/`, `SketchDialog.tsx` keeps the canvas, pointer and keyboard handling; `SketchInspector.tsx` is the bar for the selection; `useSketchHistory.ts` is Undo/Redo; `selection.ts` the selection state; `clipboard.ts` the copy buffer, kept for the page so a part can be pasted into the next sketch. `tests/sketch.test.mts` has 12 new tests (24 in all).
+
+**Old drafts.** Drafts saved before this change still load: `mark: true` becomes orange, `arrow: true` becomes a head at the end, a missing `head`, `color`, `size` or `label` keeps the old look. A test loads an old draft, and a browser check opens the dialog on one.
+
+**Rejected.**
+- **A drawing library (Excalidraw, tldraw, Konva):** still the D56 reasons; the selection, groups and tables here are about 1,700 lines (model, edits, drawing, editor) that we own and test.
+- **Lines with free end points (an arrow to nowhere):** lines stay shape-to-shape so they follow moves and scaling; a pointer is drawn as a text label with a line to the cell.
+- **Any colour (a colour picker):** six fixed colours keep pictures readable and consistent, and work on the white canvas the notes get.
+- **A table made of separate squares:** rows, columns and indices would have to be kept in step by hand; one table shape resizes and keeps each value in its row and column.
+- **Grid snap always on** (D56 rejected it): it stays a toggle, off by default, because trees look wrong on a coarse grid.
+- **A wrapping selection bar:** it changed height with the selection and moved the canvas.
