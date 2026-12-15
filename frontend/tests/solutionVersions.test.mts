@@ -4,6 +4,7 @@ import {
   basedOn,
   diffCounts,
   diffLines,
+  numberDiff,
   settleVersion,
   type SolutionVersion,
   type VersionDraft,
@@ -99,4 +100,18 @@ test("line diff edge cases", () => {
   assert.deepEqual(diffLines("", "x"), [{ kind: "added", text: "x" }]);
   assert.deepEqual(diffLines("x", ""), [{ kind: "removed", text: "x" }]);
   assert.deepEqual(diffCounts(diffLines("same\ntext", "same\ntext")), { added: 0, removed: 0 });
+});
+
+test("numberDiff gives each line its number before and after", () => {
+  const numbered = numberDiff(diffLines("a\nb\nc", "a\nx\nc\nd"));
+  assert.deepEqual(
+    numbered.map((l) => [l.kind, l.text, l.before, l.after]),
+    [
+      ["same", "a", 1, 1],
+      ["removed", "b", 2, null],
+      ["added", "x", null, 2],
+      ["same", "c", 3, 3],
+      ["added", "d", null, 4],
+    ],
+  );
 });

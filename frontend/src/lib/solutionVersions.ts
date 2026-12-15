@@ -139,6 +139,24 @@ export function diffLines(before: string, after: string): DiffLine[] {
   return out;
 }
 
+/** A diff line with its line number in the version before and the version after (null where it has none). */
+export type NumberedDiffLine = DiffLine & { before: number | null; after: number | null };
+
+/**
+ * Numbers each diff line the way a side-by-side view does: an unchanged line
+ * has both numbers, a removed line only its number before, an added line only
+ * its number after.
+ */
+export function numberDiff(diff: DiffLine[]): NumberedDiffLine[] {
+  let before = 0;
+  let after = 0;
+  return diff.map((l) => ({
+    ...l,
+    before: l.kind === "added" ? null : ++before,
+    after: l.kind === "removed" ? null : ++after,
+  }));
+}
+
 /** How many lines a diff adds and removes. */
 export function diffCounts(diff: DiffLine[]): { added: number; removed: number } {
   let added = 0;

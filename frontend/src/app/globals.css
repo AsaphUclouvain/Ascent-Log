@@ -362,7 +362,7 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
 /* ---------- code: one look everywhere ---------- */
 /* Inline code: Markdown `spans`, <InlineCode>, inline code in problem statements. */
 .inline-code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--code-font);
   font-size: 0.85em;
   background: var(--track);
   color: var(--ink);
@@ -373,12 +373,22 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
 }
 pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
 
+/* Code surfaces (code blocks, the editor, the walkthrough's code) share these:
+   they stay dark in both themes. */
+:root {
+  --code-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --code-bg: #1E1E1C;
+  --code-line-number: #6E6E64;
+  --ln-pad-l: 0.6rem;
+  --ln-pad-r: 0.9rem;
+}
+
 /* Code blocks: fenced Markdown blocks and <CodeBlock> render the same HTML. */
 .code-block {
   margin: 0.5rem 0;
   border-radius: 10px;
   overflow: hidden;
-  background: #1E1E1C;
+  background: var(--code-bg);
   border: 1px solid #2E2E2A;
 }
 .code-block-host > .code-block { margin: 0; }
@@ -389,7 +399,7 @@ pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
   gap: 0.5rem;
   padding: 0.3rem 0.5rem 0.3rem 0.75rem;
   border-bottom: 1px solid #2E2E2A;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--code-font);
   font-size: 11px;
   letter-spacing: 0.04em;
   color: #A8A89C;
@@ -413,7 +423,7 @@ pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
 }
 .code-block-host--wrap .code-block pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .code-block pre code {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--code-font);
   font-size: 12.5px;
   line-height: 1.6;
   color: #E6E6DC;
@@ -421,13 +431,41 @@ pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
   padding: 0;
 }
 
+/* Line numbers: each span.code-line gets a CSS counter in ::before, so the
+   numbers are never part of the copied text. The pre's left padding is the
+   gutter and each number hangs into it, so wrapped lines stay indented.
+   --ln-w is the digits' width, set by codeBlockHtml (lib/highlight.ts).
+   Unwrapped, the code is as wide as its longest line and the numbers stick
+   to the left while it scrolls sideways. */
+.code-block pre {
+  --ln-gutter: calc(var(--ln-w, 2ch) + var(--ln-pad-l) + var(--ln-pad-r));
+  padding-left: var(--ln-gutter);
+}
+.code-block pre code { display: block; counter-reset: code-line; }
+.code-block-host:not(.code-block-host--wrap) .code-block pre code { width: max-content; min-width: 100%; }
+.code-block .code-line::before {
+  counter-increment: code-line;
+  content: counter(code-line);
+  position: sticky;
+  left: calc(-1 * var(--ln-gutter)); /* sticky insets count from the pre's padding edge, so stick at its border instead */
+  display: inline-block;
+  width: var(--ln-gutter);
+  margin-left: calc(-1 * var(--ln-gutter));
+  padding: 0 var(--ln-pad-r) 0 var(--ln-pad-l);
+  text-align: right;
+  color: var(--code-line-number);
+  background: var(--code-bg);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* Code editor: a transparent textarea over a highlighted layer. */
-.code-editor { background: #1E1E1C; }
+.code-editor { background: var(--code-bg); }
 .code-editor__layer {
   margin: 0;
   border: 0;
   padding: 0.75rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--code-font);
   font-size: 13px;
   line-height: 1.6;
   letter-spacing: normal;
@@ -452,6 +490,22 @@ pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
 }
 .code-editor__input::placeholder { color: #77776E; -webkit-text-fill-color: #77776E; }
 .code-editor__input::selection { background: rgba(255, 255, 255, 0.18); }
+/* The editor's line numbers: a column beside the two layers, moved with the
+   textarea's vertical scroll. The extra bottom padding lets it scroll as
+   far as the textarea, whose horizontal scrollbar takes some of its height. */
+.code-editor__gutter {
+  flex: none;
+  overflow: hidden;
+  box-sizing: content-box;
+  width: var(--ln-w, 2ch);
+  padding: 0 var(--ln-pad-r) 0 var(--ln-pad-l);
+  color: var(--code-line-number);
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* The numbers use .code-editor__layer too, so font, size and line height can
+   never drift from the code's; only the padding differs. */
+.code-editor__gutter .code-editor__layer { padding: 0.75rem 0 3rem; text-align: right; }
 
 /* highlight.js tokens (warm dark palette) */
 .hljs-comment, .hljs-quote { color: #8A8A7E; font-style: italic; }
@@ -481,10 +535,10 @@ pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
 @media (max-width: 1023px) {
   .walkthrough__pane { height: auto; max-height: 40vh; min-height: 160px; }
 }
-.walkthrough__code { background: #1E1E1C; }
+.walkthrough__code { background: var(--code-bg); }
 .walkthrough__code .hljs { color: #E6E6DC; background: none; }
 .walkthrough__line {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--code-font);
   font-size: 12.5px;
   line-height: 1.75;
   transition: background-color 120ms ease;
@@ -505,8 +559,8 @@ pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
   gap: 6px;
   width: 3.4rem;
   padding-right: 0.75rem;
-  color: #6E6E64;
-  background: #1E1E1C;
+  color: var(--code-line-number);
+  background: var(--code-bg);
   user-select: none;
 }
 .walkthrough__dot { width: 6px; height: 6px; border-radius: 999px; }

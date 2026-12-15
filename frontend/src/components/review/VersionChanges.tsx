@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import type { Attempt } from "@/lib/api";
-import { diffCounts, diffLines, type DiffLine } from "@/lib/solutionVersions";
+import { diffCounts, diffLines, numberDiff, type DiffLine } from "@/lib/solutionVersions";
 
 const FIELDS = [
   { key: "optimized_approach_notes", label: "Optimized" },
@@ -12,7 +12,7 @@ const FIELDS = [
 const ROW: Record<DiffLine["kind"], string> = {
   same: "text-ink-muted",
   added: "bg-emerald-50 text-ink",
-  removed: "bg-red-50 text-ink-muted line-through decoration-red-300",
+  removed: "bg-red-50 text-ink-muted",
 };
 const SIGN: Record<DiffLine["kind"], string> = { same: " ", added: "+", removed: "−" };
 
@@ -25,7 +25,7 @@ export function VersionChanges({ before, after, beforeNumber }: { before: Attemp
     () =>
       FIELDS.map((f) => {
         const diff = diffLines(before[f.key] ?? "", after[f.key] ?? "");
-        return { ...f, diff, ...diffCounts(diff) };
+        return { ...f, diff: numberDiff(diff), ...diffCounts(diff) };
       }),
     [before, after]
   );
@@ -48,8 +48,11 @@ export function VersionChanges({ before, after, beforeNumber }: { before: Attemp
             <pre className="mt-1 max-h-[420px] overflow-auto rounded-md border border-line bg-paper py-1 font-mono text-[12px] leading-5">
               {diff.map((l, i) => (
                 <div key={i} className={`flex px-2 ${ROW[l.kind]}`}>
+                  {/* Line numbers in version #before and in this version; not selectable, so a copy is just the text. */}
+                  <span aria-hidden className="w-8 shrink-0 select-none pr-2 text-right text-ink-muted" data-testid="diff-line-before">{l.before ?? ""}</span>
+                  <span aria-hidden className="w-8 shrink-0 select-none pr-2 text-right text-ink-muted" data-testid="diff-line-after">{l.after ?? ""}</span>
                   <span aria-hidden className="w-4 shrink-0 select-none">{SIGN[l.kind]}</span>
-                  <span className="whitespace-pre-wrap break-words">{l.text || " "}</span>
+                  <span className={`whitespace-pre-wrap break-words ${l.kind === "removed" ? "line-through decoration-red-300" : ""}`}>{l.text || " "}</span>
                 </div>
               ))}
             </pre>

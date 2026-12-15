@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo, useRef, type KeyboardEvent } from "react";
-import { highlightCode } from "@/lib/highlight";
+import { useMemo, useRef, type CSSProperties, type KeyboardEvent } from "react";
+import { highlightCode, lineCount, lineNumberWidth } from "@/lib/highlight";
 
 type CodeEditorProps = {
   value: string;
@@ -19,6 +19,8 @@ type CodeEditorProps = {
  * The textarea's own text is transparent, so you see the colours and type
  * into a normal textarea (undo, selection and paste all stay native).
  * Both layers share the `.code-editor__layer` font, padding and tab size.
+ * Line numbers sit in their own column on the left, outside the textarea,
+ * so they are never part of the code; they follow its vertical scroll.
  */
 export default function CodeEditor({
   value,
@@ -31,8 +33,11 @@ export default function CodeEditor({
 }: CodeEditorProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const layerRef = useRef<HTMLPreElement>(null);
+  const gutterRef = useRef<HTMLDivElement>(null);
   // The trailing newline keeps the last empty line the same height in both layers.
   const html = useMemo(() => highlightCode(value, language, false).html + "\n", [value, language]);
+  const lines = lineCount(value);
+  const numbers = useMemo(() => Array.from({ length: lines }, (_, i) => i + 1).join("\n"), [lines]);
 
   const syncScroll = () => {
     const ta = ref.current;
@@ -40,6 +45,7 @@ export default function CodeEditor({
     if (!ta || !layer) return;
     layer.scrollTop = ta.scrollTop;
     layer.scrollLeft = ta.scrollLeft;
+    if (gutterRef.current) gutterRef.current.scrollTop = ta.scrollTop;
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -74,29 +80,35 @@ export default function CodeEditor({
 
   return (
     <div
-      className={`code-editor relative w-full overflow-hidden rounded-[10px] ${height === "full" ? "h-full" : ""}`}
+      className={`code-editor flex w-full overflow-hidden rounded-[10px] ${height === "full" ? "h-full" : ""}`}
       style={{
         ...(height === "full" ? {} : { height }),
         ...(width === "full" ? {} : { width }),
+        ...({ "--ln-w": lineNumberWidth(lines) } as CSSProperties),
       }}
     >
-      <pre ref={layerRef} aria-hidden="true" className="code-editor__layer code-editor__colors">
-        <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
-      </pre>
-      <textarea
-        ref={ref}
-        value={value}
-        onChange={(e) => onChange(e.currentTarget.value)}
-        onKeyDown={handleKeyDown}
-        onScroll={syncScroll}
-        placeholder={placeholder}
-        rows={rows || 14}
-        wrap="off"
-        spellCheck={false}
-        autoCapitalize="off"
-        autoCorrect="off"
-        className="code-editor__layer code-editor__input"
-      />
+      <div ref={gutterRef} aria-hidden="true" className="code-editor__gutter" data-testid="code-editor-gutter">
+        <pre className="code-editor__layer">{numbers}</pre>
+      </div>
+      <div className="relative h-full min-w-0 flex-1">
+        <pre ref={layerRef} aria-hidden="true" className="code-editor__layer code-editor__colors">
+          <code className="hljs" dangerouslySetInnerHTML={{ __html: html }} />
+        </pre>
+        <textarea
+          ref={ref}
+          value={value}
+          onChange={(e) => onChange(e.currentTarget.value)}
+          onKeyDown={handleKeyDown}
+          onScroll={syncScroll}
+          placeholder={placeholder}
+          rows={rows || 14}
+          wrap="off"
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          className="code-editor__layer code-editor__input"
+        />
+      </div>
     </div>
   );
 }

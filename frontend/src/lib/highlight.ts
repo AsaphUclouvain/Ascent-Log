@@ -142,6 +142,20 @@ export function highlightCode(code: string, language?: string | null, auto = tru
   return { html: escapeHtml(code), language: null };
 }
 
+/** How many lines `text` has, as a code view numbers them (an empty text is one line). */
+export function lineCount(text: string): number {
+  return text.split("\n").length;
+}
+
+/**
+ * Width of a line-number column for `count` lines, as a CSS length: one `ch`
+ * per digit, never under two, so the column does not jump between line 9 and 10.
+ * Shared by code blocks and the code editor so their gutters line up the same way.
+ */
+export function lineNumberWidth(count: number): string {
+  return `${Math.max(2, String(Math.max(1, count)).length)}ch`;
+}
+
 /**
  * The HTML of one code block. Markdown and <CodeBlock> both render through
  * this, so a fenced block in a note and a code submission look identical.
@@ -149,27 +163,29 @@ export function highlightCode(code: string, language?: string | null, auto = tru
 export function codeBlockHtml(code: string, language?: string | null, options: { auto?: boolean; copy?: boolean } = {}): string {
   const { auto = true, copy = true } = options;
   const text = code.replace(/\n$/, "");
-  const { html, language: used } = highlightCode(text, language, auto);
+  const { lines, language: used } = highlightLines(text, language, auto);
   const cls = used ? `hljs language-${used}` : "hljs";
+  // CSS numbers each line span (globals.css); the numbers are not in the text, so Copy skips them.
+  const body = lines.map((line) => `<span class="code-line">${line}</span>`).join("\n");
   const copyButton = copy
     ? `<button type="button" class="code-block__copy" data-copy-code="" title="Copy code">Copy</button>`
     : "";
   return (
     `<div class="code-block">` +
     `<div class="code-block__bar"><span class="code-block__lang">${escapeHtml(languageLabel(used))}</span>${copyButton}</div>` +
-    `<pre><code class="${cls}">${html}</code></pre>` +
+    `<pre style="--ln-w:${lineNumberWidth(lines.length)}"><code class="${cls}">${body}</code></pre>` +
     `</div>`
   );
 }
 
 /**
  * Highlighted HTML for each line of `code`, for views that place lines one by
- * one (the walkthrough). The whole code is highlighted at once, so tokens that
- * span lines keep their colour; a span still open at a line break is closed
+ * one (code blocks, the walkthrough). The whole code is highlighted at once,
+ * so tokens that span lines keep their colour; a span still open at a line break is closed
  * there and opened again on the next line.
  */
-export function highlightLines(code: string, language?: string | null): { lines: string[]; language: string | null } {
-  const { html, language: used } = highlightCode(code, language);
+export function highlightLines(code: string, language?: string | null, auto = true): { lines: string[]; language: string | null } {
+  const { html, language: used } = highlightCode(code, language, auto);
   const lines: string[] = [];
   const open: string[] = [];
   let line = "";

@@ -799,3 +799,18 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **One wrapper function per endpoint in the config (method, body, types):** that duplicates `lib/api.ts`. The config says where; `lib/api.ts` says how.
 - **Putting API paths in `lib/routes.ts`:** those are pages the browser opens, and the middleware imports that file; keeping the two lists apart avoids confusing a page link with an API call.
 - **Listing the backend's paths from its OpenAPI schema at build time:** more machinery than one hand-kept object, for 40 paths.
+
+### 80. Every code box shows line numbers, and they are never part of the code
+
+**What.**
+- **Code blocks** (the review page, fenced code in Markdown notes, anywhere `codeBlockHtml` renders): each line is a `span.code-line`, numbered by a CSS counter in `::before`. The pre's left padding is the number column; numbers hang into it, so wrapped lines stay under their text, and they stick to the left edge while long lines scroll sideways. The column is as wide as the largest number (`lineNumberWidth`, at least two digits), so it does not jump at line 10.
+- **The code editor** (session, edit forms): a number column beside the textarea, its numbers counted from the text (`lineCount`), moved with the textarea's vertical scroll, using the editor's own `.code-editor__layer` class so font, size and line height can't drift from the code's.
+- **Changes tab:** each diff line shows its number in the earlier and in this version (`numberDiff`); a removed line has only the first, an added line only the second. Line-through now marks only the removed text, not the numbers.
+- The walkthrough already had numbers in its own gutter and is unchanged. Code-surface colours and the font stack are now one set of CSS variables (`--code-font`, `--code-bg`, `--code-line-number`) instead of five repeated literals.
+**Why.** The user found code without line numbers confusing, first on the session page, and asked for them on every code box.
+**How it stays safe.** The numbers are generated content or `aria-hidden`, `user-select: none` text outside the code, so selecting, the Copy button and the saved code never contain them; `tests/highlight.test.mts` checks the block's text equals the code, and the live checks select and copy it.
+**Rejected.**
+- **A code editor library (CodeMirror, Monaco):** line numbers alone don't justify a large dependency and a rewrite of the editor and its keyboard handling.
+- **Writing the numbers into the code block's text:** Copy and selection would pick them up.
+- **A separate number column next to code blocks:** with wrapping, its rows stop lining up with the code's; per-line counters can't drift.
+- **CSS counters for the editor:** a textarea has no per-line elements to number.
