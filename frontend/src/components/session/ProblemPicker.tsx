@@ -17,8 +17,6 @@ interface Props {
   hasNextPage: boolean;
   onFetchNextPage: () => void;
   onSelect: (p: Problem) => void;
-  /** Some lists surface fetched_tags before patterns; others only have patterns. */
-  tagsOf?: (p: Problem) => string[];
   /** True once the debounced search query actually differs from "show everything". */
   isFiltered?: boolean;
 }
@@ -34,7 +32,6 @@ export function ProblemPicker({
   hasNextPage,
   onFetchNextPage,
   onSelect,
-  tagsOf = (p) => p.patterns ?? [],
 }: Props) {
   const observerRef = useRef<IntersectionObserver | null>(null);
   const sentinelRef = useCallback(
@@ -74,7 +71,6 @@ export function ProblemPicker({
               className={`${ROW} text-left hover:bg-paper transition`}
             >
               <span className="flex-1 min-w-0 text-[14px] font-medium truncate">{p.title}</span>
-              <span className="hidden md:block max-w-[40%] truncate text-[12px] text-ink-muted">{tagsOf(p)[0] || ""}</span>
               <span className={`w-14 text-right text-[12px] ${DIFF_COLOR[p.difficulty ?? ""] || "text-ink-muted"}`}>{p.difficulty}</span>
             </button>
           ))}
@@ -98,7 +94,6 @@ function PickerRowBones({ i }: { i: number }) {
   return (
     <div className={ROW}>
       <BoneText className="flex-1 text-[14px] font-medium" w={boneWidth(i, 35, 35)} />
-      <BoneText className="hidden md:block w-24 text-[12px]" />
       <BoneText className="w-14 text-[12px]" w="70%" />
     </div>
   );

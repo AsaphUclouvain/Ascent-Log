@@ -11,10 +11,8 @@ import type { SessionMode } from "@/hooks/useSessionDraft";
 /** One session tab: "All" or a group. Sources (LeetCode, DataLemur) are never tabs. */
 export type SessionTab = { slug: SessionMode; name: string };
 
-function tabConfig(tab: SessionTab): { listLabel: string; placeholder: string; tagsOf?: (p: Problem) => string[] } {
-  // NeetCode 150 problems carry curated patterns; every other tab shows the source's own tags.
-  const tagsOf = tab.slug === "neetcode-150" ? undefined : (p: Problem) => p.fetched_tags ?? p.patterns ?? [];
-  return { listLabel: tab.name, placeholder: `Search ${tab.name}`, tagsOf };
+function tabConfig(tab: SessionTab): { listLabel: string; placeholder: string } {
+  return { listLabel: tab.name, placeholder: `Search ${tab.name}` };
 }
 
 interface Props {
@@ -116,7 +114,6 @@ export function ProblemPanel({
           hasNextPage={hasNextPage}
           onFetchNextPage={onFetchNextPage}
           onSelect={onSelect}
-          tagsOf={cfg.tagsOf}
           isFiltered={isFiltered}
         />
       )}
@@ -146,6 +143,7 @@ function ProblemStatementBones() {
   );
 }
 
+/** Patterns and topic tags are never shown here: they would give the approach away (D77). */
 function ProblemStatement({ selected, onBack }: { selected: Problem; onBack: () => void }) {
   return (
     <div className="flex flex-col h-full">
@@ -157,7 +155,6 @@ function ProblemStatement({ selected, onBack }: { selected: Problem; onBack: () 
           <div className="text-[17px] font-bold truncate">{selected.title}</div>
           <div className="text-[12px] text-ink-muted truncate flex gap-2">
             <span>{selected.difficulty}</span>
-            {(selected.patterns ?? selected.fetched_tags ?? []).length > 0 && <span>· {(selected.patterns ?? selected.fetched_tags ?? []).join(", ")}</span>}
             {sourceLink(selected) && (
               <a href={sourceLink(selected)!.url} target="_blank" rel="noreferrer" className="hover:text-accent">· {sourceLink(selected)!.name} ↗</a>
             )}

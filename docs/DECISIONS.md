@@ -772,3 +772,11 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Dropping `attempted_at` from the API:** backfilling old solves and the tests rely on backdating.
 - **A tolerance of a whole day:** that is what let `client_date` open tomorrow's redo; 5 minutes covers clock drift.
 **Left as is, for the user to decide.** A backdated attempt on any problem, mastered or not, is accepted and slots into the middle of the history: the replay recomputes the weight with it in date order. See the step B report.
+
+### 77. A session never shows a problem's patterns or topic tags
+
+**What.** In a session, the opened problem's header line shows only the difficulty and the link to the source (LeetCode, DataLemur); the comma-separated list of patterns or fetched topic tags is gone. The problem picker in the session no longer shows a tag column either. There is no reveal button. The data is untouched: `patterns` and `fetched_tags` stay in the database and the API, and the mastery map, Patterns page, grouping and classification still use them.
+**Why.** The user found that every problem opened in a session showed its patterns whether they wanted them or not. Seeing "Two pointers" before starting gives the approach away, so "unaided" and "pattern only" stop meaning anything when an attempt is logged. Ascent Log already shows no hints, so it should not show topics either; anyone who wants them can open the source link.
+**Rejected.**
+- **Hide the tags behind a reveal button that logs "pattern only":** the user preferred removing them; one more control for something the source page already offers.
+- **Removing the stored tags:** the map, the Patterns page and grouping need them.
