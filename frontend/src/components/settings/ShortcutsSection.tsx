@@ -31,6 +31,8 @@ const GROUPS: { title: string; keys: [string[], string][] }[] = [
       [["←", "→", "↑", "↓"], "Move the selection (Shift: one grid step)"],
       [["]"], "Bring to front"],
       [["["], "Send to back"],
+      [["Any key"], "Type into the selected shape, line or table cell"],
+      [["Enter", "F2"], "Edit its value; Enter again finishes (in a table: next row)"],
       [["Esc"], "Cancel a line, deselect, then close"],
     ],
   },

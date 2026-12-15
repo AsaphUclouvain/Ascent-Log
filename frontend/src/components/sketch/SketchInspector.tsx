@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode, type RefObject } from "react";
+import { type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import {
   ArrowLeft, ArrowLeftRight, ArrowRight, BringToFront, Copy, CopyPlus, Hash, Minus, Plus, SendToBack, Trash2,
 } from "lucide-react";
@@ -92,13 +92,20 @@ function common<T>(values: T[]): T | null {
  * The bar above the canvas for what is selected: its value, size, colour, arrows, table rows
  * and columns, layer order, and copy and delete. With nothing selected it shows the tool's hint.
  */
+/** Enter in a value field finishes typing; the next key on the canvas starts a new value. */
+function doneOnEnter(e: KeyboardEvent<HTMLInputElement>) {
+  if (e.key === "Enter") { e.preventDefault(); e.currentTarget.blur(); }
+}
+
 export default function SketchInspector({
-  sketch, selection, setSelection, apply, labelRef, hint, idle, onCopy, onDuplicate, onDelete,
+  sketch, selection, setSelection, apply, typed, labelRef, hint, idle, onCopy, onDuplicate, onDelete,
 }: {
   sketch: Sketch;
   selection: Selection;
   setSelection: (s: Selection) => void;
   apply: (next: Sketch, undoable?: boolean) => void;
+  /** Applies a change typed into a value; one Undo step per round of typing. */
+  typed: (next: Sketch) => void;
   labelRef: RefObject<HTMLInputElement>;
   hint: string;
   /** Shown in place of the hint when nothing is selected (the new line's arrow picker). */
@@ -108,11 +115,6 @@ export default function SketchInspector({
   onDelete: () => void;
 }) {
   const sel = resolve(sketch, selection);
-  // One Undo step per round of typing: the first key of each round saves the state before it.
-  const typing = useRef(false);
-  const target = `${selection.ids.join(",")}:${sel.cell}`;
-  useEffect(() => { typing.current = false; }, [target]);
-  const typed = (next: Sketch) => { apply(next, !typing.current); typing.current = true; };
 
   if (sel.count === 0) {
     return <>{idle ?? <p className="line-clamp-2 whitespace-normal leading-snug text-ink-muted">{hint}</p>}</>;
@@ -137,6 +139,7 @@ export default function SketchInspector({
             value={single.label}
             maxLength={single.kind === "text" ? LABEL_MAX * 2 : LABEL_MAX}
             onChange={(e) => typed(updateShape(sketch, single.id, { label: e.target.value }))}
+            onKeyDown={doneOnEnter}
             placeholder={single.kind === "node" ? "e.g. 8 or 3, 7" : single.kind === "cell" ? "e.g. 5" : "e.g. left, mid"}
             className={`${field} w-28 sm:w-36`}
           />
@@ -159,6 +162,8 @@ export default function SketchInspector({
                 const step = e.key === "Enter" ? table.cols : 1;
                 const next = (cell + (e.shiftKey ? -step : step) + table.cells.length) % table.cells.length;
                 setSelection(only(table.id, next));
+                // The next cell's value is selected, so typing replaces it, as in a spreadsheet.
+                requestAnimationFrame(() => labelRef.current?.select());
               }}
               placeholder={cell >= 0 ? "value" : "tap a cell"}
               className={`${field} w-20 sm:w-28`}
@@ -203,6 +208,7 @@ export default function SketchInspector({
             value={edges[0].label ?? ""}
             maxLength={EDGE_LABEL_MAX}
             onChange={(e) => typed(updateEdges(sketch, [edges[0].id], { label: e.target.value || undefined }))}
+            onKeyDown={doneOnEnter}
             placeholder="weight"
             className={`${field} w-20`}
           />

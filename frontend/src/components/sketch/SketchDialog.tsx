@@ -16,6 +16,7 @@ import SketchInspector, { HeadPicker, iconBtn } from "./SketchInspector";
 import { useSketchHistory } from "./useSketchHistory";
 import { NOTHING, many, only, prune, resolve, toggle, type Selection } from "./selection";
 import { PASTE_STEP, copyToClipboard, hasClipboard, nextPaste } from "./clipboard";
+import { editValue, keyIntent, writeValue } from "./typeToEdit";
 
 type Tool = "select" | "node" | "cell" | "table" | "text" | "line";
 
@@ -122,6 +123,13 @@ export default function SketchDialog({
     return { w: rect?.width ?? 0, h: rect?.height ?? 0 };
   };
 
+  // One Undo step per round of typing, wherever it starts (a key on the canvas or the value
+  // field): the first change of each round saves the state before it.
+  const typingRef = useRef(false);
+  const typingTarget = `${selection.ids.join(",")}:${selection.cell}`;
+  useEffect(() => { typingRef.current = false; }, [typingTarget]);
+  const typed = useCallback((next: Sketch) => { apply(next, !typingRef.current); typingRef.current = true; }, [apply]);
+
   const focusLabel = useCallback(() => {
     // On phones the keyboard would cover the canvas after every tap; there the user taps the field.
     if (!coarseRef.current) requestAnimationFrame(() => labelRef.current?.focus());
@@ -176,6 +184,20 @@ export default function SketchDialog({
         return;
       }
       if (isTyping(e.target)) return;
+      // Typing with one value selected writes it, as in a spreadsheet cell (D89).
+      const intent = keyIntent(e, e.target instanceof HTMLButtonElement);
+      if (intent && editValue(sketchRef.current, selRef.current) !== null && labelRef.current) {
+        const field = labelRef.current;
+        if (intent !== "compose") e.preventDefault();
+        // A key on the canvas starts a new round of typing: one Undo step of its own.
+        typingRef.current = false;
+        // A dead key or an input method: the browser writes the composed character into the
+        // field, which has focus by then.
+        if (intent !== "edit") typed(writeValue(sketchRef.current, selRef.current, intent === "replace" ? e.key : ""));
+        field.focus();
+        if (intent === "edit") field.setSelectionRange(field.value.length, field.value.length);
+        return;
+      }
       const mod = e.metaKey || e.ctrlKey;
       const key = e.key.toLowerCase();
       const run = (fn: () => void) => { e.preventDefault(); fn(); };
@@ -196,7 +218,7 @@ export default function SketchDialog({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pendingFrom, removeSelected, undo, redo, copySelected, paste, duplicate, nudge, apply, sketchRef]);
+  }, [pendingFrom, removeSelected, undo, redo, copySelected, paste, duplicate, nudge, apply, typed, sketchRef]);
 
   function pointFrom(e: { clientX: number; clientY: number }) {
     const rect = svgRef.current!.getBoundingClientRect();
@@ -400,6 +422,7 @@ export default function SketchDialog({
             selection={selection}
             setSelection={setSelection}
             apply={apply}
+            typed={typed}
             labelRef={labelRef}
             hint={hint}
             idle={tool === "line" ? <><HeadPicker value={newHead} onPick={setNewHead} /><p className="line-clamp-2 whitespace-normal leading-snug text-ink-muted">{hint}</p></> : undefined}

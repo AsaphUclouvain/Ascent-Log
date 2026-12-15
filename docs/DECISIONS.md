@@ -940,3 +940,23 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Grabbing only on selected items (nodes and selected lines):** still misses the empty space between nodes, which is where the user pressed.
 - **Letting an unselected shape inside the frame take the press:** breaks the strict rule; to pick one shape out of a group, click outside first or Shift-click.
 - **A grab inside the frame in every tool:** Circle, Square, Table and Text add a shape where you tap; taking those taps would stop you drawing next to a selected group.
+
+## Quick sketch: typing into the selected shape or table cell (December 15)
+
+### 89. With one shape, line or table cell selected, a typed character replaces its value, as in a spreadsheet cell
+
+**What.**
+- **The rule:** with exactly one circle, square, text, line or table cell selected and no text field focused, a key that types a character (a digit, a letter, a sign, Space, an AltGr character such as `@`) replaces that item's value and moves focus into the inspector's value field, so the rest of the word goes on there. Enter or F2 opens the field with the value kept and the cursor at its end. In the field, Enter finishes and hands the keys back to the canvas, so the next key replaces again; in a table, Enter and Tab move to the next cell (down a column, along a row) and select its value, so typing replaces it. A dead key or an input method (`ê`, `你`) clears the value and lets the browser write the composed character into the field.
+- **Where:** `components/sketch/typeToEdit.ts` holds the pure rules: `keyIntent` (which keys type, open or are left alone), `editValue` (the one value the selection has, or null) and `writeValue`. The dialog's key handler asks them before its shortcuts. The "one Undo step per round of typing" state moved from the inspector up to the dialog (`typed`), so a round started by a key on the canvas and carried on in the field is one Undo step, and a new key on the canvas starts a new round.
+- **Shortcuts unchanged:** Ctrl/Cmd+Z, Y, C, X, V, D and A; Delete and Backspace (remove the selection); arrows (nudge); Escape; `[` and `]` (send to back, bring to front). Ctrl+Alt is read as AltGr, a character, so Belgian and French keyboards can type `@`, `#` and `€`. Enter and Space on a focused button still press the button. Inside any text field (the value field, the notes editor) keys are plain text entry; the canvas handler already skips focused inputs.
+- **Nothing ambiguous:** with several items selected, a table with no cell picked, or nothing selected, characters do nothing.
+- The settings page's shortcut list names the new keys.
+
+**Why.** The user had to click into the Value field before every value, which is slow when filling a tree's nodes or a DP table. They asked for Excel's behaviour: type on the selected cell and the value goes in.
+
+**Rejected.**
+- **Typing `[` or `]` as the first character:** they already reorder shapes and are listed in the shortcuts; inside the field, once typing has started, they type normally. A value that starts with a bracket is typed after Enter or a click into the field.
+- **Delete or Backspace clearing the value instead of removing the shape (as Excel does):** they remove the selection today, which the user relies on; a value is cleared by typing over it or in the field.
+- **Appending the key to the old value:** a spreadsheet replaces; Enter or F2 is there to append.
+- **Writing the same text into every selected shape:** ambiguous, as the goal said; multi-selection ignores characters.
+- **Escape reverting the round of typing:** Escape already blurs the field, deselects, then closes; Ctrl/Cmd+Z after it takes the round back in one step.
