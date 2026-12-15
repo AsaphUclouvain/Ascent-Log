@@ -15,6 +15,7 @@ from ..core.mastery_config import (
     WRONG_TRIES_CAP,
 )
 from .. import models, schemas
+from .session_timer import take_seconds
 
 router = APIRouter(prefix="/attempts", tags=["attempts"])
 
@@ -346,6 +347,10 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
                            "You can practise it, but this attempt won't be logged.",
             },
         )
+
+    # The time comes from the server's session clock, which this attempt closes
+    # (decision 87). The browser sends no durations; without a clock it is 0:00.
+    data["intake_seconds"], data["solve_seconds"] = take_seconds(db, user.id, payload.problem_id, now)
 
     before = _mastery_for(db, payload.problem_id, user.id)
 

@@ -27,6 +27,7 @@ EXPORT_VERSION = 1
 # export (their ids and names are in it); notes refer to them as /images/<id>.
 _OWNED = (
     ("practice_days", models.PracticeDay),
+    ("session_timers", models.SessionTimer),
     ("mastery_map_progress", models.PatternMapProgress),
     ("toolbox_attempts", models.ToolboxAttempt),
 )

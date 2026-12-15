@@ -6,7 +6,6 @@ import type { SolutionBase } from "@/lib/solutionVersions";
 
 /** The session tab: "all" or a group slug ("neetcode-150", "blind-75", ...). Never a source. */
 export type SessionMode = string;
-export type SessionPhase = "idle" | "intake" | "solve";
 export type SessionOutcome = "solved" | "unresolved" | "gave_up";
 export type ThoughtNote = { timestamp: string; note: string };
 
@@ -19,9 +18,6 @@ export interface SessionDraft {
   intakeOutput: string;
   intakeConstraints: string;
   intakeExamples: string;
-  phase: SessionPhase;
-  intakeSec: number;
-  solveSec: number;
   thinkingLog: ThoughtNote[];
   brute: string;
   optimized: string;
@@ -50,9 +46,6 @@ export const DEFAULT_DRAFT: SessionDraft = {
   intakeOutput: "",
   intakeConstraints: "",
   intakeExamples: "",
-  phase: "idle",
-  intakeSec: 0,
-  solveSec: 0,
   thinkingLog: [],
   brute: "",
   optimized: "",
@@ -72,7 +65,9 @@ function readDraft(): SessionDraft | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw);
     if (!parsed || parsed.v !== DRAFT_VERSION) return null;
-    const { v, updatedAt, ...rest } = parsed;
+    // The timers are the server's now (decision 87): a draft from before keeps its notes,
+    // and its phase and seconds are dropped.
+    const { v, updatedAt, phase, intakeSec, solveSec, ...rest } = parsed;
     const draft = { ...DEFAULT_DRAFT, ...rest };
     return { ...draft, mode: normalizeMode(draft.mode) ?? DEFAULT_DRAFT.mode };
   } catch {
@@ -126,7 +121,7 @@ export function readDraftUrlOverrides(params: URLSearchParams | { get(name: stri
 
 /**
  * Query parameters win over the stored draft. A stored draft that belongs to
- * another problem is erased (its notes and timers would otherwise load under
+ * another problem is erased (its notes would otherwise load under
  * the wrong problem). A stored draft for the same problem is kept, with the
  * URL's mode/confidence applied on top.
  */
@@ -168,8 +163,6 @@ function writeDraft(draft: SessionDraft) {
  *  - hydrates once from localStorage on mount (client-only, so it never
  *    disagrees with the server-rendered shell)
  *  - debounced save (400ms) on any field change
- *  - a 2s floor while a timer is running, so a crash mid-solve costs at
- *    most a couple of seconds instead of waiting on the debounce
  *  - flushes synchronously on tab close and when the page unmounts
  *
  * Everything the old Session component did by hand (four `useEffect`s,
@@ -212,12 +205,6 @@ export function useSessionDraft(urlOverrides?: DraftUrlOverrides) {
       if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
     };
   }, [draft, hydrated]);
-
-  useEffect(() => {
-    if (!hydrated || draft.phase === "idle") return;
-    const id = setInterval(() => writeDraft(draftRef.current), 2000);
-    return () => clearInterval(id);
-  }, [hydrated, draft.phase]);
 
   useEffect(() => {
     if (!hydrated) return;

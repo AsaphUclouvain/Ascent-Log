@@ -7,6 +7,7 @@ test("paths keep the backend's trailing slashes and drop empty query values", ()
   assert.equal(E.problems.list(), "/problems/");
   assert.equal(E.problems.list({ skip: "0", limit: "50", search: "two sum" }), "/problems/?skip=0&limit=50&search=two%20sum");
   assert.equal(E.attempts.list(), "/attempts/");
+  assert.equal(E.sessionTimer, "/session-timer");
   assert.equal(E.attempts.list(7), "/attempts/?problem_id=7");
   assert.equal(E.attempts.mastery(), "/attempts/mastery");
   assert.equal(E.redo.list({ due_before: undefined, group: "", include_completed: false }), "/redo-queue/");

@@ -57,6 +57,8 @@ export const ENDPOINTS = {
     history: (problemId: Id) => withQuery("/attempts/history", { problem_id: problemId }),
     lock: (problemId: Id, today: string) => withQuery("/attempts/lock", { problem_id: problemId, today }),
   },
+  /** The server-owned session clock (decision 87): GET it, PUT a phase, DELETE to reset. */
+  sessionTimer: "/session-timer",
   redo: {
     list: (q?: Query) => withQuery("/redo-queue/", q),
     complete: (id: Id, today: string) => withQuery(`/redo-queue/${seg(id)}/complete`, { today }),

@@ -15,6 +15,7 @@ export const qk = {
   activity: (start: string, end: string, tz: string) => ["activity", start, end, tz] as const,
   streak: (tz: string) => ["streak", tz] as const,
   health: () => ["health"] as const,
+  sessionTimer: () => ["sessionTimer"] as const,
 };
 
 // ---------- problems ----------
@@ -123,6 +124,8 @@ export function useCreateAttempt() {
       qc.invalidateQueries({ queryKey: ["review", vars.problem_id] });
       qc.invalidateQueries({ queryKey: ["activity"] });
       qc.invalidateQueries({ queryKey: ["streak"] });
+      // Logging closed the server's session clock.
+      qc.setQueryData(qk.sessionTimer(), null);
     },
   });
 }
@@ -242,6 +245,25 @@ export function useMarkPracticeDay() {
   return useMutation({
     mutationFn: (tz: string) => api.markPracticeDay(tz),
     onSuccess: (streak, tz) => qc.setQueryData(qk.streak(tz), streak),
+  });
+}
+// ---------- session clock (decision 87) ----------
+/** The server's session clock. Asked again whenever the tab comes back (from LeetCode, say). */
+export function useSessionTimerQuery() {
+  return useQuery({ queryKey: qk.sessionTimer(), queryFn: api.sessionTimer, staleTime: 0, refetchOnWindowFocus: true });
+}
+export function useSessionPhase() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.setSessionPhase,
+    onSuccess: (snap) => qc.setQueryData(qk.sessionTimer(), snap),
+  });
+}
+export function useResetSessionTimer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.resetSessionTimer,
+    onSuccess: () => qc.setQueryData(qk.sessionTimer(), null),
   });
 }
 export function usePatternStats(group?: string) {

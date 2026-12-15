@@ -904,3 +904,22 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Splitting `SketchDialog.tsx` (about 470 lines) further:** its parts already sit in `selection`, `clipboard`, `useSketchHistory` and `SketchInspector`; what is left is the pointer and key handling that shares the dialog's state, and splitting it would pass that state through more props without removing code.
 - **Removing exports used only inside their own sketch module:** they are part of the module's tested surface through `index.ts`; making them private changes no behaviour and only churns imports.
 - **Making `search.rank` take only four-column rows (D85):** the app always sends the patterns column, but the tests build three-column title rows throughout; the optional column costs one `*rest` and keeps those tests readable.
+
+## Session timers kept by the server (December 15)
+
+### 87. The intake and solve timers are a server clock; the time logged comes from it, never from the browser
+
+**What.**
+- **Server clock:** `session_timers` (one row per user, migration `20261215_session_timers`) holds the problem, the phase (`idle` = paused, `intake`, `solve`), the seconds banked in each phase and `running_since`, the server moment the running phase started. `services/session_clock.py`: time in a running phase is its banked seconds plus now minus `running_since`; a move or a pause banks the running stretch first. Nothing ticks.
+- **Endpoints:** `GET /session-timer` (the clock at that moment, or null), `PUT /session-timer {problem_id, phase}` (start, move on to solve, pause, resume; the server stamps the moment, and another problem starts a new clock from 0:00), `DELETE /session-timer` (reset). `POST /attempts/` takes `intake_seconds`/`solve_seconds` from the clock for that problem and deletes it in the same commit; with no clock for that problem it logs 0:00. A redo-locked attempt is refused before that, so its clock keeps running.
+- **No browser durations:** `AttemptCreate` and `AttemptUpdate` no longer have `intake_seconds`/`solve_seconds`; a request that sends them has them ignored. `AttemptOut` still returns them.
+- **Session page:** the timers left the local draft (an old draft keeps its notes; its phase and seconds are dropped). `useSessionTimer(problemId)` reads the clock with React Query (`qk.sessionTimer`, asked again whenever the tab comes back) and shows `lib/sessionClock.ts` `shownClock`: the server's seconds plus the time since they arrived, while a phase runs. The one-second interval only redraws. The buttons are requests (disabled while one is on its way); a failure shows "Timer: …" in the bar. The draft's 2-second save while a timer ran is gone: the draft no longer changes every second.
+
+**Why.** The user reported that the countdowns stopped when they left the session page. The page counted by adding 1 to the draft each second from a `setInterval` in the page, so leaving the page stopped it, and a background tab (LeetCode open in front, which is how the app is used) slowed it. The user then asked for requests when a problem starts and ends, with the server's timestamps deciding the time, so that changing what the page shows (or local storage) cannot change the time an attempt records.
+
+**Rejected.**
+- **A start time in the local draft:** fixes leaving the page, but the browser would still decide the time logged, and the user asked for the server to.
+- **The browser sending timestamps:** the device clock can be wrong or changed; the server stamps every move instead.
+- **One clock per problem:** the session page works on one problem at a time; one row per user also keeps two tabs or two devices on the same clock.
+- **Automatic phase changes when a budget runs out:** the 5-minute intake budget and 20-minute solve cap stay soft (the bar turns red and offers "mark unresolved"); time over them keeps counting.
+- **Keeping the duration fields on edits for corrections:** nothing in the app edits them, and the user asked that the logged time be the server's.

@@ -1,6 +1,7 @@
 "use client";
 import { fmt } from "@/lib/sessionKeys";
-import type { SessionPhase, SessionOutcome } from "@/hooks/useSessionDraft";
+import type { SessionOutcome } from "@/hooks/useSessionDraft";
+import type { SessionPhase } from "@/lib/sessionClock";
 
 /** Time budgets from the protocol: intake should be short, solve has a 20-min soft cap. */
 export const INTAKE_BUDGET_SEC = 5 * 60;
@@ -29,6 +30,10 @@ interface Props {
   intakeGateOk: boolean;
   canStart: boolean;
   outcome: SessionOutcome;
+  /** A start, move or pause is on its way to the server (which keeps the clock). */
+  busy: boolean;
+  /** Why the server's clock couldn't be read or changed; null when fine. */
+  error: string | null;
   /** Start fresh, or resume a paused session (time already on the clock). */
   onStart: () => void;
   onSolve: () => void;
@@ -44,6 +49,8 @@ export function TimerBar({
   intakeGateOk,
   canStart,
   outcome,
+  busy,
+  error,
   onStart,
   onSolve,
   onPause,
@@ -79,7 +86,7 @@ export function TimerBar({
       {phase === "idle" && (
         <button
           onClick={onStart}
-          disabled={!canStart}
+          disabled={!canStart || busy}
           title={!canStart ? "Pick a problem first" : undefined}
           className="rounded-md bg-accent text-white px-3 py-1 text-xs font-semibold disabled:opacity-40 hover:bg-accent-dark"
         >
@@ -89,7 +96,7 @@ export function TimerBar({
       {phase === "intake" && (
         <button
           onClick={onSolve}
-          disabled={!intakeGateOk}
+          disabled={!intakeGateOk || busy}
           title={!intakeGateOk ? "Fill all four intake fields to unlock Solve" : undefined}
           className="rounded-md bg-accent text-white px-3 py-1 text-xs font-semibold disabled:opacity-40 hover:bg-accent-dark"
         >
@@ -97,13 +104,14 @@ export function TimerBar({
         </button>
       )}
       {(phase === "intake" || phase === "solve") && (
-        <button onClick={onPause} className="rounded-md border border-line-strong bg-surface px-3 py-1 text-xs font-medium hover:bg-paper">
+        <button onClick={onPause} disabled={busy} className="disabled:opacity-40 rounded-md border border-line-strong bg-surface px-3 py-1 text-xs font-medium hover:bg-paper">
           Pause
         </button>
       )}
       {(phase !== "idle" || paused) && (
         <button
           onClick={onReset}
+          disabled={busy}
           title="Reset both timers to 0:00"
           aria-label="Reset timers"
           className="rounded-md border border-line-strong w-6 h-6 flex items-center justify-center text-xs hover:bg-surface"
@@ -112,6 +120,11 @@ export function TimerBar({
         </button>
       )}
 
+      {error && (
+        <span className="mono text-[11px] text-red-700" role="alert">
+          Timer: {error}
+        </span>
+      )}
       {phase === "intake" && !intakeGateOk && (
         <span className="mono text-[11px] text-amber-800">Fill the 4 plan tabs to unlock Solve</span>
       )}

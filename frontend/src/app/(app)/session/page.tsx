@@ -121,9 +121,9 @@ function SessionInner() {
   const version = useStartingVersion(selected?.id, draft, patch, ready && !done);
 
   useScrollRestoration(selected?.id ?? null, ready, !!done);
-  useSessionTimer(draft.phase, (field) => patch((d) => ({ [field]: d[field] + 1 })));
+  const timer = useSessionTimer(selected?.id);
   // Starting the timer on a problem counts today toward the streak, solved or not.
-  usePracticeDay(draft.phase !== "idle" && !!selected);
+  usePracticeDay(timer.phase !== "idle" && !!selected);
 
   const isDesktop = useMediaQuery("(min-width: 1024px)", true);
 
@@ -170,8 +170,6 @@ function SessionInner() {
       const payload = {
         problem_id: selected.id,
         mode: activeTab,
-        intake_seconds: draft.intakeSec,
-        solve_seconds: draft.solveSec,
         tier_reached: draft.tier,
         debug_attempts_count: draft.debugCount,
         outcome: draft.outcome,
@@ -212,21 +210,25 @@ function SessionInner() {
   // The session's panes, built once and placed by the layout below.
   const timerBar = (
     <TimerBar
-      phase={draft.phase}
-      intakeSec={draft.intakeSec}
-      solveSec={draft.solveSec}
+      phase={timer.phase}
+      intakeSec={timer.intakeSec}
+      solveSec={timer.solveSec}
+      busy={timer.busy}
+      error={timer.error}
       intakeGateOk={intakeGateOk}
       canStart={!!selected}
       outcome={draft.outcome}
       onStart={() => {
         if (!selected) return;
         // Resume where the session was paused; a fresh start begins with intake.
-        if (draft.solveSec > 0) patch({ phase: "solve" });
-        else patch({ phase: "intake" });
+        timer.toPhase(timer.solveSec > 0 ? "solve" : "intake");
       }}
-      onSolve={() => intakeGateOk && patch({ phase: "solve" })}
-      onPause={() => patch({ phase: "idle" })}
-      onReset={() => patch({ phase: "idle", intakeSec: 0, solveSec: 0, outcome: draft.outcome === "unresolved" ? "solved" : draft.outcome })}
+      onSolve={() => intakeGateOk && timer.toPhase("solve")}
+      onPause={() => timer.toPhase("idle")}
+      onReset={() => {
+        timer.reset();
+        if (draft.outcome === "unresolved") patch({ outcome: "solved" });
+      }}
       onMarkUnresolved={() => patch({ outcome: "unresolved" })}
     />
   );
@@ -252,7 +254,7 @@ function SessionInner() {
   );
   const intakeEditor = (
     <TabbedMarkdownEditor
-      warn={!intakeGateOk && draft.phase === "intake"}
+      warn={!intakeGateOk && timer.phase === "intake"}
       defaultTabId="input"
       focusOnMount
       imageController={markdownImages}
@@ -270,7 +272,7 @@ function SessionInner() {
   const linkCount = reanchorLinks(draft.codeLinks, draft.optimized, draft.code).length;
   const approachEditor = (
     <TabbedMarkdownEditor
-      warn={!intakeGateOk && draft.phase === "intake"}
+      warn={!intakeGateOk && timer.phase === "intake"}
       imageController={markdownImages}
       notice={
         selected && (

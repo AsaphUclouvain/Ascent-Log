@@ -32,8 +32,6 @@ class CodeLink(BaseModel):
 class AttemptBase(BaseModel):
     problem_id: int
     mode: Mode
-    intake_seconds: int = 0
-    solve_seconds: int = 0
     tier_reached: int = Field(..., ge=0, le=4)
     debug_attempts_count: int = Field(0, ge=0, le=WRONG_TRIES_CAP)
     outcome: Outcome
@@ -57,8 +55,6 @@ class AttemptCreate(AttemptBase):
 
 class AttemptUpdate(BaseModel):
     mode: Optional[Mode] = None
-    intake_seconds: Optional[int] = None
-    solve_seconds: Optional[int] = None
     tier_reached: Optional[int] = Field(None, ge=0, le=4)
     debug_attempts_count: Optional[int] = Field(None, ge=0, le=WRONG_TRIES_CAP)
     outcome: Optional[Outcome] = None
@@ -72,6 +68,9 @@ class AttemptUpdate(BaseModel):
 
 class AttemptOut(AttemptBase):
     id: int
+    # Counted by the server's session clock (decision 87); the browser can't send or edit them.
+    intake_seconds: Optional[int] = 0
+    solve_seconds: Optional[int] = 0
     code_links: List[CodeLink] = []
     problem_title: Optional[str] = None
     attempted_at: Optional[datetime] = None

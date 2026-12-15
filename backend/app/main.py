@@ -33,7 +33,7 @@ from contextlib import asynccontextmanager
 
 from .core.config import CORS_ORIGINS
 from .core.database import engine
-from .routers import account, auth, problems, attempts, redo, stats, quotes, motivation, toolbox, images
+from .routers import account, auth, problems, attempts, redo, stats, quotes, motivation, toolbox, images, session_timer
 
 
 @asynccontextmanager
@@ -100,6 +100,7 @@ app.include_router(quotes.router)
 app.include_router(motivation.router)
 app.include_router(toolbox.router)
 app.include_router(images.router)
+app.include_router(session_timer.router)
 
 
 @app.get("/")

@@ -1,4 +1,5 @@
 import { ENDPOINTS, apiUrl } from "../config/api";
+import type { SessionPhase, SessionTimerSnapshot } from "./sessionClock";
 import { localDateString, userTimeZone } from "./dates";
 import type { CodeLink } from "./codeLinks";
 import { isPublicPath, loginPath } from "./routes";
@@ -376,6 +377,11 @@ export const api = {
   streak: (tz: string) => req<Streak>(ENDPOINTS.stats.streak(tz)),
   /** Today counts toward the streak: the user started work in a session. Same day again changes nothing. */
   markPracticeDay: (tz: string) => req<Streak>(ENDPOINTS.stats.practiceDays(tz), { method: "POST" }),
+  sessionTimer: () => req<SessionTimerSnapshot | null>(ENDPOINTS.sessionTimer),
+  /** Start, move on or pause: the server stamps the moment and counts the time. */
+  setSessionPhase: (body: { problem_id: number; phase: SessionPhase }) =>
+    req<SessionTimerSnapshot>(ENDPOINTS.sessionTimer, { method: "PUT", body: JSON.stringify(body) }),
+  resetSessionTimer: () => req<null>(ENDPOINTS.sessionTimer, { method: "DELETE" }),
   calibration: (group?: string) => req<Calibration>(ENDPOINTS.stats.calibration(group)),
   health: () => req<{status:string, db:string}>(ENDPOINTS.health),
 
