@@ -5,7 +5,7 @@ import {
   ArrowLeft, ArrowLeftRight, ArrowRight, BringToFront, Copy, CopyPlus, Hash, Minus, Plus, SendToBack, Trash2,
 } from "lucide-react";
 import {
-  COLORS, COLOR_KEYS, EDGE_LABEL_MAX, LABEL_MAX, NODE_R_MAX, NODE_R_MIN, TABLE_MAX, TEXT_MAX, TEXT_MIN, appendCell, colorItems, reorderShapes, resizeTable, setTableCell,
+  COLORS, COLOR_KEYS, EDGE_LABEL_MAX, INK, LABEL_MAX, NODE_R_MAX, NODE_R_MIN, TABLE_MAX, TEXT_MAX, TEXT_MIN, PAPER, appendCell, colorItems, reorderShapes, resizeTable, setTableCell,
   tintTableCell, updateEdges, updateShape,
   type ArrowHead, type ColorKey, type Sketch,
 } from "@/lib/sketch";
@@ -62,7 +62,7 @@ function Swatches({ value, onPick, label }: { value: ColorKey | undefined | null
   return (
     <Group label={label}>
       <button type="button" title="No colour" aria-label="No colour" aria-pressed={value === undefined} onClick={() => onPick(undefined)} className={`${swatch} ${ring(value === undefined)}`}>
-        <span className="h-4 w-4 rounded-full border-[1.5px] border-[#1F2328] bg-white" />
+        <span className="h-4 w-4 rounded-full border-[1.5px]" style={{ background: PAPER, borderColor: INK }} />
       </button>
       {COLOR_KEYS.map((key) => (
         <button key={key} type="button" title={COLORS[key].name} aria-label={COLORS[key].name} aria-pressed={value === key} onClick={() => onPick(key)} className={`${swatch} ${ring(value === key)}`}>

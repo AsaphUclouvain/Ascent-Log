@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CELL, CELL_MIN, COLORS, EMPTY_SKETCH, GRID, INDEX_GAP, NODE_R, addCell, addNode, addTable, addText, appendCell, bounds,
+  CELL, CELL_MIN, COLORS, COLOR_KEYS, EMPTY_SKETCH, GRID, INDEX_GAP, NODE_R, addCell, addNode, addTable, addText, appendCell, bounds,
   clampRadius, colorItems, connect, copyItems, drawingMarkup, edgeAt, edgeEnds, exportSvg, itemsInBox, minRadius, moveShapes,
   parseSketch, pasteItems, removeItems, reorderShapes, resizeTable, scaleShapes, setTableCell, shapeAt, snapCell, snapToGrid,
   tableCellAt, tintTableCell, updateEdges, updateShape, type Sketch,
@@ -297,4 +297,10 @@ test("sketches saved before this change still load: mark becomes orange, arrow b
   // A new sketch reads back as it was written.
   const t = addTable(colorItems(tree(), [tree().shapes[0].id], "red"), 10, 300).sketch;
   assert.deepEqual(parseSketch(JSON.stringify(t)), t);
+});
+
+test("the palette is five highlight colours; a stored gray reads as no colour (D84)", () => {
+  assert.deepEqual(COLOR_KEYS, ["orange", "blue", "green", "red", "purple"]);
+  const old = { shapes: [{ id: "n1", kind: "node", x: 50, y: 50, r: 24, label: "", color: "gray" }], edges: [] };
+  assert.equal(parseSketch(JSON.stringify(old)).shapes[0].color, undefined);
 });

@@ -8,8 +8,12 @@
  * Lines are always drawn under the shapes, so they never cut through a node.
  */
 
-/** The palette. A shape takes a key, not a colour, so the picture stays in one style. */
-export type ColorKey = "orange" | "blue" | "green" | "red" | "purple" | "gray";
+/**
+ * The palette: five highlight colours, few enough to mean something (current, visited,
+ * found...) and not a paint box. A shape takes a key, not a colour, so the picture stays in
+ * one style.
+ */
+export type ColorKey = "orange" | "blue" | "green" | "red" | "purple";
 
 export const COLORS: Record<ColorKey, { stroke: string; fill: string; name: string }> = {
   orange: { stroke: "#E8590C", fill: "#FDEBDD", name: "Orange" },
@@ -17,7 +21,6 @@ export const COLORS: Record<ColorKey, { stroke: string; fill: string; name: stri
   green: { stroke: "#2F9E44", fill: "#E3F4E7", name: "Green" },
   red: { stroke: "#E03131", fill: "#FCE5E5", name: "Red" },
   purple: { stroke: "#7048E8", fill: "#ECE7FD", name: "Purple" },
-  gray: { stroke: "#868E96", fill: "#EEF0F2", name: "Gray" },
 };
 export const COLOR_KEYS = Object.keys(COLORS) as ColorKey[];
 

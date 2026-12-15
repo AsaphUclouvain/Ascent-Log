@@ -837,7 +837,7 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Select tool and area selection.** Dragging on empty canvas with Select draws a dashed box and selects every shape it touches, plus every line whose two ends are selected, so a dragged-over tree comes with its lines. Shift-click adds or removes one item; Ctrl/Cmd+A selects everything. An area drag never adds a shape; the shape tools still add one per tap.
 - **Group actions.** A selection moves as one (relative positions kept; lines join shapes, not points, so they follow), deletes in one step (Delete, or the bin), scales from its top-left corner with the corner handle (positions and sizes together, so an array stays joined; each size stops at its own limit), copies, cuts, pastes and duplicates (Ctrl/Cmd+C, X, V, D; a copy keeps the lines between copied shapes and gets new ids; each paste lands 24 px further on). Arrow keys nudge it 1 px, with Shift one grid step. Each of these is one Undo step; Redo is Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y.
 - **Arrowheads.** A line's `head` is none, end, start or both, set before drawing (in the Line tool's bar) and changeable on existing lines, one or many at once. A one-way arrow may get a one-way arrow back (A→B and B→A in a directed graph); the pair is drawn 5 px apart so both arrows show. A line can also carry a short label (a weight, `next`) beside its middle, with a white halo, and be dashed (a pointer, an optional link).
-- **Colours.** Six palette colours (orange, blue, green, red, purple, gray) plus none, for shapes, text and lines; each fills softly with a darker outline, and an arrowhead takes its line's colour. A table cell can be tinted on its own (the current DP cell, a path).
+- **Colours.** Six palette colours (orange, blue, green, red, purple, gray; five since D84) plus none, for shapes, text and lines; each fills softly with a darker outline, and an arrowhead takes its line's colour. A table cell can be tinted on its own (the current DP cell, a path).
 - **Tables.** One shape for a matrix, a DP table or an array with indices: rows × columns up to 20, cells typed in the bar (Enter goes down a column, Tab along a row, like a spreadsheet), row and column numbers from 0 drawn outside (togglable).
 - **Text.** A free label for pointer names (`i`, `left`, `head`) and short notes.
 - **Layers.** Bring to front / send to back (`]` / `[`) reorder shapes; lines always sit under shapes, so a line never cuts through a node.
@@ -857,3 +857,17 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **A table made of separate squares:** rows, columns and indices would have to be kept in step by hand; one table shape resizes and keeps each value in its row and column.
 - **Grid snap always on** (D56 rejected it): it stays a toggle, off by default, because trees look wrong on a coarse grid.
 - **A wrapping selection bar:** it changed height with the selection and moved the canvas.
+
+## Quick sketch: five highlight colours (December 15)
+
+### 84. The sketch palette is five highlight colours: gray is dropped
+
+**What.** The palette is orange, blue, green, red and purple, plus no colour. Gray is gone from `COLORS` in `lib/sketch/model.ts`, so it is gone from the swatches, the arrowhead markers and the stored-draft check in one place. A draft saved with gray reads as no colour (black on white). The "No colour" swatch now takes `INK` and `PAPER` from the model instead of repeating their hex values.
+
+**Why.** The user asked for several highlight colours instead of the one orange highlight, then settled on three to five: enough to show states (current, visited, in the answer), not a paint box. D83 had already turned the highlight into a palette of six, so this trims that palette instead of adding a second colour system. Gray was the one that does not read as a highlight: on a white canvas it looks like a disabled shape.
+
+**Rejected.**
+- **A separate highlight control beside the shape colours:** two colour systems for the same idea, more code, and two places to keep in step.
+- **Ten to sixteen colours:** the user's first idea, withdrawn for three to five.
+- **Keeping gray and dropping another:** each of the other five is a common state colour in solution diagrams; gray is not a highlight.
+- **Mapping a stored gray to another colour:** gray meant "muted", and no colour is the closest look left.

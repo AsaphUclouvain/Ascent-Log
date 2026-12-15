@@ -15,7 +15,8 @@ const isColor = (v: unknown): v is ColorKey => typeof v === "string" && Object.p
 
 /**
  * The colour of a stored shape. Sketches saved before colours had `mark: true` for the one
- * highlight, which was orange, so that becomes orange.
+ * highlight, which was orange, so that becomes orange. A key no longer in the palette (gray,
+ * dropped in D84) reads as no colour.
  */
 function colorOf(o: Raw): { color?: ColorKey } {
   if (isColor(o.color)) return { color: o.color };
