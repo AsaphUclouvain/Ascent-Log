@@ -126,18 +126,31 @@ def _day(a) -> Optional[date]:
     return t
 
 
+def _closed_before(rs, moment: Optional[datetime]) -> bool:
+    """The redo was ticked off with "Mark done" before this moment."""
+    done = _aware(getattr(rs, "completed_at", None))
+    return isinstance(done, datetime) and (moment is None or done <= moment)
+
+
 def _due_before(rows: List, i: int) -> Optional[date]:
     """The redo that attempt i was answering: the earliest redo scheduled by an
-    earlier attempt that fell after the previous attempt's day."""
+    earlier attempt that fell after the previous attempt's day and was still
+    open when attempt i was logged. A redo closed with "Mark done" is over: a
+    later solve isn't late for it, which is what the session page previews
+    (it only sees open redos, through GET /attempts/lock). Decision 74."""
     if i == 0:
         return None
     prev_day = _day(rows[i - 1])
+    moment = _aware(rows[i].attempted_at)
     dues = []
     for a in rows[:i]:
         for rs in getattr(a, "redo_schedules", None) or []:
             d = getattr(rs, "due_date", None)
-            if d is not None and (prev_day is None or d > prev_day):
-                dues.append(d)
+            if d is None or (prev_day is not None and d <= prev_day):
+                continue
+            if _closed_before(rs, moment if isinstance(moment, datetime) else None):
+                continue
+            dues.append(d)
     return min(dues) if dues else None
 
 

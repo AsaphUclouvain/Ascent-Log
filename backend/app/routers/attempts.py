@@ -293,8 +293,8 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
 
     data = payload.model_dump()
     data["code_links"] = _checked_links(payload.code_links, payload.optimized_approach_notes, payload.code_submission)
-    # Extract attempted_at if client provided it (optional, for backfill/testing)
-    attempted_at_override = data.pop("attempted_at", None)
+    # attempted_at is optional (backfill and tests); client_date is the user's own date.
+    override = data.pop("attempted_at", None)
     client_date = data.pop("client_date", None)
 
     # Only an earlier attempt of this user on this problem can be the starting version.
@@ -304,30 +304,20 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
         if not base or base.problem_id != payload.problem_id:
             data["based_on_attempt_id"] = None
 
-    # handle thinking_log conversion
-    if data.get("thinking_log"):
-        data["thinking_log"] = [e if isinstance(e, dict) else e for e in data["thinking_log"]]
-
-    # ensure attempted_at respects caller-provided value when present
-    # so due-date calculation uses the true attempt moment, not wall-clock now.
-    if attempted_at_override:
-        # pydantic may parse as datetime or string; normalize
-        if isinstance(attempted_at_override, str):
-            try:
-                attempted_at_override = datetime.fromisoformat(attempted_at_override.replace("Z", "+00:00"))
-            except Exception:
-                attempted_at_override = None
-        if attempted_at_override:
-            data["attempted_at"] = attempted_at_override
+    # Stamp the moment here, to the microsecond: the database default can be
+    # coarser, and a redo closed with "Mark done" a moment earlier must sort
+    # before this attempt (services/mastery.py, decision 74).
+    if override is not None:
+        attempted_at = override if override.tzinfo else override.replace(tzinfo=timezone.utc)
+        today = attempted_at.date()
+    else:
+        attempted_at = datetime.now(timezone.utc)
+        today = effective_today(client_date)
+    data["attempted_at"] = attempted_at
 
     # The redo queue decides when a problem comes back. Before its redo is due
     # you can open the problem and practise all you like, but the attempt is
     # not logged (the frontend shows a warning first).
-    if data.get("attempted_at"):
-        at = data["attempted_at"]
-        today = (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).date()
-    else:
-        today = effective_today(client_date)
     due = next_pending_due(db, payload.problem_id, user.id)
     if due is not None and due > today:
         raise HTTPException(
@@ -346,19 +336,7 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     db.add(obj)
     db.flush()  # get id and attempted_at (server_default may populate)
 
-    # Use actual attempt timestamp, not blind wall-clock today.
-    # This matters for imported/backdated attempts and for test determinism.
-    if obj.attempted_at:
-        # ensure timezone-aware -> date
-        attempt_date = obj.attempted_at.date() if isinstance(obj.attempted_at, datetime) else obj.attempted_at
-        # if attempted_at is string (sqlite edge), parse
-        if isinstance(attempt_date, str):
-            try:
-                attempt_date = datetime.fromisoformat(attempt_date).date()
-            except Exception:
-                attempt_date = date.today()
-    else:
-        attempt_date = date.today()
+    attempt_date = attempted_at.date()
 
     # Deduplicate: supersede any existing active redo for same problem before creating new ones
     mastery = _mastery_for(db, payload.problem_id, user.id)

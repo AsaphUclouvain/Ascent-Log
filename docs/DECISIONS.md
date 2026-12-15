@@ -746,3 +746,11 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 **Rejected.**
 - **Keeping the floor in the app:** the same rule in two places, against "the backend is authoritative for mastery".
 - **Hiding the meter's mastered state in the redo list:** the server already knows it; sending one boolean is simpler and honest.
+
+### 74. The late bonus only counts a redo that was still open
+
+**What.** A good solve gets the late bonus (decision 4) only against a redo that was still open when it was logged. A redo closed with "Mark done" on the Redo page is over: a later solve is not late for it. `_due_before` in `services/mastery.py` skips a redo whose `completed_at` is at or before the attempt's moment; a redo closed after the attempt still counts for it when the history is replayed. `create_attempt` now stamps `attempted_at` itself, to the microsecond, so "Mark done, then log" always sorts in that order.
+**Why.** Audit step A (A4, A7): after "Mark done", the session page sees no open redo (`GET /attempts/lock` returns no due date), so its preview adds no bonus and the button reads "Log ascent". The backend still counted the closed redo's due date and could master the problem anyway (unaided, Mark done, pattern only 30 days late: 81.6 and the celebration, while the preview said 78). The backend is the source of truth, but the user agreed it should follow the rule the preview shows.
+**Rejected.**
+- **Sending the closed redo's due date to the preview instead:** it would reward waiting after you said you were done with that redo, and decision 4 rewards a solve after a redo was due, not after it was dismissed.
+- **Comparing by day instead of by moment:** "Mark done" and the next log can fall on the same day.
