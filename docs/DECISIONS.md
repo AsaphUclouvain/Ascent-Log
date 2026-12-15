@@ -622,3 +622,14 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Brute force links.** Out of scope by the user's choice: brute force is reference only; a best approach that is brute force goes under Optimized.
 - **Drag from a span to a line to link.** Doesn't work with touch, and selecting several separate lines would need repeated drags.
 - **Rendered markdown in the walkthrough.** The links index the raw text, and mapping a selection in rendered HTML back to raw markdown offsets is fragile (escapes, list markers, images). The explanation is shown as the plain text you typed, wrapped.
+
+## The AL logo and the page-wave loader (December 15)
+
+### 60. The hand-drawn AL replaces the three-bar mark, and the page-wave loader replaces the ring for page and section loading
+
+**What.** The logo is the user's sketch: the A and the L as the two covers of a book, with its pages fanned between them. `components/ui/Logo.tsx` holds the letter and page paths once. `LogoMark` (nav, mobile menu, sign-in card) draws them white on the existing ink tile, with the pages stepping from faint white to the accent; tiles of 20 px or less draw two thick pages, up to 36 px three, larger four, so the pages stay apart at small sizes. The favicon (`app/icon.svg`) is the three-page tile. `LogoLoader` in `components/ui/Spinner.tsx` is the page-wave loader: the letters in the ink colour, four pages in the accent at rising strength, each page leaning back toward the A, swinging toward the L and settling, 0.12 s after the one before, one wave every 1.5 s (`.al-loader` / `al-page-wave` in `globals.css`). It is used for the session check before a private page shows (56 px) and in `CenteredSpinner` (32 px, the "loading more problems" row). With reduced motion on, the app's global rule stops the wave and the logo stays still. Colours are unchanged: ink `#1F2328` and accent `#E8590C`; the loader draws in `text-ink` / `text-accent`, so it follows the theme colours if they change.
+**Why.** The user drew the mark and approved the page-wave loader ("perfect"). Keeping the paths in one module means the icon, the nav and the loader can't drift apart.
+**Rejected.**
+- **The logo loader inside buttons and fields** (Sign in, Fetch, image upload, the done screen's progress line, 12 to 16 px): at that size the letters and pages blur into a blot. Those keep the small ring (`Spinner`, `ButtonBusy`).
+- **One four-page tile at every size:** at 16 to 26 px the four 3-unit lines merge into one orange block.
+- **An `<img>` of the SVG file:** the loader's pages need to be separate elements to animate, and inline SVG takes the theme colours.

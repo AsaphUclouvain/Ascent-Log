@@ -188,7 +188,7 @@ export default function ProblemsPage() {
           </ul>
         )}
         <div ref={sentinelRef} className="h-1" />
-        {isFetchingNextPage && <CenteredSpinner className="p-3" size={18} label="Loading more problems" />}
+        {isFetchingNextPage && <CenteredSpinner className="p-3" label="Loading more problems" />}
       </div>
     </div>
 

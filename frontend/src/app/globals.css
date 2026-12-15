@@ -184,6 +184,20 @@ h1,h2,h3 { font-family: 'Inter', system-ui, sans-serif; letter-spacing: -0.015em
 .skeleton-pulse { animation: skeleton-pulse 1.8s ease-in-out infinite; }
 @keyframes skeleton-pulse { 50% { opacity: 0.5; } }
 
+/* Page-wave loader (LogoLoader): each page leans back toward the A, swings
+   over toward the L and settles, 0.12 s after the one before (set inline). */
+.al-loader .al-page {
+  transform-box: fill-box;
+  transform-origin: 100% 100%;
+  animation: al-page-wave 1.5s cubic-bezier(.45,0,.25,1) infinite;
+}
+@keyframes al-page-wave {
+  0%, 62%, 100% { transform: rotate(0); }
+  14% { transform: rotate(-6deg); }
+  36% { transform: rotate(7deg); }
+  50% { transform: rotate(-1.5deg); }
+}
+
 /* respect reduced motion */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
