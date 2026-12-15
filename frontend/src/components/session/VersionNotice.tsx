@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { History } from "lucide-react";
 import { dayOf, shortDate } from "@/lib/dates";
+import { problemReviewPath } from "@/lib/routes";
 import type { SolutionBase, SolutionVersion } from "@/lib/solutionVersions";
 
 const BUTTON = "shrink-0 rounded px-1.5 py-0.5 font-medium text-accent hover:bg-accent/10";
@@ -41,7 +42,7 @@ export function VersionNotice({
             <button type="button" onClick={onBlank} className={BUTTON} data-testid="version-blank">
               Start blank
             </button>
-            <Link href={`/problems/${problemId}/review`} className={BUTTON}>
+            <Link href={problemReviewPath(problemId)} className={BUTTON}>
               Versions
             </Link>
           </span>

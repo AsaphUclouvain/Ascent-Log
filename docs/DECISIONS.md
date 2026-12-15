@@ -677,3 +677,35 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 **What.** The Pricing section shows a single free plan with that wording, from `config/marketing.ts`.
 **Why.** A placeholder so the page is complete. **The user hasn't decided pricing yet**; change the plan in `config/marketing.ts` when they do.
 **Rejected.** Paid tiers on the page now: they would promise something that doesn't exist.
+
+### 67. A redo starts from your latest saved solution, not from empty editors
+
+**What.** When a session opens a problem that already has a logged attempt with any brute force, optimized explanation or code, the three editors start with the newest such attempt's text (`GET /attempts/latest-solution`). A line under the approach tabs says "Started from attempt #N · date", with **Start blank** and a link to the problem's versions. Editors that already hold text you typed are never overwritten: the line then offers **Start from it**, which asks before replacing. The choice is made once per problem in the session draft (`settledFor`), so a reload or a "Start blank" isn't undone. Opening another problem swaps the loaded version only if you haven't edited it. Attempts logged with empty notes and code are skipped when picking the version to start from. Notes in the scratchpad and the problem's input/constraints tabs are not part of a version.
+**Why.** The user found retyping the whole solution on every redo boring and skipped redos because of it. Editing the previous version keeps the redo about what you remember and what you'd change.
+**Rejected.**
+- **Starting from the latest version only when you press a button:** the user asked for every redo to start from it; blank stays one tap away.
+- **Starting from the first or best version:** the newest one is what you last understood; older ones stay readable on the review page.
+- **Overwriting a draft you already typed in:** it would throw away work silently.
+
+### 68. Every attempt keeps its own version; `based_on_attempt_id` records where it started
+
+**What.** Nothing changes in how an attempt stores its solution: each logged attempt already keeps its own copy of the three fields and its walkthrough links, and older attempts are never edited by a redo. A new nullable column `attempts.based_on_attempt_id` (migration `20261215_attempt_based_on`, after the walkthrough-links migration; foreign key with `ON DELETE SET NULL` on Postgres) records which version the editors started from. The API only accepts an earlier attempt of yours on the same problem and stores null otherwise. Deleting an attempt clears the column on later ones.
+**Why.** The user wants to see how a solution evolved and remember past mistakes, so each version has to stay as it was. The link makes "what did I change this time" exact even when the user pressed Start blank or loaded an older draft.
+**Rejected.**
+- **A separate `solution_versions` table:** a second copy of the same text the attempt already holds, to keep in step.
+- **Storing only a diff per redo:** every version would depend on all earlier ones, and deleting one would break the chain.
+
+### 69. Versions on the review page: a "Version #N" picker and a Changes tab
+
+**What.** The review page's attempt picker is now labelled **Version #N (latest)**, and the attempt line shows "started from #N". A third tab, **Changes**, shows what this version changed: for optimized, code and brute force, a line diff of the raw text (`+` added in green, `−` removed in red and struck through), or "no change". It compares with the version it started from, else with the attempt just before it, and isn't shown on the first version. The diff is a plain longest-common-subsequence over lines in `lib/solutionVersions.ts`, with unit tests; inputs over 400,000 line pairs fall back to "all removed, all added".
+**Why.** The user asked for a clear, uncluttered way to see earlier versions. The picker already listed attempts, so versions reuse it; one tab answers "what did I change" without a new page.
+**Rejected.**
+- **A separate versions page or timeline:** more navigation for the same content.
+- **A side-by-side diff:** too wide for phones.
+- **A diff library:** a few dozen lines do it, with no new dependency.
+
+### 70. Walkthrough links come along with the version
+
+**What.** When a redo starts from a version, that version's walkthrough links are copied into the draft too. As you edit, they follow their words and lines the same way they already do (D57–D59): a link whose words are gone is dropped, line numbers past the end of the code are dropped. Each attempt saves its own links, so editing them on a redo never changes the older version's. Start blank clears them.
+**Why.** The links describe that text; carrying them over saves re-linking an explanation that barely changed, and the existing re-anchoring already handles edits.
+**Rejected.** Starting every redo with no links: the user would redo the same linking each time, which is the retyping this change removes.
