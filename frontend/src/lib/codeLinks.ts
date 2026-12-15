@@ -17,7 +17,7 @@ export type CodeRange = { start: number; end: number; quote: string; before?: st
 /** `ranges` is missing on links saved before code pieces existed (decision 93). */
 export type CodeLink = { start: number; end: number; quote: string; lines: number[]; ranges?: CodeRange[] };
 
-export const CONTEXT = 16;
+const CONTEXT = 16;
 
 export function codeLines(code: string | null | undefined): string[] {
   return code ? code.split("\n") : [];
@@ -287,7 +287,7 @@ export const hiddenHtml = (length: number) => `<span class="walkthrough__hidden"
 export type CodeVisibility = "all" | "hide" | "only";
 
 /** The code a set of links points at: whole lines and pieces. */
-export type CodeFocus = { lines: Set<number>; ranges: { start: number; end: number }[] };
+type CodeFocus = { lines: Set<number>; ranges: { start: number; end: number }[] };
 
 export function focusOf(links: CodeLink[]): CodeFocus {
   return {
