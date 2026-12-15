@@ -1,6 +1,7 @@
 /**
  * The quick sketch's data: circles (nodes), squares (array cells), tables (grids, DP tables,
- * matrices), free text (pointer names, notes) and lines between shapes, kept as plain data.
+ * matrices), free text (pointer names, notes) and lines, kept as plain data. A line's end is
+ * either a shape (the line joins it and follows it) or a point on the canvas (a free end).
  * Everything in lib/sketch is pure, so the editor, the image export and the tests share it.
  *
  * Units are CSS pixels. A node's and a text's (x, y) is its centre; a cell's and a table's
@@ -72,10 +73,20 @@ export type SketchShape = SketchNode | SketchCell | SketchTable | SketchText;
 export type ArrowHead = "none" | "end" | "start" | "both";
 export const ARROW_HEADS: ArrowHead[] = ["none", "end", "start", "both"];
 
+/** One end of a line, as given to an edit: a shape's id, or a point on the canvas. */
+export type LineEnd = string | Point;
+export type LineSide = "from" | "to";
+
+/**
+ * A line. Each end has exactly one of: the shape it joins (`from` / `to`) or its own point
+ * (`fromPoint` / `toPoint`). Lines saved before free ends existed have two shapes.
+ */
 export interface SketchEdge {
   id: string;
-  from: string;
-  to: string;
+  from?: string;
+  to?: string;
+  fromPoint?: Point;
+  toPoint?: Point;
   head: ArrowHead;
   color?: ColorKey;
   /** A weight or a name ("next", "5"), drawn beside the middle of the line. */
@@ -200,6 +211,11 @@ export function unionBox(boxes: Box[]): Box | null {
   return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
 }
 
+export const pointBox = (p: Point): Box => ({ x: p.x, y: p.y, w: 0, h: 0 });
+export const padBox = (b: Box, pad: number): Box => ({ x: b.x - pad, y: b.y - pad, w: b.w + pad * 2, h: b.h + pad * 2 });
+/** How far an arrowhead (or a round line cap) reaches past the end of its line. */
+const HEAD_REACH = 6;
+
 export function boxesOverlap(a: Box, b: Box): boolean {
   return a.x <= b.x + b.w && b.x <= a.x + a.w && a.y <= b.y + b.h && b.y <= a.y + a.h;
 }
@@ -221,28 +237,39 @@ function boundaryPoint(shape: SketchShape, from: Point, tx: number, ty: number):
 /** Lines both ways between two shapes sit side by side, this far from the centre line. */
 const PAIR_OFFSET = 5;
 
+/** The line's end on one side, as an edit takes it: the shape's id or the free point. */
+export function endOf(edge: SketchEdge, side: LineSide): LineEnd | undefined {
+  return side === "from" ? edge.from ?? edge.fromPoint : edge.to ?? edge.toPoint;
+}
+
+/** Whether a line has an end of its own (a point), so moving or scaling it changes it. */
+export const hasFreeEnd = (edge: SketchEdge) => !!edge.fromPoint || !!edge.toPoint;
+
 /**
- * A line's two ends, on the shapes' outlines; null when a shape is gone or they overlap.
+ * A line's two ends: on the outline of a shape it joins, or at its own point. Null when a shape
+ * is gone, the ends overlap (a shape over the other end), or the line has no length.
  * When a line runs the other way between the same shapes (A to B and B to A in a directed
  * graph), each is moved a little to its own side so both arrows show.
  */
 export function edgeEnds(sketch: Sketch, edge: SketchEdge): { a: Point; b: Point } | null {
-  const from = sketch.shapes.find((s) => s.id === edge.from);
-  const to = sketch.shapes.find((s) => s.id === edge.to);
-  if (!from || !to) return null;
-  let cf = centerOf(from);
-  let ct = centerOf(to);
+  const from = edge.from === undefined ? undefined : sketch.shapes.find((s) => s.id === edge.from);
+  const to = edge.to === undefined ? undefined : sketch.shapes.find((s) => s.id === edge.to);
+  if ((edge.from !== undefined && !from) || (edge.to !== undefined && !to)) return null;
+  let cf = from ? centerOf(from) : edge.fromPoint;
+  let ct = to ? centerOf(to) : edge.toPoint;
+  if (!cf || !ct) return null;
   const len = Math.hypot(ct.x - cf.x, ct.y - cf.y);
-  if (len > 0 && sketch.edges.some((e) => e.from === edge.to && e.to === edge.from)) {
+  if (len === 0) return null;
+  if (from && to && sketch.edges.some((e) => e.from === edge.to && e.to === edge.from)) {
     // To the right of the direction of travel, so the two lines never swap sides.
     const ox = (-(ct.y - cf.y) / len) * PAIR_OFFSET;
     const oy = ((ct.x - cf.x) / len) * PAIR_OFFSET;
     cf = { x: cf.x + ox, y: cf.y + oy };
     ct = { x: ct.x + ox, y: ct.y + oy };
   }
-  const a = boundaryPoint(from, cf, ct.x, ct.y);
-  const b = boundaryPoint(to, ct, cf.x, cf.y);
-  // Overlapping shapes: the ends would cross over, so draw nothing.
+  const a = from ? boundaryPoint(from, cf, ct.x, ct.y) : cf;
+  const b = to ? boundaryPoint(to, ct, cf.x, cf.y) : ct;
+  // Overlapping: the ends would cross over, so draw nothing.
   if ((b.x - a.x) * (ct.x - cf.x) + (b.y - a.y) * (ct.y - cf.y) <= 0) return null;
   return { a, b };
 }
@@ -275,6 +302,9 @@ export function bounds(sketch: Sketch): Box | null {
   for (const e of sketch.edges) {
     const b = edgeLabelBox(sketch, e);
     if (b) boxes.push(b);
+    // A free end can reach past every shape; its arrowhead with it.
+    const ends = hasFreeEnd(e) ? edgeEnds(sketch, e) : null;
+    if (ends) boxes.push(padBox(unionBox([pointBox(ends.a), pointBox(ends.b)])!, HEAD_REACH));
   }
   return unionBox(boxes);
 }
@@ -319,13 +349,34 @@ export function edgeAt(sketch: Sketch, x: number, y: number, slack = 6): SketchE
   return null;
 }
 
+/** Whether the segment a-b crosses or touches the box (Liang-Barsky clipping). */
+export function segmentTouchesBox(a: Point, b: Point, box: Box): boolean {
+  let t0 = 0, t1 = 1;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const sides: [number, number][] = [[-dx, a.x - box.x], [dx, box.x + box.w - a.x], [-dy, a.y - box.y], [dy, box.y + box.h - a.y]];
+  for (const [p, q] of sides) {
+    if (p === 0) { if (q < 0) return false; continue; }
+    const t = q / p;
+    if (p < 0) { if (t > t1) return false; t0 = Math.max(t0, t); }
+    else { if (t < t0) return false; t1 = Math.min(t1, t); }
+  }
+  return true;
+}
+
 /**
- * What an area drag selects: every shape it touches, and every line whose two ends are both
- * selected, so a dragged-over tree comes with its lines.
+ * What an area drag selects: every shape it touches, every line whose two ends are both
+ * selected, so a dragged-over tree comes with its lines, and every line with a free end that
+ * the area touches, as long as the shape at its other end (if any) is selected too.
  */
 export function itemsInBox(sketch: Sketch, area: Box): string[] {
   const shapes = sketch.shapes.filter((s) => boxesOverlap(area, boxOf(s))).map((s) => s.id);
   const picked = new Set(shapes);
-  const edges = sketch.edges.filter((e) => picked.has(e.from) && picked.has(e.to)).map((e) => e.id);
+  const endOk = (id: string | undefined) => id === undefined || picked.has(id);
+  const edges = sketch.edges.filter((e) => {
+    if (!endOk(e.from) || !endOk(e.to)) return false;
+    if (!hasFreeEnd(e)) return true;
+    const ends = edgeEnds(sketch, e);
+    return !!ends && segmentTouchesBox(ends.a, ends.b, area);
+  }).map((e) => e.id);
   return [...shapes, ...edges];
 }

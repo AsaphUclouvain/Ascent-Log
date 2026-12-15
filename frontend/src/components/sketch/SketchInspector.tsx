@@ -238,10 +238,11 @@ export default function SketchInspector({
           <>
             <button type="button" className={iconBtn} title="Bring to front (])" aria-label="Bring to front" onClick={() => apply(reorderShapes(sketch, ids, "front"))}><BringToFront size={14} /></button>
             <button type="button" className={iconBtn} title="Send to back ([)" aria-label="Send to back" onClick={() => apply(reorderShapes(sketch, ids, "back"))}><SendToBack size={14} /></button>
-            <button type="button" className={iconBtn} title="Copy (Ctrl/Cmd+C)" aria-label="Copy" onClick={onCopy}><Copy size={14} /></button>
-            <button type="button" className={iconBtn} title="Duplicate (Ctrl/Cmd+D)" aria-label="Duplicate" onClick={onDuplicate}><CopyPlus size={14} /></button>
           </>
         )}
+        {/* A line copies too: alone it lands as a line of its own (copyItems). */}
+        <button type="button" className={iconBtn} title="Copy (Ctrl/Cmd+C)" aria-label="Copy" onClick={onCopy}><Copy size={14} /></button>
+        <button type="button" className={iconBtn} title="Duplicate (Ctrl/Cmd+D)" aria-label="Duplicate" onClick={onDuplicate}><CopyPlus size={14} /></button>
         <button type="button" className={iconBtn} title="Delete (Del)" aria-label="Delete" onClick={onDelete}><Trash2 size={14} /></button>
       </Group>
     </>

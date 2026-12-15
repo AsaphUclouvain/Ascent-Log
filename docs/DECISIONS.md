@@ -960,3 +960,23 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **Appending the key to the old value:** a spreadsheet replaces; Enter or F2 is there to append.
 - **Writing the same text into every selected shape:** ambiguous, as the goal said; multi-selection ignores characters.
 - **Escape reverting the round of typing:** Escape already blurs the field, deselects, then closes; Ctrl/Cmd+Z after it takes the round back in one step.
+
+## Quick sketch: lines of their own (December 15)
+
+### 90. A line's end is a shape or a point, so a line can stand alone, point at a shape, or join two shapes
+
+**What.**
+- **Model:** each end of a line has exactly one of a shape (`from` / `to`, as before) or its own point (`fromPoint` / `toPoint`). No hidden shapes stand in for free ends. Lines saved before keep their two shapes and read back unchanged; a stored end that is neither a shape still there nor a valid point drops that line, as a missing shape always did.
+- **Drawing with Line:** tap two shapes to join them, as before. Press on empty space: a flat line 96 px long appears there, with the arrowhead picked in the toolbar; drag instead of tapping and its other end follows the pointer. A drag that ends on a shape joins that end to it.
+- **Turning and stretching:** one selected line shows a round handle at each end (a 14 px ring a finger can find). Dragging a handle moves that end anywhere, which turns, flips or stretches the line. Let go on a shape and the end joins it (outlined while you hover); let go on space and it is a point. An end never joins the shape at the line's other end.
+- **Straight lines:** a dragged end within 6 degrees of flat, upright or 45 degrees settles on it; Shift settles it always. Snap puts ends on the grid.
+- **Everything else a line has:** arrowheads (none, start, end, both), colour, label and dashes work the same through the inspector. A line with a free end moves when you drag it, moves and scales with a group (`moveItems` / `scaleItems`, renamed from `moveShapes` / `scaleShapes` since they now move lines too), is taken by an area drag that crosses it (`segmentTouchesBox`), and is part of a group frame (D88's `groupFrame` now counts free lines). Copy, paste, Duplicate and Delete work on lines; Copy and Duplicate now show for a selected line too. A line copied without its shapes lands as a free line where it was drawn. A sketch of only lines can be inserted into notes, and the export crops around free lines and their arrowheads.
+- **Code:** `addLine` (any two ends; two shapes go through `connect` and its rules) and `setLineEnd` in `lib/sketch/edit.ts`; `edgeEnds`, `endOf`, `hasFreeEnd` in `model.ts`; `readEnd` in `parse.ts`; `movableIds` replaces `shapeIds` (shapes plus free lines, the things a move changes).
+
+**Why.** Lines could only join two shapes, so the user could not draw a pointer arrow, a divider or an axis. The user asked for a line drawn on empty space that behaves like every other line and can be turned to any direction, while a tap on a shape still means a connection.
+
+**Rejected.**
+- **Invisible point shapes at free ends:** every shape list (layers, area selection, export, the inspector) would need to skip them, and saved sketches would carry fake shapes.
+- **A separate Arrow tool:** two tools for one thing; where you press already says which you mean.
+- **Rotating with a rotation handle and an angle field:** moving an end already turns, flips and stretches the line in one gesture, and the angle settling gives exact flat, upright and 45 degree lines.
+- **Moving a connector between two shapes by dragging its body:** it has no ends of its own; it moves with its shapes, as before. Its handles detach or re-join an end instead.

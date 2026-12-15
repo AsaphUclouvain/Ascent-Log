@@ -6,9 +6,9 @@ import {
 } from "lucide-react";
 import {
   CELL, COLORS, EMPTY_SKETCH, GRID, INDEX_GAP, TABLE_COLS, TABLE_ROWS, SKETCH_DRAFT_KEY, addCell, addNode, addTable, addText, bounds, cellSize,
-  connect, copyItems, drawingMarkup, drawnBoxOf, edgeAt, edgeEnds, GROUP_PAD, groupFrame, insideGroup, itemsInBox, moveShapes, parseSketch, pasteItems, removeItems, reorderShapes,
-  scaleShapes, selectionBox, shapeAt, shapeIds, snapCell, snapToGrid, tableCellAt,
-  type ArrowHead, type Box, type Sketch, type SketchShape,
+  addLine, centerOf, connect, copyItems, drawingMarkup, drawnBoxOf, edgeAt, edgeEnds, endOf, GROUP_PAD, groupFrame, insideGroup, itemsInBox, movableIds, moveItems, parseSketch,
+  pasteItems, removeItems, reorderShapes, scaleItems, selectionBox, setLineEnd, shapeAt, snapCell, snapToGrid, tableCellAt,
+  type ArrowHead, type Box, type LineSide, type Point, type Sketch, type SketchShape,
 } from "@/lib/sketch";
 import { sketchToPng } from "@/lib/sketchImage";
 import { ButtonBusy } from "@/components/ui/Spinner";
@@ -22,21 +22,45 @@ type Tool = "select" | "node" | "cell" | "table" | "text" | "line";
 
 /** A drag in progress. `base` is the sketch when it started; each move redraws from it. */
 type Drag =
-  | { mode: "move"; base: Sketch; ids: string[]; start: { x: number; y: number }; anchor: SketchShape; moved: boolean }
+  | { mode: "move"; base: Sketch; ids: string[]; start: Point; anchor: SketchShape | Point; moved: boolean }
+  /** Dragging one end of a line; `fresh` is a line the press just drew, already one Undo step. */
+  | { mode: "end"; base: Sketch; id: string; side: LineSide; moved: boolean; fresh: boolean }
   | { mode: "scale"; base: Sketch; ids: string[]; box: Box; moved: boolean }
   | { mode: "area"; start: { x: number; y: number }; add: string[] };
 
 const TOOLS: { key: Tool; label: string; icon: ReactNode; hint: string }[] = [
-  { key: "select", label: "Select", icon: <MousePointer2 size={14} />, hint: "Drag over shapes to select them, then drag anywhere inside the frame to move them. Shift-click adds one." },
+  { key: "select", label: "Select", icon: <MousePointer2 size={14} />, hint: "Drag over shapes to select them, then drag anywhere inside the frame to move them. Shift-click adds one. Drag a line's round ends to turn it." },
   { key: "node", label: "Circle", icon: <Circle size={14} />, hint: "Tap the canvas to add a node." },
   { key: "cell", label: "Square", icon: <Square size={14} />, hint: "Tap to add a cell. Cells dropped beside each other join into an array." },
   { key: "table", label: "Table", icon: <Table size={14} />, hint: "Tap to add a table for a matrix, a DP table or an array with indices." },
   { key: "text", label: "Text", icon: <Type size={14} />, hint: "Tap to add a label: a pointer like i, left or head, or a note." },
-  { key: "line", label: "Line", icon: <Spline size={14} />, hint: "Tap one shape, then another, to join them." },
+  { key: "line", label: "Line", icon: <Spline size={14} />, hint: "Tap two shapes to join them, or drag on empty space for a line of its own." },
 ];
 
 const MARK = COLORS.orange.stroke;
 const EDGE_PAD = 4;
+/** A tap on empty space with Line draws a flat line this long, to turn and stretch by its ends. */
+const LINE_LEN = 96;
+/** A drawn line shorter than this is a tap: the flat line stays. */
+const TAP_MOVE = 8;
+/** A free end within this many degrees of flat, upright or 45 degrees settles on it. */
+const ANGLE_SNAP = 6;
+
+/**
+ * Where a dragged line end goes: within ANGLE_SNAP of a multiple of 45 degrees from the other
+ * end it turns onto it (Shift: always), so straight lines are easy without a ruler.
+ */
+function settleAngle(p: Point, other: Point, always: boolean): Point {
+  const dx = p.x - other.x;
+  const dy = p.y - other.y;
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return p;
+  const angle = Math.atan2(dy, dx);
+  const step = Math.PI / 4;
+  const near = Math.round(angle / step) * step;
+  if (!always && Math.abs(angle - near) > (ANGLE_SNAP * Math.PI) / 180) return p;
+  return { x: other.x + Math.cos(near) * len, y: other.y + Math.sin(near) * len };
+}
 
 function readDraft(): Sketch {
   if (typeof window === "undefined") return EMPTY_SKETCH;
@@ -47,7 +71,7 @@ function readDraft(): Sketch {
 function fitInto(sketch: Sketch, width: number, height: number): Sketch {
   const box = bounds(sketch);
   if (!box || (box.x >= 0 && box.y >= 0 && box.x + box.w <= width && box.y + box.h <= height)) return sketch;
-  return moveShapes(sketch, sketch.shapes.map((s) => s.id), 16 - box.x, 16 - box.y);
+  return moveItems(sketch, [...sketch.shapes, ...sketch.edges].map((i) => i.id), 16 - box.x, 16 - box.y);
 }
 
 /** The move (dx, dy) cut short so `box` stays inside a canvas of the given size. */
@@ -94,6 +118,8 @@ export default function SketchDialog({
   const [newHead, setNewHead] = useState<ArrowHead>("none");
   const [snap, setSnap] = useState(false);
   const [area, setArea] = useState<Box | null>(null);
+  /** The shape a dragged line end would join if let go now. */
+  const [endTarget, setEndTarget] = useState<string | null>(null);
   const [canPaste, setCanPaste] = useState(hasClipboard);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -161,15 +187,15 @@ export default function SketchDialog({
 
   const duplicate = useCallback(() => {
     const part = copyItems(sketchRef.current, selRef.current.ids);
-    if (part.shapes.length) place(part, PASTE_STEP);
+    if (part.shapes.length || part.edges.length) place(part, PASTE_STEP);
   }, [place, sketchRef]);
 
   const nudge = useCallback((dx: number, dy: number) => {
-    const ids = shapeIds(sketchRef.current, selRef.current.ids);
+    const ids = movableIds(sketchRef.current, selRef.current.ids);
     if (!ids.length) return;
     const { w, h } = canvasSize();
     const d = keepInside(selectionBox(sketchRef.current, ids), dx, dy, w, h);
-    apply(moveShapes(sketchRef.current, ids, d.dx, d.dy));
+    apply(moveItems(sketchRef.current, ids, d.dx, d.dy));
   }, [apply, sketchRef]);
 
   const onCloseRef = useRef(onClose);
@@ -247,24 +273,42 @@ export default function SketchDialog({
     svgRef.current?.setPointerCapture(e.pointerId);
     setError("");
 
-    if ((e.target as Element).hasAttribute("data-scale")) {
-      const ids = shapeIds(current, selRef.current.ids);
+    const target = e.target as Element;
+    if (target.hasAttribute("data-scale")) {
+      const ids = movableIds(current, selRef.current.ids);
       const box = selectionBox(current, ids);
-      if (box) dragRef.current = { mode: "scale", base: current, ids, box, moved: false };
+      if (box && box.w + box.h > 0) dragRef.current = { mode: "scale", base: current, ids, box, moved: false };
+      return;
+    }
+    const endSide = target.getAttribute("data-end") as LineSide | null;
+    if (endSide && selRef.current.ids.length === 1) {
+      dragRef.current = { mode: "end", base: current, id: selRef.current.ids[0], side: endSide, moved: false, fresh: false };
       return;
     }
     // A press anywhere inside a selected group's frame (empty space, a line or a shape) moves the
     // whole group. Shift keeps adding or removing one item; outside the frame clears as before.
     if (tool === "select" && !e.shiftKey && insideGroup(current, selRef.current.ids, p.x, p.y, slack)) {
-      const ids = shapeIds(current, selRef.current.ids);
-      const anchor = current.shapes.find((s) => s.id === ids[0])!;
+      const ids = movableIds(current, selRef.current.ids);
+      const anchor = current.shapes.find((s) => ids.includes(s.id)) ?? p;
       dragRef.current = { mode: "move", base: current, ids, start: p, anchor, moved: false };
       return;
     }
     const hit = shapeAt(current, p.x, p.y, slack);
 
     if (tool === "line") {
-      if (!hit) { setPendingFrom(null); return; }
+      if (!hit && pendingFrom) { setPendingFrom(null); return; }
+      if (!hit) {
+        // Empty space: a line of its own. A tap leaves a flat line; a drag sets its other end.
+        const { w } = canvasSize();
+        const start = snap ? { x: snapToGrid(p.x), y: snapToGrid(p.y) } : p;
+        const endX = start.x + LINE_LEN <= w - EDGE_PAD ? start.x + LINE_LEN : start.x - LINE_LEN;
+        const { sketch: next, edge } = addLine(current, start, { x: endX, y: start.y }, newHead);
+        if (!edge) return;
+        apply(next);
+        setSelection(only(edge.id));
+        dragRef.current = { mode: "end", base: next, id: edge.id, side: "to", moved: false, fresh: true };
+        return;
+      }
       if (!pendingFrom) { setPendingFrom(hit.id); setSelection(only(hit.id)); return; }
       const { sketch: next, edge } = connect(current, pendingFrom, hit.id, newHead);
       setPendingFrom(null);
@@ -272,13 +316,19 @@ export default function SketchDialog({
       return;
     }
     if (hit) {
-      const ids = shapeIds(current, pick(hit, p, e.shiftKey));
+      const ids = movableIds(current, pick(hit, p, e.shiftKey));
       if (ids.includes(hit.id)) dragRef.current = { mode: "move", base: current, ids, start: p, anchor: hit, moved: false };
       return;
     }
     if (tool === "select") {
       const edge = edgeAt(current, p.x, p.y, slack ? 12 : 6);
-      if (edge) { setSelection(e.shiftKey ? toggle(selRef.current, edge.id) : only(edge.id)); return; }
+      if (edge && e.shiftKey) { setSelection(toggle(selRef.current, edge.id)); return; }
+      if (edge) {
+        // A line selects; one with a free end also moves when dragged (a group moves by its frame, above).
+        setSelection(only(edge.id));
+        if (movableIds(current, [edge.id]).length) dragRef.current = { mode: "move", base: current, ids: [edge.id], start: p, anchor: edgeEnds(current, edge)!.a, moved: false };
+        return;
+      }
       // Empty canvas: an area selection. It never adds a shape, whatever the drag.
       dragRef.current = { mode: "area", start: p, add: e.shiftKey ? selRef.current.ids : [] };
       if (!e.shiftKey) setSelection(NOTHING);
@@ -307,19 +357,20 @@ export default function SketchDialog({
       setSelection(many(Array.from(new Set([...drag.add, ...itemsInBox(sketchRef.current, box)]))));
       return;
     }
+    if (drag.mode === "end") { dragEnd(drag, p, e.shiftKey); return; }
     if (!drag.moved) { record(); drag.moved = true; }
     if (drag.mode === "scale") {
       const { box } = drag;
       // How far the corner is along the box's diagonal: 1 where it started.
       const k = ((p.x - box.x) * box.w + (p.y - box.y) * box.h) / (box.w * box.w + box.h * box.h);
-      apply(scaleShapes(drag.base, drag.ids, { x: box.x, y: box.y }, k), false);
+      apply(scaleItems(drag.base, drag.ids, { x: box.x, y: box.y }, k), false);
       return;
     }
     const { w, h } = canvasSize();
     let dx = p.x - drag.start.x;
     let dy = p.y - drag.start.y;
     const { anchor } = drag;
-    if (drag.ids.length === 1 && anchor.kind === "cell") {
+    if (drag.ids.length === 1 && "kind" in anchor && anchor.kind === "cell") {
       // A lone cell joins the array it is dropped beside.
       const at = snapCell(drag.base, anchor.x + dx, anchor.y + dy, cellSize(anchor), anchor.id);
       dx = at.x - anchor.x;
@@ -329,10 +380,44 @@ export default function SketchDialog({
       dy = snapToGrid(anchor.y + dy) - anchor.y;
     }
     const d = keepInside(selectionBox(drag.base, drag.ids), Math.round(dx), Math.round(dy), w, h);
-    apply(moveShapes(drag.base, drag.ids, d.dx, d.dy), false);
+    apply(moveItems(drag.base, drag.ids, d.dx, d.dy), false);
+  }
+
+  /** The shape a line end let go at `p` joins: any shape there but the one at the line's other end. */
+  function joinTarget(base: Sketch, id: string, side: LineSide, p: Point): string | null {
+    const edge = base.edges.find((x) => x.id === id);
+    const hit = shapeAt(base, p.x, p.y);
+    if (!edge || !hit) return null;
+    return hit.id === endOf(edge, side === "from" ? "to" : "from") ? null : hit.id;
+  }
+
+  /** Moves a line's end to the pointer: on the grid with snapping, settled on a straight angle near one. */
+  function dragEnd(drag: Extract<Drag, { mode: "end" }>, p: Point, shift: boolean) {
+    const edge = drag.base.edges.find((x) => x.id === drag.id);
+    if (!edge) return;
+    const otherEnd = endOf(edge, drag.side === "from" ? "to" : "from");
+    const otherShape = typeof otherEnd === "string" ? drag.base.shapes.find((s) => s.id === otherEnd) : undefined;
+    const other = otherShape ? centerOf(otherShape) : (otherEnd as Point | undefined);
+    if (!other) return;
+    // A fresh line follows only once the drag is longer than a tap.
+    if (drag.fresh && !drag.moved && Math.hypot(p.x - other.x, p.y - other.y) < TAP_MOVE) return;
+    if (!drag.moved) { if (!drag.fresh) record(); drag.moved = true; }
+    const { w, h } = canvasSize();
+    let q = snap ? { x: snapToGrid(p.x), y: snapToGrid(p.y) } : p;
+    q = settleAngle(q, other, shift);
+    q = { x: Math.min(Math.max(q.x, EDGE_PAD), w - EDGE_PAD), y: Math.min(Math.max(q.y, EDGE_PAD), h - EDGE_PAD) };
+    apply(setLineEnd(drag.base, drag.id, drag.side, q), false);
+    setEndTarget(joinTarget(drag.base, drag.id, drag.side, p));
   }
 
   function onPointerUp(e: ReactPointerEvent<SVGSVGElement>) {
+    const drag = dragRef.current;
+    if (drag?.mode === "end" && drag.moved) {
+      // Let go on a shape: the end joins it, and follows it from now on.
+      const join = joinTarget(drag.base, drag.id, drag.side, pointFrom(e));
+      if (join) apply(setLineEnd(sketchRef.current, drag.id, drag.side, join), false);
+    }
+    setEndTarget(null);
     dragRef.current = null;
     setArea(null);
     if (svgRef.current?.hasPointerCapture(e.pointerId)) svgRef.current.releasePointerCapture(e.pointerId);
@@ -363,10 +448,15 @@ export default function SketchDialog({
 
   const markup = useMemo(() => drawingMarkup(sketch, { placeholders: true }), [sketch]);
   const { shapes: selShapes, edges: selEdges, table, cell } = resolve(sketch, selection);
-  const groupBox = tool !== "line" && !area ? selectionBox(sketch, selShapes.map((s) => s.id)) : null;
+  const movable = movableIds(sketch, selection.ids);
+  const groupBox = tool !== "line" && !area ? selectionBox(sketch, movable) : null;
+  const scalable = movable.length > 1 || (selShapes.length === 1 && selShapes[0].kind !== "text");
+  /** One line selected: its two ends get round handles to turn, stretch or re-join it. */
+  const lineEnds = selEdges.length === 1 && selShapes.length === 0 && !area && (tool === "select" || tool === "line") ? edgeEnds(sketch, selEdges[0]) : null;
   const frame = groupBox ? groupFrame(sketch, selection.ids) : null;
   const pendingShape = pendingFrom ? sketch.shapes.find((s) => s.id === pendingFrom) ?? null : null;
-  const empty = sketch.shapes.length === 0;
+  const targetShape = endTarget ? sketch.shapes.find((s) => s.id === endTarget) ?? null : null;
+  const empty = sketch.shapes.length === 0 && sketch.edges.length === 0;
   const hint = tool === "line" && pendingFrom ? "Now tap the shape to join it to." : TOOLS.find((t) => t.key === tool)!.hint;
 
   return (
@@ -457,7 +547,18 @@ export default function SketchDialog({
               />
             )}
             {pendingShape && <Outline shape={pendingShape} solid />}
-            {groupBox && (selShapes.length > 1 || selShapes[0]?.kind !== "text") && (
+            {targetShape && <Outline shape={targetShape} solid />}
+            {lineEnds && (["from", "to"] as const).map((side) => {
+              const at = side === "from" ? lineEnds.a : lineEnds.b;
+              return (
+                <g key={side} className="cursor-move">
+                  {/* A wider invisible ring, so a finger finds the end. */}
+                  <circle data-end={side} cx={at.x} cy={at.y} r={14} fill="transparent" />
+                  <circle data-end={side} data-testid={`sketch-line-${side}`} cx={at.x} cy={at.y} r={5.5} fill="#FFFFFF" stroke={MARK} strokeWidth={1.75} />
+                </g>
+              );
+            })}
+            {groupBox && scalable && (
               <>
                 {frame && <rect x={frame.x} y={frame.y} width={frame.w} height={frame.h} rx={6} fill={MARK} fillOpacity={0} stroke={MARK} strokeOpacity={0.5} strokeWidth={1} pointerEvents={tool === "select" ? "all" : "none"} className="cursor-move" data-testid="sketch-group-frame" />}
                 <rect
@@ -473,7 +574,7 @@ export default function SketchDialog({
           </svg>
           {empty && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6 text-center text-[13px] text-ink-muted">
-              <p>Pick a shape and tap here. Join shapes with Line, and drag over them with Select to move them together.</p>
+              <p>Pick a shape and tap here. Line joins two shapes, or draws on its own on empty space. Drag over things with Select to move them together.</p>
             </div>
           )}
         </div>

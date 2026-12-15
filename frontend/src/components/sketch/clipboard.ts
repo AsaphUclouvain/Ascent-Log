@@ -12,7 +12,7 @@ let pastes = 0;
 
 export function copyToClipboard(sketch: Sketch, ids: string[]): boolean {
   const part = copyItems(sketch, ids);
-  if (part.shapes.length === 0) return false;
+  if (part.shapes.length === 0 && part.edges.length === 0) return false;
   copied = part;
   pastes = 0;
   return true;

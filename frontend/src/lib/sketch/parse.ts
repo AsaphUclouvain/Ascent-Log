@@ -2,7 +2,7 @@
 import {
   ARROW_HEADS, CELL, CELL_MAX, CELL_MIN, COLORS, EDGE_LABEL_MAX, EMPTY_SKETCH, LABEL_MAX, TABLE_MAX, TEXT_MAX, TEXT_MIN, TEXT_SIZE,
   clamp, clampRadius,
-  type ArrowHead, type ColorKey, type Sketch, type SketchEdge, type SketchShape,
+  type ArrowHead, type ColorKey, type LineSide, type Sketch, type SketchEdge, type SketchShape,
 } from "./model";
 
 export const SKETCH_DRAFT_KEY = "ascent.sketch.draft.v1";
@@ -61,12 +61,26 @@ function headOf(o: Raw): ArrowHead {
   return o.arrow === true ? "end" : "none";
 }
 
+/**
+ * One end of a stored line: a shape that is still there, or a point. Null when it is neither
+ * (the shape is gone, or the point is broken), which drops the line.
+ */
+function readEnd(o: Raw, side: LineSide, ids: Set<string>): Partial<SketchEdge> | null {
+  const shape = o[side];
+  if (typeof shape === "string") return ids.has(shape) ? { [side]: shape } : null;
+  const p = o[`${side}Point`] as Raw | undefined;
+  if (!p || typeof p !== "object" || !isNum(p.x) || !isNum(p.y)) return null;
+  return { [`${side}Point`]: { x: p.x, y: p.y } };
+}
+
 function readEdge(o: Raw, ids: Set<string>): SketchEdge | null {
-  if (typeof o.id !== "string" || typeof o.from !== "string" || typeof o.to !== "string") return null;
-  if (!ids.has(o.from) || !ids.has(o.to)) return null;
+  if (typeof o.id !== "string") return null;
+  const from = readEnd(o, "from", ids);
+  const to = readEnd(o, "to", ids);
+  if (!from || !to) return null;
   const label = str(o.label, EDGE_LABEL_MAX);
   return {
-    id: o.id, from: o.from, to: o.to, head: headOf(o),
+    id: o.id, ...from, ...to, head: headOf(o),
     ...(isColor(o.color) ? { color: o.color } : {}),
     ...(label ? { label } : {}),
     ...(o.dashed === true ? { dashed: true } : {}),

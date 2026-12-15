@@ -3,9 +3,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CELL, CELL_MIN, COLORS, COLOR_KEYS, EMPTY_SKETCH, GRID, INDEX_GAP, NODE_R, addCell, addNode, addTable, addText, appendCell, bounds,
-  clampRadius, colorItems, connect, copyItems, drawingMarkup, edgeAt, edgeEnds, exportSvg, GROUP_PAD, groupFrame, insideGroup, itemsInBox, minRadius, moveShapes,
-  parseSketch, pasteItems, removeItems, reorderShapes, resizeTable, scaleShapes, setTableCell, shapeAt, snapCell, snapToGrid,
-  tableCellAt, tintTableCell, updateEdges, updateShape, type Sketch,
+  clampRadius, colorItems, connect, copyItems, drawingMarkup, edgeAt, edgeEnds, exportSvg, GROUP_PAD, groupFrame, insideGroup, itemsInBox, minRadius, moveItems,
+  parseSketch, pasteItems, removeItems, reorderShapes, resizeTable, scaleItems, setTableCell, shapeAt, snapCell, snapToGrid,
+  tableCellAt, tintTableCell, updateEdges, updateShape, addLine, setLineEnd, movableIds, selectionBox, segmentTouchesBox,
+  type Sketch,
 } from "../src/lib/sketch";
 
 function cells(...xs: number[]): Sketch {
@@ -158,12 +159,12 @@ test("an area selection takes the shapes it touches and the lines between them",
 test("moving a group keeps relative positions, and lines follow", () => {
   const s = tree();
   const ids = s.shapes.map((x) => x.id);
-  const moved = moveShapes(s, ids, 30, -10);
+  const moved = moveItems(s, ids, 30, -10);
   moved.shapes.forEach((m, i) => { assert.equal(m.x, s.shapes[i].x + 30); assert.equal(m.y, s.shapes[i].y - 10); });
   const before = edgeEnds(s, s.edges[0])!;
   const after = edgeEnds(moved, moved.edges[0])!;
   assert.deepEqual(after.a, { x: before.a.x + 30, y: before.a.y - 10 });
-  assert.equal(moveShapes(s, ids, 0, 0), s);
+  assert.equal(moveItems(s, ids, 0, 0), s);
 });
 
 test("deleting a selection removes its shapes, their lines and selected lines", () => {
@@ -179,7 +180,7 @@ test("deleting a selection removes its shapes, their lines and selected lines", 
 test("scaling a group scales positions and sizes from the corner, within limits", () => {
   const s = { shapes: [...cells(100, 100 + CELL).shapes, ...addNode(EMPTY_SKETCH, 300, 122).sketch.shapes], edges: [] };
   const ids = s.shapes.map((x) => x.id);
-  const big = scaleShapes(s, ids, { x: 100, y: 100 }, 2);
+  const big = scaleItems(s, ids, { x: 100, y: 100 }, 2);
   const [c0, c1, n] = big.shapes;
   assert.ok(c0.kind === "cell" && c1.kind === "cell" && n.kind === "node");
   assert.equal(c0.size, CELL * 2);
@@ -187,7 +188,7 @@ test("scaling a group scales positions and sizes from the corner, within limits"
   assert.equal(c1.x, c0.x + CELL * 2);
   assert.equal(n.x, 500);
   assert.equal(n.r, NODE_R * 2);
-  const tiny = scaleShapes(s, ids, { x: 100, y: 100 }, 0.01).shapes;
+  const tiny = scaleItems(s, ids, { x: 100, y: 100 }, 0.01).shapes;
   assert.ok(tiny[0].kind === "cell" && tiny[0].size === CELL_MIN);
   assert.ok(tiny[2].kind === "node" && tiny[2].r === 14);
 });
@@ -355,9 +356,133 @@ test("moving a grabbed group moves each shape once and its lines follow", () => 
   const s = tree();
   const ids = itemsInBox(s, { x: 0, y: 0, w: 400, h: 300 });
   const shapes = s.shapes.filter((x) => ids.includes(x.id)).map((x) => x.id);
-  const moved = moveShapes(s, shapes, 30, -10);
+  const moved = moveItems(s, shapes, 30, -10);
   s.shapes.forEach((x, i) => { assert.equal(moved.shapes[i].x, x.x + 30); assert.equal(moved.shapes[i].y, x.y - 10); });
   assert.deepEqual(moved.edges, s.edges);
   const before = edgeEnds(s, s.edges[0])!, after = edgeEnds(moved, moved.edges[0])!;
   assert.equal(after.a.x - before.a.x, 30);
+});
+
+// ---------- free lines (D90) ----------
+
+const node = (s: Sketch, x: number, y: number) => addNode(s, x, y).sketch;
+
+function free(): Sketch {
+  const { sketch } = addLine(EMPTY_SKETCH, { x: 100, y: 100 }, { x: 200, y: 100 }, "end");
+  return sketch;
+}
+
+test("a line can stand alone: two points, no shapes, drawn and exported", () => {
+  const s = free();
+  assert.equal(s.shapes.length, 0);
+  const e = s.edges[0];
+  assert.deepEqual([e.from, e.to, e.fromPoint, e.toPoint], [undefined, undefined, { x: 100, y: 100 }, { x: 200, y: 100 }]);
+  assert.deepEqual(edgeEnds(s, e), { a: { x: 100, y: 100 }, b: { x: 200, y: 100 } });
+  assert.match(drawingMarkup(s), /<line|<path/);
+  assert.match(exportSvg(s)!.svg, /marker/);
+  // The arrowhead's reach is inside the drawing's box.
+  const b = bounds(s)!;
+  assert.ok(b.x <= 94 && b.x + b.w >= 206);
+});
+
+test("a line of no length is not added", () => {
+  assert.equal(addLine(EMPTY_SKETCH, { x: 5, y: 5 }, { x: 5, y: 5 }).edge, null);
+});
+
+test("a free end can point at a shape, and follows it when the shape moves", () => {
+  const n = node(EMPTY_SKETCH, 300, 100);
+  const id = n.shapes[0].id;
+  const { sketch, edge } = addLine(n, { x: 100, y: 100 }, id, "end");
+  assert.deepEqual(edgeEnds(sketch, edge!), { a: { x: 100, y: 100 }, b: { x: 300 - NODE_R, y: 100 } });
+  const moved = moveItems(sketch, [id], 0, 50);
+  assert.deepEqual(moved.edges[0].fromPoint, { x: 100, y: 100 });
+  assert.ok(edgeEnds(moved, moved.edges[0])!.b.y > 100);
+});
+
+test("two shapes still join the old way, with from and to", () => {
+  const s = node(node(EMPTY_SKETCH, 100, 100), 300, 100);
+  const { edge } = addLine(s, s.shapes[0].id, s.shapes[1].id);
+  assert.deepEqual([edge!.from, edge!.to, edge!.fromPoint], [s.shapes[0].id, s.shapes[1].id, undefined]);
+});
+
+test("an end turns to any direction, joins a shape, and never joins the shape at its other end", () => {
+  let s = free();
+  const id = s.edges[0].id;
+  s = setLineEnd(s, id, "to", { x: 100, y: 250 });
+  assert.deepEqual(s.edges[0].toPoint, { x: 100, y: 250 });
+  s = node(s, 400, 400);
+  const shape = s.shapes[0].id;
+  s = setLineEnd(s, id, "to", shape);
+  assert.deepEqual([s.edges[0].to, s.edges[0].toPoint], [shape, undefined]);
+  assert.equal(setLineEnd(s, id, "from", shape), s);
+  // Back to a point.
+  s = setLineEnd(s, id, "to", { x: 10, y: 10 });
+  assert.deepEqual([s.edges[0].to, s.edges[0].toPoint], [undefined, { x: 10, y: 10 }]);
+});
+
+test("a free line moves and scales with the selection; an attached line does not move on its own", () => {
+  const s = free();
+  const id = s.edges[0].id;
+  assert.deepEqual(movableIds(s, [id]), [id]);
+  const m = moveItems(s, [id], 10, -20);
+  assert.deepEqual([m.edges[0].fromPoint, m.edges[0].toPoint], [{ x: 110, y: 80 }, { x: 210, y: 80 }]);
+  const k = scaleItems(s, [id], { x: 100, y: 100 }, 2);
+  assert.deepEqual(k.edges[0].toPoint, { x: 300, y: 100 });
+  assert.deepEqual(selectionBox(s, [id]), { x: 100, y: 100, w: 100, h: 0 });
+  const joined = node(node(EMPTY_SKETCH, 100, 100), 300, 100);
+  const c = connect(joined, joined.shapes[0].id, joined.shapes[1].id);
+  assert.deepEqual(movableIds(c.sketch, [c.edge!.id]), []);
+});
+
+test("an area drag takes a free line it crosses, and leaves one it misses", () => {
+  const s = free();
+  assert.deepEqual(itemsInBox(s, { x: 140, y: 80, w: 20, h: 40 }), [s.edges[0].id]);
+  assert.deepEqual(itemsInBox(s, { x: 140, y: 120, w: 20, h: 40 }), []);
+  assert.ok(segmentTouchesBox({ x: 0, y: 0 }, { x: 100, y: 100 }, { x: 40, y: 40, w: 5, h: 5 }));
+  assert.ok(!segmentTouchesBox({ x: 0, y: 0 }, { x: 100, y: 100 }, { x: 60, y: 0, w: 5, h: 5 }));
+});
+
+test("copy and paste: a free line copies alone; a connector copied without its shapes becomes free", () => {
+  const s = free();
+  const part = copyItems(s, [s.edges[0].id]);
+  const { sketch, ids } = pasteItems(s, part, 16, 16);
+  assert.equal(sketch.edges.length, 2);
+  assert.deepEqual(sketch.edges[1].fromPoint, { x: 116, y: 116 });
+  assert.deepEqual(ids, [sketch.edges[1].id]);
+  const joined = node(node(EMPTY_SKETCH, 100, 100), 300, 100);
+  const c = connect(joined, joined.shapes[0].id, joined.shapes[1].id);
+  const lone = copyItems(c.sketch, [c.edge!.id]);
+  assert.deepEqual([lone.edges[0].from, lone.edges[0].fromPoint], [undefined, { x: 100 + NODE_R, y: 100 }]);
+  // A whole tree still copies with its lines as they are.
+  const tree = copyItems(c.sketch, joined.shapes.map((x) => x.id));
+  assert.equal(tree.edges[0].from, joined.shapes[0].id);
+});
+
+test("deleting the shape a mixed line points at removes the line; deleting a free line removes it", () => {
+  const n = node(EMPTY_SKETCH, 300, 100);
+  const { sketch } = addLine(n, { x: 100, y: 100 }, n.shapes[0].id);
+  assert.equal(removeItems(sketch, [n.shapes[0].id]).edges.length, 0);
+  const s = free();
+  assert.equal(removeItems(s, [s.edges[0].id]).edges.length, 0);
+});
+
+test("stored free lines read back; broken ends and old two-shape lines are handled", () => {
+  const s = node(free(), 300, 300);
+  const mixed = addLine(s, { x: 0, y: 0 }, s.shapes[0].id).sketch;
+  assert.deepEqual(parseSketch(JSON.stringify(mixed)), mixed);
+  const broken = { shapes: [], edges: [{ id: "e1", fromPoint: { x: 1, y: "a" }, toPoint: { x: 5, y: 5 }, head: "none" }] };
+  assert.equal(parseSketch(JSON.stringify(broken))!.edges.length, 0);
+  const old = { shapes: [{ id: "n1", kind: "node", x: 1, y: 1, r: 24, label: "" }, { id: "n2", kind: "node", x: 200, y: 1, r: 24, label: "" }],
+    edges: [{ id: "e1", from: "n1", to: "n2", head: "end" }] };
+  const read = parseSketch(JSON.stringify(old))!;
+  assert.deepEqual([read.edges[0].from, read.edges[0].to], ["n1", "n2"]);
+});
+
+test("a free line in a group: the frame wraps it, and a lone free line draws no frame", () => {
+  const s = node(free(), 300, 300);
+  const ids = [s.shapes[0].id, s.edges[0].id];
+  const f = groupFrame(s, ids)!;
+  assert.equal(f.x, 100 - GROUP_PAD);
+  assert.ok(insideGroup(s, ids, 150, 100));
+  assert.equal(groupFrame(s, [s.edges[0].id]), null);
 });

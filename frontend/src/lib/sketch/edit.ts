@@ -4,8 +4,8 @@
  */
 import {
   CELL, CELL_MAX, CELL_MIN, GRID, LABEL_MAX, NODE_R, TABLE_MAX, TEXT_MAX, TEXT_MIN, TEXT_SIZE,
-  boxOf, cellSize, clamp, clampRadius, newId, unionBox,
-  type ArrowHead, type Box, type ColorKey, type Sketch, type SketchCell, type SketchEdge, type SketchNode,
+  boxOf, cellSize, clamp, clampRadius, edgeEnds, endOf, hasFreeEnd, newId, pointBox, unionBox,
+  type ArrowHead, type Box, type ColorKey, type LineEnd, type LineSide, type Point, type Sketch, type SketchCell, type SketchEdge, type SketchNode,
   type SketchShape, type SketchTable, type SketchText,
 } from "./model";
 
@@ -118,6 +118,46 @@ export function connect(sketch: Sketch, from: string, to: string, head: ArrowHea
   return { sketch: { ...sketch, edges: [...sketch.edges, edge] }, edge };
 }
 
+/** The edge fields for one end: a shape id goes in `from`/`to`, a point in `fromPoint`/`toPoint`. */
+function endFields(side: LineSide, end: LineEnd): Partial<SketchEdge> {
+  if (typeof end === "string") return side === "from" ? { from: end } : { to: end };
+  const p = { x: Math.round(end.x), y: Math.round(end.y) };
+  return side === "from" ? { fromPoint: p } : { toPoint: p };
+}
+
+/** The edge with one end replaced, the old end's field on that side dropped. */
+function withEnd(edge: SketchEdge, side: LineSide, end: LineEnd): SketchEdge {
+  const next = { ...edge };
+  delete next[side];
+  delete next[`${side}Point`];
+  return { ...next, ...endFields(side, end) };
+}
+
+/**
+ * Adds a line between any two ends: two shapes join as with `connect` (its rules apply), and an
+ * end on empty canvas is a free point, so a line can stand alone or point at a shape.
+ */
+export function addLine(sketch: Sketch, from: LineEnd, to: LineEnd, head: ArrowHead = "none"): { sketch: Sketch; edge: SketchEdge | null } {
+  if (typeof from === "string" && typeof to === "string") return connect(sketch, from, to, head);
+  const edge = { id: newId("e"), ...endFields("from", from), ...endFields("to", to), head } as SketchEdge;
+  if (!edgeEnds(sketch, edge)) return { sketch, edge: null };
+  return { sketch: { ...sketch, edges: [...sketch.edges, edge] }, edge };
+}
+
+/**
+ * Moves one end of a line to a point or onto a shape. Left as it was when the result would not
+ * show (both ends on one shape, or no length).
+ */
+export function setLineEnd(sketch: Sketch, id: string, side: LineSide, end: LineEnd): Sketch {
+  const edge = sketch.edges.find((e) => e.id === id);
+  if (!edge) return sketch;
+  const other = endOf(edge, side === "from" ? "to" : "from");
+  if (typeof end === "string" && end === other) return sketch;
+  const next = withEnd(edge, side, end);
+  if (!edgeEnds(sketch, next)) return sketch;
+  return { ...sketch, edges: sketch.edges.map((e) => (e.id === id ? next : e)) };
+}
+
 // ---------- array cells ----------
 
 function cellAt(sketch: Sketch, x: number, y: number, except?: Set<string>): SketchCell | undefined {
@@ -199,34 +239,43 @@ export function removeItems(sketch: Sketch, ids: string[]): Sketch {
   const set = new Set(ids);
   return {
     shapes: sketch.shapes.filter((s) => !set.has(s.id)),
-    edges: sketch.edges.filter((e) => !set.has(e.id) && !set.has(e.from) && !set.has(e.to)),
+    edges: sketch.edges.filter((e) => !set.has(e.id) && !(e.from && set.has(e.from)) && !(e.to && set.has(e.to))),
   };
 }
 
-export function shapeIds(sketch: Sketch, ids: string[]): string[] {
+/** The selected items a move or a scale changes: shapes, and lines with a free end. */
+export function movableIds(sketch: Sketch, ids: string[]): string[] {
   const set = new Set(ids);
-  return sketch.shapes.filter((s) => set.has(s.id)).map((s) => s.id);
+  return [
+    ...sketch.shapes.filter((s) => set.has(s.id)).map((s) => s.id),
+    ...sketch.edges.filter((e) => set.has(e.id) && hasFreeEnd(e)).map((e) => e.id),
+  ];
 }
 
-/** The box around the selected shapes, or around the shapes at the ends of selected lines. */
+/** The box around what moving `ids` moves: the selected shapes and the free ends of selected lines. */
 export function selectionBox(sketch: Sketch, ids: string[]): Box | null {
   const set = new Set(ids);
-  for (const e of sketch.edges) if (set.has(e.id)) { set.add(e.from); set.add(e.to); }
-  return unionBox(sketch.shapes.filter((s) => set.has(s.id)).map(boxOf));
+  const boxes = sketch.shapes.filter((s) => set.has(s.id)).map(boxOf);
+  for (const e of sketch.edges) {
+    if (!set.has(e.id)) continue;
+    if (e.fromPoint) boxes.push(pointBox(e.fromPoint));
+    if (e.toPoint) boxes.push(pointBox(e.toPoint));
+  }
+  return unionBox(boxes);
 }
 
 /** How far the frame around a selected group sits outside the shapes. */
 export const GROUP_PAD = 8;
 
 /**
- * The frame drawn around a selection of two or more shapes, or null for less. Pressing anywhere
- * inside it (empty space, a line, any shape) grabs the whole group; the dialog draws and
- * hit-tests this same box.
+ * The frame drawn around a selection of two or more things that move (shapes, free lines), or
+ * null for less. Pressing anywhere inside it (empty space, a line, any shape) grabs the whole
+ * group; the dialog draws and hit-tests this same box.
  */
 export function groupFrame(sketch: Sketch, ids: string[]): Box | null {
-  const shapes = shapeIds(sketch, ids);
-  if (shapes.length < 2) return null;
-  const b = selectionBox(sketch, shapes);
+  const items = movableIds(sketch, ids);
+  if (items.length < 2) return null;
+  const b = selectionBox(sketch, items);
   return b && { x: b.x - GROUP_PAD, y: b.y - GROUP_PAD, w: b.w + GROUP_PAD * 2, h: b.h + GROUP_PAD * 2 };
 }
 
@@ -236,13 +285,27 @@ export function insideGroup(sketch: Sketch, ids: string[], x: number, y: number,
   return !!f && x >= f.x - slack && x <= f.x + f.w + slack && y >= f.y - slack && y <= f.y + f.h + slack;
 }
 
-/** Moves shapes by (dx, dy). Lines follow on their own: they join shapes, not points. */
-export function moveShapes(sketch: Sketch, ids: string[], dx: number, dy: number): Sketch {
+/** A point changed by `f`, rounded to whole pixels. */
+const mapPoint = (p: Point, f: (v: number, axis: "x" | "y") => number): Point => ({ x: Math.round(f(p.x, "x")), y: Math.round(f(p.y, "y")) });
+
+/** A line with its free ends changed by `f`; ends on shapes follow their shapes on their own. */
+const mapEnds = (e: SketchEdge, f: (v: number, axis: "x" | "y") => number): SketchEdge => ({
+  ...e,
+  ...(e.fromPoint ? { fromPoint: mapPoint(e.fromPoint, f) } : {}),
+  ...(e.toPoint ? { toPoint: mapPoint(e.toPoint, f) } : {}),
+});
+
+/** The selected lines' free ends changed by `f`. */
+const mapFreeEnds = (sketch: Sketch, set: Set<string>, f: (v: number, axis: "x" | "y") => number): SketchEdge[] =>
+  sketch.edges.map((e) => (set.has(e.id) && hasFreeEnd(e) ? mapEnds(e, f) : e));
+
+/** Moves shapes and the free ends of selected lines by (dx, dy). Ends on shapes follow the shapes. */
+export function moveItems(sketch: Sketch, ids: string[], dx: number, dy: number): Sketch {
   const set = new Set(ids);
   if (dx === 0 && dy === 0) return sketch;
   return {
-    ...sketch,
     shapes: sketch.shapes.map((s) => (set.has(s.id) ? { ...s, x: s.x + dx, y: s.y + dy } : s)),
+    edges: mapFreeEnds(sketch, set, (v, axis) => v + (axis === "x" ? dx : dy)),
   };
 }
 
@@ -253,13 +316,14 @@ export const SCALE_MAX = 4;
 /**
  * Scales shapes by `k` around `origin`: positions and sizes both, so a tree keeps its shape and
  * an array stays joined. Sizes stop at their limits (a node never gets too small for its label).
+ * The free ends of selected lines scale with them.
  */
-export function scaleShapes(sketch: Sketch, ids: string[], origin: { x: number; y: number }, k: number): Sketch {
+export function scaleItems(sketch: Sketch, ids: string[], origin: { x: number; y: number }, k: number): Sketch {
   const set = new Set(ids);
   k = clamp(k, SCALE_MIN, SCALE_MAX);
   const at = (v: number, o: number) => Math.round(o + (v - o) * k);
   return {
-    ...sketch,
+    edges: mapFreeEnds(sketch, set, (v, axis) => origin[axis] + (v - origin[axis]) * k),
     shapes: sketch.shapes.map((s) => {
       if (!set.has(s.id)) return s;
       switch (s.kind) {
@@ -285,14 +349,27 @@ export function reorderShapes(sketch: Sketch, ids: string[], to: "front" | "back
 }
 
 /**
- * The part of a sketch to copy: the chosen shapes, and the lines between them (chosen or
- * not, so a copied tree keeps its lines). A line whose ends aren't both copied is left out.
+ * The part of a sketch to copy: the chosen shapes, the lines between them (chosen or not, so a
+ * copied tree keeps its lines), and every chosen line. A chosen line's end on a shape that is
+ * not copied becomes a free end where it was drawn, so a line copied alone stays a line.
  */
 export function copyItems(sketch: Sketch, ids: string[]): Sketch {
   const set = new Set(ids);
   const shapes = sketch.shapes.filter((s) => set.has(s.id));
   const kept = new Set(shapes.map((s) => s.id));
-  return { shapes, edges: sketch.edges.filter((e) => kept.has(e.from) && kept.has(e.to)) };
+  const keptEnd = (id: string | undefined) => id === undefined || kept.has(id);
+  const edges: SketchEdge[] = [];
+  for (const e of sketch.edges) {
+    if (keptEnd(e.from) && keptEnd(e.to) && (set.has(e.id) || !hasFreeEnd(e))) { edges.push(e); continue; }
+    if (!set.has(e.id)) continue;
+    const ends = edgeEnds(sketch, e);
+    if (!ends) continue;
+    let out = e;
+    if (!keptEnd(e.from)) out = withEnd(out, "from", ends.a);
+    if (!keptEnd(e.to)) out = withEnd(out, "to", ends.b);
+    edges.push(out);
+  }
+  return { shapes, edges };
 }
 
 /** Adds a copied part, moved by (dx, dy), with new ids; returns the new items' ids to select. */
@@ -303,9 +380,14 @@ export function pasteItems(sketch: Sketch, part: Sketch, dx: number, dy: number)
     ids.set(s.id, id);
     return { ...s, id, x: s.x + dx, y: s.y + dy };
   });
+  const endIn = (id: string | undefined) => id === undefined || ids.has(id);
   const edges = part.edges
-    .filter((e) => ids.has(e.from) && ids.has(e.to))
-    .map((e) => ({ ...e, id: newId("e"), from: ids.get(e.from)!, to: ids.get(e.to)! }));
+    .filter((e) => endIn(e.from) && endIn(e.to))
+    .map((e) => ({
+      ...mapEnds(e, (v, axis) => v + (axis === "x" ? dx : dy)), id: newId("e"),
+      ...(e.from !== undefined ? { from: ids.get(e.from)! } : {}),
+      ...(e.to !== undefined ? { to: ids.get(e.to)! } : {}),
+    }));
   return {
     sketch: { shapes: [...sketch.shapes, ...shapes], edges: [...sketch.edges, ...edges] },
     ids: [...shapes.map((s) => s.id), ...edges.map((e) => e.id)],
