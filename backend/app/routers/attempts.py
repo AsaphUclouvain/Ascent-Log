@@ -5,6 +5,7 @@ from datetime import date, timedelta, datetime, timezone
 from ..core.dependencies import get_db
 from ..core.auth import get_current_user
 from ..services.mastery import compute_mastery, clean_streak
+from ..services.code_links import CodeLinkError, reanchor_links, validate_links
 from ..core.mastery_config import (
     MAX_CLEAN_INTERVAL_DAYS,
     MAX_STREAK_MULTIPLIER,
@@ -160,6 +161,14 @@ def _deduplicate_active_for_problem(db: Session, problem_id: int, new_attempt_id
         db.flush()
 
 
+def _checked_links(links, notes, code) -> List[dict]:
+    """Walkthrough links checked against the explanation and code they point into (422 if not)."""
+    try:
+        return validate_links(links or [], notes, code)
+    except CodeLinkError as e:
+        raise HTTPException(422, str(e))
+
+
 def _owned_attempt(db: Session, attempt_id: int, user) -> Optional[models.Attempt]:
     return (
         db.query(models.Attempt)
@@ -254,6 +263,7 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
         raise HTTPException(404, "Problem not found")
 
     data = payload.model_dump()
+    data["code_links"] = _checked_links(payload.code_links, payload.optimized_approach_notes, payload.code_submission)
     # Extract attempted_at if client provided it (optional, for backfill/testing)
     attempted_at_override = data.pop("attempted_at", None)
     client_date = data.pop("client_date", None)
@@ -364,10 +374,15 @@ def update_attempt(attempt_id: int, payload: schemas.AttemptUpdate, db: Session 
     obj = _owned_attempt(db, attempt_id, user)
     if not obj:
         raise HTTPException(404, "Attempt not found")
-    for k, v in payload.model_dump(exclude_unset=True).items():
-        if k == "thinking_log" and v is not None:
-            v = [e.model_dump() if hasattr(e, 'model_dump') else e for e in v]
+    changes = payload.model_dump(exclude_unset=True)
+    links = changes.pop("code_links", None)
+    for k, v in changes.items():
         setattr(obj, k, v)
+    if "code_links" in payload.model_fields_set:
+        obj.code_links = _checked_links(links, obj.optimized_approach_notes, obj.code_submission)
+    elif obj.code_links and ({"optimized_approach_notes", "code_submission"} & changes.keys()):
+        # The text under the links changed: keep each link on its words, or drop it.
+        obj.code_links = reanchor_links(obj.code_links, obj.optimized_approach_notes, obj.code_submission)
     db.commit()
     db.refresh(obj)
     return obj

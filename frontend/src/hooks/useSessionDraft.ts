@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { CodeLink } from "@/lib/codeLinks";
 
 /** The session tab: "all" or a group slug ("neetcode-150", "blind-75", ...). Never a source. */
 export type SessionMode = string;
@@ -23,6 +24,8 @@ export interface SessionDraft {
   brute: string;
   optimized: string;
   code: string;
+  /** Walkthrough links from `optimized` spans to `code` lines; sent with the attempt. */
+  codeLinks: CodeLink[];
   tier: number;
   outcome: SessionOutcome;
   debugCount: number;
@@ -48,6 +51,7 @@ export const DEFAULT_DRAFT: SessionDraft = {
   brute: "",
   optimized: "",
   code: "",
+  codeLinks: [],
   tier: 0,
   outcome: "solved",
   debugCount: 0,
@@ -158,7 +162,7 @@ function writeDraft(draft: SessionDraft) {
  *  - debounced save (400ms) on any field change
  *  - a 2s floor while a timer is running, so a crash mid-solve costs at
  *    most a couple of seconds instead of waiting on the debounce
- *  - flushes synchronously on tab close
+ *  - flushes synchronously on tab close and when the page unmounts
  *
  * Everything the old Session component did by hand (four `useEffect`s,
  * five different field lists kept in sync by copy-paste) collapses into
@@ -208,15 +212,22 @@ export function useSessionDraft(urlOverrides?: DraftUrlOverrides) {
   }, [hydrated, draft.phase]);
 
   useEffect(() => {
+    if (!hydrated) return;
     const flush = () => writeDraft(draftRef.current);
     window.addEventListener("beforeunload", flush);
-    return () => window.removeEventListener("beforeunload", flush);
-  }, []);
+    return () => {
+      window.removeEventListener("beforeunload", flush);
+      // Leaving for another page in the app (the walkthrough and back) unmounts
+      // this hook before the debounced save runs: save now so nothing is lost.
+      flush();
+    };
+  }, [hydrated]);
 
   const clearDraft = useCallback(() => {
     try {
       window.localStorage.removeItem(DRAFT_KEY);
     } catch {}
+    draftRef.current = DEFAULT_DRAFT; // so a flush before the next render can't write the old draft back
     setDraft(DEFAULT_DRAFT);
   }, []);
 

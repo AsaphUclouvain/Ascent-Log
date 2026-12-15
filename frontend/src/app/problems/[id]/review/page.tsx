@@ -13,6 +13,8 @@ import Markdown from "@/components/markdown/Markdown";
 import { Bone, BoneText, Loading } from "@/components/ui/Skeleton";
 import CodeBlock from "@/components/markdown/CodeBlock";
 import { sourceLink } from "@/lib/sources";
+import type { Attempt } from "@/lib/api";
+import { Link2 } from "lucide-react";
 
 function formatSeconds(s?: number | null) {
   if (s == null) return "—";
@@ -25,6 +27,31 @@ function formatSeconds(s?: number | null) {
 function retryHint(dueIso: string) {
   const n = daysUntil(dueIso);
   return `Opens ${longDate(dueIso)} · ${n === 1 ? "tomorrow" : `in ${n} days`}`;
+}
+
+/** Opens the attempt's walkthrough: its optimized explanation and code side by side, linked. */
+function WalkthroughLink({ problemId, attempt, className = "" }: { problemId: number; attempt: Attempt; className?: string }) {
+  const ready = !!attempt.optimized_approach_notes?.trim() && !!attempt.code_submission?.trim();
+  const count = attempt.code_links?.length ?? 0;
+  const label = <><Link2 size={13} aria-hidden /> Walkthrough{count > 0 ? ` · ${count}` : ""}</>;
+  const cls = `inline-flex shrink-0 items-center gap-1.5 rounded-md border px-2 py-1 text-[12px] font-medium ${className}`;
+  if (!ready) {
+    return (
+      <span className={`${cls} cursor-not-allowed border-line text-ink-muted/60`} title="This attempt needs an optimized explanation and code">
+        {label}
+      </span>
+    );
+  }
+  return (
+    <Link
+      href={`/problems/${problemId}/walkthrough?attempt_id=${attempt.id}`}
+      data-testid="open-walkthrough"
+      title={count ? "Review the explanation linked to the code" : "Link the optimized explanation to the code"}
+      className={`${cls} border-line-strong bg-white text-ink-muted hover:border-accent hover:text-accent`}
+    >
+      {label}
+    </Link>
+  );
 }
 
 function formatDate(d?: string | null) {
@@ -273,12 +300,15 @@ export default function ReviewPage() {
           <div className={TAB_BAR} role="tablist">
             {tabBtn("approach", "Approach")}
             {tabBtn("code", "Code")}
+            {hasAttempt && (
+              <WalkthroughLink problemId={problem.id} attempt={attempt!} className="ml-auto" />
+            )}
             {selectorIds.length > 1 && (
               <select
                 value={selectedAttemptId ?? attempt?.id ?? selectorIds[0]}
                 onChange={(e) => setSelectedAttemptId(e.target.value ? Number(e.target.value) : null)}
                 aria-label="Attempt"
-                className="ml-auto rounded-md border border-line-strong bg-white px-2 py-1 text-[12px]"
+                className="ml-2 rounded-md border border-line-strong bg-white px-2 py-1 text-[12px]"
               >
                 {selectorIds.map((id, idx) => (
                   <option key={id} value={id}>Attempt #{selectorIds.length - idx}{idx === 0 ? " (latest)" : ""}</option>

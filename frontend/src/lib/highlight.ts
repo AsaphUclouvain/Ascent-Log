@@ -161,3 +161,32 @@ export function codeBlockHtml(code: string, language?: string | null, options: {
     `</div>`
   );
 }
+
+/**
+ * Highlighted HTML for each line of `code`, for views that place lines one by
+ * one (the walkthrough). The whole code is highlighted at once, so tokens that
+ * span lines keep their colour; a span still open at a line break is closed
+ * there and opened again on the next line.
+ */
+export function highlightLines(code: string, language?: string | null): { lines: string[]; language: string | null } {
+  const { html, language: used } = highlightCode(code, language);
+  const lines: string[] = [];
+  const open: string[] = [];
+  let line = "";
+  for (const part of html.split(/(<span[^>]*>|<\/span>|\n)/)) {
+    if (part === "\n") {
+      lines.push(line + "</span>".repeat(open.length));
+      line = open.join("");
+    } else if (part.startsWith("<span")) {
+      open.push(part);
+      line += part;
+    } else if (part === "</span>") {
+      open.pop();
+      line += part;
+    } else {
+      line += part;
+    }
+  }
+  lines.push(line);
+  return { lines, language: used };
+}

@@ -354,3 +354,55 @@ pre .inline-code { background: none; border: 0; padding: 0; color: inherit; }
 @keyframes timer-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
 .timer-blink { animation: timer-blink 1s steps(2, jump-none) infinite; }
 @media (prefers-reduced-motion: reduce) { .timer-blink { animation: none; text-decoration: underline; } }
+
+/* Walkthrough: the optimized explanation and its code side by side, linked.
+   Each pane scrolls on its own: side by side on desktop, stacked on smaller
+   screens with both kept on screen. */
+.walkthrough__pane { height: clamp(260px, calc(100vh - 260px), 900px); }
+@media (max-width: 1023px) {
+  .walkthrough__pane { height: auto; max-height: 40vh; min-height: 160px; }
+}
+.walkthrough__code { background: #1E1E1C; }
+.walkthrough__code .hljs { color: #E6E6DC; background: none; }
+.walkthrough__line {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.75;
+  transition: background-color 120ms ease;
+}
+.walkthrough__line[role="button"]:hover { background: rgba(255, 255, 255, 0.05); }
+.walkthrough__line:focus-visible { outline: 2px solid #8DC4E8; outline-offset: -2px; }
+.walkthrough__line--lit, .walkthrough__line--lit[role="button"]:hover { background: rgba(46, 160, 67, 0.32); }
+.walkthrough__line--lit .walkthrough__gutter { color: #B7F0C3; background: #2B5F35; }
+.walkthrough__line--picked, .walkthrough__line--picked[role="button"]:hover { background: rgba(232, 89, 12, 0.3); }
+.walkthrough__line--picked .walkthrough__gutter { color: #FFD2B8; background: #6E3618; }
+.walkthrough__gutter {
+  position: sticky;
+  left: 0;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  width: 3.4rem;
+  padding-right: 0.75rem;
+  color: #6E6E64;
+  background: #1E1E1C;
+  user-select: none;
+}
+.walkthrough__dot { width: 6px; height: 6px; border-radius: 999px; }
+.walkthrough__dot--on { background: #5FBF73; }
+.walkthrough__src { padding-right: 1rem; white-space: pre; tab-size: 4; background: none; font: inherit; }
+.walkthrough__span { cursor: pointer; transition: background-color 120ms ease, box-shadow 120ms ease; }
+.walkthrough__span:focus-visible { outline: 2px solid #0969DA; outline-offset: 1px; }
+.walkthrough__span--linked {
+  background: #FFF3E8;
+  text-decoration: underline;
+  text-decoration-color: rgba(232, 89, 12, 0.55);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+.walkthrough__span--linked:hover { background: #FFE6D2; }
+.walkthrough__span--lit { background: #CDEFD6; box-shadow: 0 0 0 2px #CDEFD6; color: #0F3D1D; }
+.walkthrough__span--editing, .walkthrough__span--pending { background: #FFD9BF; box-shadow: 0 0 0 2px #FFD9BF; }
+.walkthrough__span--pending { cursor: text; }

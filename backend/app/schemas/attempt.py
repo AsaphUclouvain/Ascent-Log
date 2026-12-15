@@ -2,9 +2,10 @@ from datetime import date, datetime
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from ..core.mastery_config import WRONG_TRIES_CAP
+from ..services.code_links import MAX_LINES_PER_LINK, MAX_LINKS
 from .problem import Mode, ProblemOut
 
 
@@ -17,6 +18,15 @@ class Outcome(str, Enum):
 class ThinkingEntry(BaseModel):
     timestamp: str
     note: str
+
+
+class CodeLink(BaseModel):
+    """One walkthrough link: optimized_approach_notes[start:end] (whose text is
+    `quote`) explains these code lines (1-based). Rules: services/code_links.py."""
+    start: int = Field(..., ge=0)
+    end: int = Field(..., ge=1)
+    quote: str = Field(..., min_length=1, max_length=20_000)
+    lines: List[int] = Field(..., min_length=1, max_length=MAX_LINES_PER_LINK)
 
 
 class AttemptBase(BaseModel):
@@ -32,6 +42,7 @@ class AttemptBase(BaseModel):
     thinking_log: Optional[List[ThinkingEntry]] = []
     confidence_before: Optional[int] = Field(None, ge=1, le=5)
     code_submission: Optional[str] = None
+    code_links: Optional[List[CodeLink]] = Field(None, max_length=MAX_LINKS)
 
 
 class AttemptCreate(AttemptBase):
@@ -52,10 +63,12 @@ class AttemptUpdate(BaseModel):
     thinking_log: Optional[List[ThinkingEntry]] = None
     confidence_before: Optional[int] = Field(None, ge=1, le=5)
     code_submission: Optional[str] = None
+    code_links: Optional[List[CodeLink]] = Field(None, max_length=MAX_LINKS)
 
 
 class AttemptOut(AttemptBase):
     id: int
+    code_links: List[CodeLink] = []
     problem_title: Optional[str] = None
     attempted_at: Optional[datetime] = None
     # Set only on the response to logging an attempt.
@@ -64,6 +77,11 @@ class AttemptOut(AttemptBase):
     mastered: Optional[bool] = None
     just_mastered: Optional[bool] = None
     model_config = ConfigDict(from_attributes=True)
+
+    @field_validator("code_links", mode="before")
+    @classmethod
+    def _no_links(cls, v):
+        return v or []
 
 
 class ReviewResponse(BaseModel):

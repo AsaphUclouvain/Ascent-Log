@@ -11,7 +11,7 @@ import Logo, { LogoMark } from "@/components/ui/Logo";
 // until it is ready (DECISIONS 53).
 const links = [
   { href: "/", label: "Logbook", match: ["/"] },
-  { href: "/session", label: "Session", match: ["/session"] },
+  { href: "/session", label: "Session", match: ["/session", "/walkthrough"] },
   { href: "/redo", label: "Redo", match: ["/redo"] },
   { href: "/problems", label: "Problems", match: ["/problems", "/manual-entry"] },
   { href: "/patterns", label: "Insights", match: ["/patterns", "/calibration"] },

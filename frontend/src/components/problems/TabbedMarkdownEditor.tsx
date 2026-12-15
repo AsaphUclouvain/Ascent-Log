@@ -24,6 +24,8 @@ interface TabbedMarkdownEditorProps {
   imageController: MarkdownImageController;
   /** Focus the open tab's field on mount. Switching tabs always focuses the new tab's field. */
   focusOnMount?: boolean;
+  /** A control at the right end of the tab bar. */
+  action?: React.ReactNode;
 }
 
 export default function TabbedMarkdownEditor({
@@ -33,6 +35,7 @@ export default function TabbedMarkdownEditor({
   className = "",
   imageController,
   focusOnMount = false,
+  action,
 }: TabbedMarkdownEditorProps) {
   const [activeTabId, setActiveTabId] = useState(defaultTabId ?? tabs[0]?.id);
   const [switched, setSwitched] = useState(false);
@@ -60,6 +63,7 @@ export default function TabbedMarkdownEditor({
             </button>
           );
         })}
+        {action && <div className="ml-auto flex shrink-0 items-center self-center py-1 pl-2">{action}</div>}
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col p-3">

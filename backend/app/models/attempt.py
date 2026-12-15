@@ -55,6 +55,9 @@ class Attempt(Base):
     thinking_log = Column(JSON, nullable=True, default=list)
     confidence_before = Column(Integer, nullable=True)
     code_submission = Column(Text, nullable=True)
+    # Walkthrough links from optimized_approach_notes spans to code_submission lines
+    # (services/code_links.py). NULL on older attempts: no links.
+    code_links = Column(JSON, nullable=True)
 
     problem = relationship("Problem", back_populates="attempts")
 

@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, Problem, Attempt, RedoItem, PatternStat, Calibration, ReviewResponse, ToolboxAttempt, ToolboxRunResult, ToolboxTopicDetail, ToolboxTopicSummary } from "./api";
+import type { CodeLink } from "./codeLinks";
 
 // keys — stable, serializable
 export const qk = {
@@ -107,6 +108,17 @@ export function useCreateAttempt() {
       qc.invalidateQueries({ queryKey: ["problemHistory"] });
       qc.invalidateQueries({ queryKey: ["activity"] });
       qc.invalidateQueries({ queryKey: ["streak"] });
+    },
+  });
+}
+/** Replaces an attempt's walkthrough links; the review views of its problem reload. */
+export function useSaveCodeLinks(problemId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ attemptId, links }: { attemptId: number; links: CodeLink[] }) => api.saveCodeLinks(attemptId, links),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["review", problemId] });
+      qc.invalidateQueries({ queryKey: qk.attempts(problemId) });
     },
   });
 }

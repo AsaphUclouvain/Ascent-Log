@@ -595,3 +595,30 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **A drawing library (Excalidraw, tldraw, Konva):** hundreds of KB for four shapes, a look that doesn't match the app, and freehand drawing that makes neat trees harder to draw.
 - **A grid that every shape snaps to:** trees look wrong on a coarse grid and are hard to place on a fine one; only array cells snap, and only to each other.
 - **Opening the keyboard after each new shape on phones:** it covers the canvas, so on touch screens you tap the Value field; on a computer it is focused for you.
+
+## Walkthrough: optimized explanation linked to code (December 15)
+
+### 57. A link is one span of the explanation's raw text and a set of code lines, stored on the attempt
+
+**What.** `attempts.code_links` (JSON, migration `20261215_attempt_code_links`) holds a list of `{start, end, quote, lines}`: `optimized_approach_notes[start:end]` (the raw markdown, so the indexes don't depend on how it renders) explains the code lines in `lines` (1-based, any set, so separate lines are fine). Many to many: one span can point at several lines, and a line can be in several links. Spans never overlap, which keeps "tap a span" unambiguous. `quote` is the span's text when it was made. The API checks every link against the attempt's text (`services/code_links.py`, 422 when a span is out of range, doesn't match its quote, overlaps another, or points at a line the code doesn't have). `PUT /attempts/{id}` with `code_links` replaces them; old attempts read as `[]`.
+**Why.** The user's design: an explanation range plus code lines that need not be contiguous, saved to the backend. Storing it on the attempt keeps it with the exact text it indexes into, and every attempt keeps its own walkthrough.
+**Rejected.**
+- **One contiguous code range per link** (start and end line). The user wants to link a sentence to lines that aren't next to each other.
+- **A separate `code_links` table.** Links are only ever read and written all together with their attempt, and a table adds joins and cascades for nothing.
+- **Indexes into the rendered text.** Rendering can change (markdown library, a new block type) and silently move every link.
+
+### 58. When the text under a link changes, the link follows its words or is dropped
+
+**What.** When the explanation or the code changes without new links being sent (editing an attempt, or editing a session draft after linking), each link is checked: a span whose words are still at its indexes stays; otherwise it moves to the copy of its `quote` nearest its old start that overlaps no other span; with no copy it is dropped. Lines past the end of the code are dropped, and a link left with no line is dropped. The same algorithm is in `services/code_links.py` (authority) and `lib/codeLinks.ts` (the page shows the result while you edit, and the session sends links fitted to the text that is finally submitted, after image uploads rewrite links in it). Both have tests on the same cases.
+**Why.** Without it, a small edit before the span would shift every index and point links at the wrong words, or the API would refuse the whole attempt.
+**Rejected.** Dropping all links on any edit: loses work for a typo fix. A diff-based remap: more code, and still guesses when the words themselves change.
+
+### 59. The walkthrough is its own page, opened from the session editor and from the review
+
+**What.** `/walkthrough` (the session in progress, reading and writing the session draft, saved with the attempt when it is logged) and `/problems/{id}/walkthrough?attempt_id=` (a logged attempt, with Save links / Discard and a warning on leaving with unsaved changes). Both are the same `Walkthrough` component: the explanation and the code side by side on desktop, stacked with each pane scrolling on its own below 1024 px. Two modes. **Review:** tap a linked span and its lines turn green and scroll into view; tap a linked line (marked with a green dot) and every span that explains it turns green. **Link:** select words, tap the lines (they turn orange), Add link; tap a linked span to change its lines or delete it; a list under the panes shows every link. It opens in Link mode when nothing is linked yet, else in Review. The entry points are a "Walkthrough" button at the right of the Brute force / Optimized / Code tab bar in the session, and next to the Notes / Code tabs in the review; both show the link count. The session draft is now also saved when the session page unmounts, so going to the walkthrough and back loses nothing typed in the last half second.
+**Why.** Two panes side by side need the full width; inside the session's editor pane there is no room on any screen. One component for both places keeps the behaviour identical. Line-level code rendering (`highlightLines`) highlights the whole code once and splits it per line, so multi-line tokens keep their colour.
+**Rejected.**
+- **Linking inside the session editor.** No room for two panes, and the editor's textarea can't show highlights on spans.
+- **Brute force links.** Out of scope by the user's choice: brute force is reference only; a best approach that is brute force goes under Optimized.
+- **Drag from a span to a line to link.** Doesn't work with touch, and selecting several separate lines would need repeated drags.
+- **Rendered markdown in the walkthrough.** The links index the raw text, and mapping a selection in rendered HTML back to raw markdown offsets is fragile (escapes, list markers, images). The explanation is shown as the plain text you typed, wrapped.

@@ -25,6 +25,10 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { clearAllScrollKeys, saveScrollFor } from "@/lib/sessionKeys";
 import SessionLoading from "@/components/session/SessionLoading";
 import { ButtonBusy } from "@/components/ui/Spinner";
+import Link from "next/link";
+import { Link2 } from "lucide-react";
+import { codeLanguage } from "@/lib/sources";
+import { reanchorLinks } from "@/lib/codeLinks";
 
 export default function Session() {
   // useSearchParams() requires a Suspense boundary for static prerendering.
@@ -169,6 +173,8 @@ function SessionInner() {
         thinking_log: draft.thinkingLog,
         confidence_before: draft.confidence,
         code_submission: notes.code,
+        // Uploading images rewrites their links in the text, so the spans move with their words.
+        code_links: reanchorLinks(draft.codeLinks, notes.optimized, notes.code),
       };
       const r = await createAttemptMut.mutateAsync(payload);
       setDone(r);
@@ -254,10 +260,22 @@ function SessionInner() {
   const scratchpad = (
     <ThinkingScratchpad thinkingLog={draft.thinkingLog} onAdd={addThought} />
   );
+  const linkCount = reanchorLinks(draft.codeLinks, draft.optimized, draft.code).length;
   const approachEditor = (
     <TabbedMarkdownEditor
       warn={!intakeGateOk && draft.phase === "intake"}
       imageController={markdownImages}
+      action={
+        <Link
+          href="/walkthrough"
+          title="Link parts of the optimized explanation to lines of code"
+          data-testid="open-walkthrough"
+          className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-white px-2 py-1 text-[12px] font-medium text-ink-muted hover:border-accent hover:text-accent"
+        >
+          <Link2 size={13} aria-hidden />
+          Walkthrough{linkCount > 0 ? ` · ${linkCount}` : ""}
+        </Link>
+      }
       tabs={[
         { id: "brute force notes", label: "Brute force", value: draft.brute, onChange: (v: string) => patch({ brute: v }), placeholder: "First naive idea" },
         { id: "optimized notes", label: "Optimized", value: draft.optimized, onChange: (v: string) => patch({ optimized: v }), placeholder: "Key insight" },
@@ -268,7 +286,7 @@ function SessionInner() {
           onChange: (v: string) => patch({ code: v }),
           placeholder: "",
           code: true,
-          language: selected?.groups?.includes("all-sql") ? "sql" : "python",
+          language: codeLanguage(selected),
         },
       ]}
     />

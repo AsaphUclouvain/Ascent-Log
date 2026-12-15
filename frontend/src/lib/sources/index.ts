@@ -87,3 +87,8 @@ export function sourceLink(p: Pick<Problem, "source" | "source_url" | "leetcode_
   if (!url) return null;
   return { url, name: SOURCE_NAMES[p.source ?? sourceFromUrl(url) ?? ""] ?? "Source" };
 }
+
+/** The language an attempt's code is written in: SQL for SQL problems, else Python. */
+export function codeLanguage(p?: Pick<Problem, "groups"> | null): "sql" | "python" {
+  return p?.groups?.includes("all-sql") ? "sql" : "python";
+}
