@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import Link from "next/link";
+import { ROUTES } from "@/lib/routes";
 import { useSessionDraft } from "@/hooks/useSessionDraft";
 import { useProblem } from "@/lib/queries";
 import { codeLanguage } from "@/lib/sources";
@@ -35,19 +36,19 @@ export default function SessionWalkthroughPage() {
   return (
     <div className="space-y-4">
       <WalkthroughHeader
-        backHref="/session"
+        backHref={ROUTES.session}
         backLabel="Back to session"
         title={problem?.title ?? "Current session"}
         note="Links are kept with this session and saved when you log the attempt. The timer doesn't run on this page."
         actions={
-          <Link href="/session" className="rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-accent-dark">
+          <Link href={ROUTES.session} className="rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-accent-dark">
             Done
           </Link>
         }
       />
       {missing ? (
         <WalkthroughNeedsText missing={missing}>
-          <Link href="/session" className="mt-2 rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-accent-dark">
+          <Link href={ROUTES.session} className="mt-2 rounded-md bg-accent px-3 py-1.5 text-[13px] font-semibold text-white hover:bg-accent-dark">
             Back to session
           </Link>
         </WalkthroughNeedsText>

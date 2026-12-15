@@ -47,7 +47,6 @@ class ProblemBase(BaseModel):
     # The site the problem comes from: "leetcode" or "datalemur" (app/core/sources.py). Never a group..
     source: Optional[str] = None
     source_url: Optional[str] = None
-    attempts_count: int = 0
 
 
 class ProblemCreate(ProblemBase):

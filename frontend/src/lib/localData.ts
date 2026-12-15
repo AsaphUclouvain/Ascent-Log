@@ -1,6 +1,6 @@
 /**
  * What Ascent Log keeps in this browser's localStorage, grouped the way
- * Settings → This browser shows it. Logged attempts live on the server; these
+ * Settings → Your data shows it. Logged attempts live on the server; these
  * are only unsaved drafts and layout. The theme choice is left alone here.
  */
 import { SKETCH_DRAFT_KEY } from "./sketch";

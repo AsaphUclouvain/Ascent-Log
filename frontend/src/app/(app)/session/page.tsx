@@ -26,6 +26,7 @@ import { clearAllScrollKeys, saveScrollFor } from "@/lib/sessionKeys";
 import SessionLoading from "@/components/session/SessionLoading";
 import { ButtonBusy } from "@/components/ui/Spinner";
 import Link from "next/link";
+import { ROUTES } from "@/lib/routes";
 import { Link2 } from "lucide-react";
 import { codeLanguage } from "@/lib/sources";
 import { reanchorLinks } from "@/lib/codeLinks";
@@ -267,7 +268,7 @@ function SessionInner() {
       imageController={markdownImages}
       action={
         <Link
-          href="/walkthrough"
+          href={ROUTES.walkthrough}
           title="Link parts of the optimized explanation to lines of code"
           data-testid="open-walkthrough"
           className="inline-flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-2 py-1 text-[12px] font-medium text-ink-muted hover:border-accent hover:text-accent"

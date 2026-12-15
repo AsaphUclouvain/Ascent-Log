@@ -350,3 +350,12 @@ def test_source_page_reports_source_failures(monkeypatch):
     _capture_urlopen(monkeypatch, error=TimeoutError())
     resp = client.get("/problems/source-page?source=datalemur&slug=x")
     assert resp.status_code == 502 and resp.json()["detail"] == "Could not reach DataLemur"
+
+
+def test_plain_create_accepts_the_problem_fields():
+    """POST /problems/ used to crash: its schema carried an output-only attempts_count the model has no column for."""
+    _clear()
+    r = client.post("/problems/", json={"title": "Plain Create", "difficulty": "Easy", "patterns": ["Arrays & Hashing"]})
+    assert r.status_code == 201, r.text
+    assert r.json()["title"] == "Plain Create"
+    assert "attempts_count" not in r.json()

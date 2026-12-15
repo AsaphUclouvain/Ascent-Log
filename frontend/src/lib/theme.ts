@@ -1,6 +1,6 @@
 /**
  * Light / dark theme. The choice is kept per browser in localStorage (DECISIONS
- * D60), and applied as the `dark` class on <html>; globals.css swaps the colour
+ * D62), and applied as the `dark` class on <html>; globals.css swaps the colour
  * variables under `:root.dark`. "system" follows the device setting.
  */
 export const THEME_CHOICES = ["system", "light", "dark"] as const;

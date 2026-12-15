@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { problemReviewPath } from "@/lib/routes";
 import { useParams, useSearchParams } from "next/navigation";
 import { useReview, useSaveCodeLinks } from "@/lib/queries";
 import { codeLanguage } from "@/lib/sources";
@@ -38,7 +39,7 @@ export default function AttemptWalkthroughPage() {
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
 
-  const reviewHref = `/problems/${problemId}/review${attempt ? `?attempt_id=${attempt.id}` : ""}`;
+  const reviewHref = problemReviewPath(problemId, attempt?.id);
 
   if (isLoading) return <WalkthroughSkeleton />;
   if (error) return <ApiErrorBanner error={(error as Error).message} onRetry={() => refetch()} />;

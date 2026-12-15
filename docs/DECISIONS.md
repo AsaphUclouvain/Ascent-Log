@@ -633,3 +633,47 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **The logo loader inside buttons and fields** (Sign in, Fetch, image upload, the done screen's progress line, 12 to 16 px): at that size the letters and pages blur into a blot. Those keep the small ring (`Spinner`, `ButtonBusy`).
 - **One four-page tile at every size:** at 16 to 26 px the four 3-unit lines merge into one orange block.
 - **An `<img>` of the SVG file:** the loader's pages need to be separate elements to animate, and inline SVG takes the theme colours.
+
+## Settings, dark theme and the business homepage (December 15)
+
+### 61. One Settings page at `/settings`, reached from an Account menu (desktop) and the menu drawer (phones)
+
+**What.** Sections in this order: Appearance (System / Light / Dark), Account (email and join date, display name, change password, sign out other browsers), Your data (JSON export, clear unsaved drafts, reset the session layout), Keyboard shortcuts (the ones the app already has, listed by hand in `ShortcutsSection.tsx`), Delete account. The server side is `routers/account.py`: `PATCH /account/profile`, `GET /account/sessions`, `POST /account/sessions/sign-out-others`, `POST /account/password` (needs the current password and signs out every other browser), `GET /account/export` (everything the user owns as one JSON file, including practice days and walkthrough links), `DELETE /account` (needs the password; deletes the user's rows explicitly because SQLite doesn't enforce cascades; shared catalog problems stay). Password checks use the sign-in rate limit.
+**Why.** The user asked for basic settings (theme, account information). Export and delete come with holding someone's data; password change and "sign out other browsers" are what an account page is expected to have.
+**Rejected.**
+- **Several settings pages or tabs:** five short sections fit one page, and one page is easier to scan on a phone.
+- **Deleting without the password:** one stolen cookie would be enough to wipe the account.
+
+### 62. Dark theme through colour variables, chosen per browser, with no light flash
+
+**What.** Every app colour is a CSS variable in `globals.css` (light under `:root`, dark under `:root.dark`), and Tailwind's names (`ink`, `surface`, `line`, `accent`, ...) point at the variables, so components never name a hex value. The choice lives in localStorage (`lib/theme.ts`); "System" follows the device and updates live. A small inline script in the root layout adds the `dark` class before the first paint. The code pane stays dark in both themes. The page-wave loader and the logo draw in `text-ink` / `text-accent` and so follow the theme. The Walkthrough's span highlights have their own dark shades.
+**Why.** One place to change a colour, and dark mode can't miss a component that uses the theme names. Without the boot script, a dark-mode user sees the page flash white on every load.
+**Rejected.**
+- **Saving the theme on the account:** the homepage and sign-in pages are shown before we know who you are, so they'd flash; a per-browser choice is also what a phone set to dark mode expects.
+- **Tailwind `dark:` variants on every component:** doubles every colour class and is easy to forget on new code.
+
+### 63. The business homepage is its own section at `/`, and the Logbook moves to `/logbook`
+
+**What.** `app/(marketing)/` has its own layout, header, footer and stylesheet (`components/marketing/`, `marketing.css`), and shares no page or layout with the app in `app/(app)/`. Sections: hero ("You solved it once. Could you solve it again?") with a sample redo queue and mastery ring, How it works with the hint ladder, Features, Pricing, an honest "what it measures" section, and a closing call to action. Signed-in visitors see **Open app**; others see Start your log and Sign in. `/` is public; signing in sends you to `/logbook` or to the page in `next`.
+**Why.** The user asked for a separate, product-focused homepage. Keeping it apart means a marketing change can't break the app and the app's nav never shows on the homepage.
+**Rejected.**
+- **A separate site or repo:** a second deploy and a second sign-in check to keep in step, for a few pages.
+- **The Logbook staying at `/` with the homepage only for visitors:** one URL showing two different pages is confusing to share and to test.
+
+### 64. The homepage sizes everything with `clamp()` between 360 and 1280 px
+
+**What.** Type, spacing and layout sizes in `marketing.css` are steps like `clamp(min, intercept + slope·vw, max)`, with the formula written above them. Below 360 px they stay at the minimum, above 1280 px at the maximum. Layout changes (one column to two) still use breakpoints, but the sizes don't jump at them: the browser test checks the heading grows steadily from 340 to 1440 px with no step over 2 px per 40 px.
+**Why.** Smooth scaling on every width without a list of breakpoint overrides.
+**Rejected.** Breakpoint-only sizes: visible jumps, and three or four values to keep in step for each size.
+
+### 65. Every path in `lib/routes.ts`, every homepage text in `config/marketing.ts`, the site name in `config/site.ts`
+
+**What.** `ROUTES` plus helpers (`problemReviewPath`, `problemWalkthroughPath`, `sessionPath`, `loginPath`, `isPublicPath`, `safeNext`) are the only place a path is written; links, redirects and the sign-in guard use them, as does the API client's redirect on a 401. The homepage components take their words, plans and features from `config/marketing.ts`.
+**Why.** The user wants the codebase easy to change: a renamed page or a reworded hero is one edit, and the public/private rule has one definition with tests.
+**Rejected.** Hardcoded strings with a search-and-replace when they change: this branch had to fix several that had drifted.
+
+### 66. Pricing shows one plan, "Free while it's in early access" (not decided by the user)
+
+**What.** The Pricing section shows a single free plan with that wording, from `config/marketing.ts`.
+**Why.** A placeholder so the page is complete. **The user hasn't decided pricing yet**; change the plan in `config/marketing.ts` when they do.
+**Rejected.** Paid tiers on the page now: they would promise something that doesn't exist.

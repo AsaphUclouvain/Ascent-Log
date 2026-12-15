@@ -6,6 +6,7 @@
  */
 import { localDateString } from "./dates";
 import type { CodeLink } from "./codeLinks";
+import { isPublicPath, loginPath } from "./routes";
 
 const API = process.env.NEXT_PUBLIC_API_URL || "/api";
 
@@ -66,9 +67,8 @@ function detailFrom(text: string): string {
 function goToLogin() {
   if (typeof window === "undefined") return;
   const { pathname, search } = window.location;
-  if (pathname.startsWith("/login") || pathname.startsWith("/register")) return;
-  const next = encodeURIComponent(pathname + search);
-  window.location.assign(`/login?next=${next}`);
+  if (isPublicPath(pathname)) return;
+  window.location.assign(loginPath(pathname + search));
 }
 
 async function req<T>(path: string, opts?: RequestInit & { allowAnonymous?: boolean }): Promise<T> {
@@ -130,7 +130,6 @@ export type Problem = {
   source?: SourceSlug | null;
   source_url?: string | null;
   created_at?: string;
-  attempts_count?: number;
   /** The groups the problem is in, for the signed-in user. */
   groups?: string[];
 };
