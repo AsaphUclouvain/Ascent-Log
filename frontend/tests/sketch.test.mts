@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CELL, CELL_MIN, COLORS, COLOR_KEYS, EMPTY_SKETCH, GRID, INDEX_GAP, NODE_R, addCell, addNode, addTable, addText, appendCell, bounds,
-  clampRadius, colorItems, connect, copyItems, drawingMarkup, edgeAt, edgeEnds, exportSvg, itemsInBox, minRadius, moveShapes,
+  clampRadius, colorItems, connect, copyItems, drawingMarkup, edgeAt, edgeEnds, exportSvg, GROUP_PAD, groupFrame, insideGroup, itemsInBox, minRadius, moveShapes,
   parseSketch, pasteItems, removeItems, reorderShapes, resizeTable, scaleShapes, setTableCell, shapeAt, snapCell, snapToGrid,
   tableCellAt, tintTableCell, updateEdges, updateShape, type Sketch,
 } from "../src/lib/sketch";
@@ -313,4 +313,51 @@ test("the palette is five highlight colours; a stored gray reads as no colour (D
   assert.deepEqual(COLOR_KEYS, ["orange", "blue", "green", "red", "purple"]);
   const old = { shapes: [{ id: "n1", kind: "node", x: 50, y: 50, r: 24, label: "", color: "gray" }], edges: [] };
   assert.equal(parseSketch(JSON.stringify(old)).shapes[0].color, undefined);
+});
+
+test("a selected group's frame wraps its shapes with a margin, and needs two shapes", () => {
+  const s = tree();
+  const [r, a, b] = s.shapes;
+  const all = itemsInBox(s, { x: 0, y: 0, w: 400, h: 300 });
+  const f = groupFrame(s, all)!;
+  const xs = [a.x, b.x, r.x];
+  assert.equal(f.x, Math.min(...xs) - NODE_R - GROUP_PAD);
+  assert.equal(f.x + f.w, Math.max(...xs) + NODE_R + GROUP_PAD);
+  // Lines alone or one shape draw no frame, so nothing grabs.
+  assert.equal(groupFrame(s, [r.id]), null);
+  assert.equal(groupFrame(s, s.edges.map((e) => e.id)), null);
+  assert.equal(groupFrame(s, []), null);
+});
+
+test("pressing inside the frame (empty space, a line) grabs the group; outside does not", () => {
+  const s = tree();
+  const [r, a, b] = s.shapes;
+  const ids = itemsInBox(s, { x: 0, y: 0, w: 400, h: 300 });
+  const f = groupFrame(s, ids)!;
+  // Empty space between the two children, below the root.
+  assert.equal(shapeAt(s, (a.x + b.x) / 2, a.y), null);
+  assert.ok(insideGroup(s, ids, (a.x + b.x) / 2, a.y));
+  // The middle of a line, which no shape covers.
+  const mx = (r.x + a.x) / 2, my = (r.y + a.y) / 2;
+  assert.equal(shapeAt(s, mx, my), null);
+  assert.ok(edgeAt(s, mx, my, 6));
+  assert.ok(insideGroup(s, ids, mx, my));
+  // The frame's own margin counts; just past it does not, unless a finger's slack reaches.
+  assert.ok(insideGroup(s, ids, f.x + 1, f.y + 1));
+  assert.ok(!insideGroup(s, ids, f.x - 2, f.y + f.h / 2));
+  assert.ok(insideGroup(s, ids, f.x - 2, f.y + f.h / 2, 8));
+  assert.ok(!insideGroup(s, ids, f.x + f.w + 20, f.y));
+  // A single selected shape has no frame, so its own hit test stays in charge.
+  assert.ok(!insideGroup(s, [r.id], r.x, r.y));
+});
+
+test("moving a grabbed group moves each shape once and its lines follow", () => {
+  const s = tree();
+  const ids = itemsInBox(s, { x: 0, y: 0, w: 400, h: 300 });
+  const shapes = s.shapes.filter((x) => ids.includes(x.id)).map((x) => x.id);
+  const moved = moveShapes(s, shapes, 30, -10);
+  s.shapes.forEach((x, i) => { assert.equal(moved.shapes[i].x, x.x + 30); assert.equal(moved.shapes[i].y, x.y - 10); });
+  assert.deepEqual(moved.edges, s.edges);
+  const before = edgeEnds(s, s.edges[0])!, after = edgeEnds(moved, moved.edges[0])!;
+  assert.equal(after.a.x - before.a.x, 30);
 });

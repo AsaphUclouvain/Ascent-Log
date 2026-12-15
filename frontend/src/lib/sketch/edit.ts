@@ -215,6 +215,27 @@ export function selectionBox(sketch: Sketch, ids: string[]): Box | null {
   return unionBox(sketch.shapes.filter((s) => set.has(s.id)).map(boxOf));
 }
 
+/** How far the frame around a selected group sits outside the shapes. */
+export const GROUP_PAD = 8;
+
+/**
+ * The frame drawn around a selection of two or more shapes, or null for less. Pressing anywhere
+ * inside it (empty space, a line, any shape) grabs the whole group; the dialog draws and
+ * hit-tests this same box.
+ */
+export function groupFrame(sketch: Sketch, ids: string[]): Box | null {
+  const shapes = shapeIds(sketch, ids);
+  if (shapes.length < 2) return null;
+  const b = selectionBox(sketch, shapes);
+  return b && { x: b.x - GROUP_PAD, y: b.y - GROUP_PAD, w: b.w + GROUP_PAD * 2, h: b.h + GROUP_PAD * 2 };
+}
+
+/** Whether (x, y) is inside the group's frame; `slack` widens it for a finger. */
+export function insideGroup(sketch: Sketch, ids: string[], x: number, y: number, slack = 0): boolean {
+  const f = groupFrame(sketch, ids);
+  return !!f && x >= f.x - slack && x <= f.x + f.w + slack && y >= f.y - slack && y <= f.y + f.h + slack;
+}
+
 /** Moves shapes by (dx, dy). Lines follow on their own: they join shapes, not points. */
 export function moveShapes(sketch: Sketch, ids: string[], dx: number, dy: number): Sketch {
   const set = new Set(ids);

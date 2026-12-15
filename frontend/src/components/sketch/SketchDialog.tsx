@@ -6,7 +6,7 @@ import {
 } from "lucide-react";
 import {
   CELL, COLORS, EMPTY_SKETCH, GRID, INDEX_GAP, TABLE_COLS, TABLE_ROWS, SKETCH_DRAFT_KEY, addCell, addNode, addTable, addText, bounds, cellSize,
-  connect, copyItems, drawingMarkup, drawnBoxOf, edgeAt, edgeEnds, itemsInBox, moveShapes, parseSketch, pasteItems, removeItems, reorderShapes,
+  connect, copyItems, drawingMarkup, drawnBoxOf, edgeAt, edgeEnds, GROUP_PAD, groupFrame, insideGroup, itemsInBox, moveShapes, parseSketch, pasteItems, removeItems, reorderShapes,
   scaleShapes, selectionBox, shapeAt, shapeIds, snapCell, snapToGrid, tableCellAt,
   type ArrowHead, type Box, type Sketch, type SketchShape,
 } from "@/lib/sketch";
@@ -26,7 +26,7 @@ type Drag =
   | { mode: "area"; start: { x: number; y: number }; add: string[] };
 
 const TOOLS: { key: Tool; label: string; icon: ReactNode; hint: string }[] = [
-  { key: "select", label: "Select", icon: <MousePointer2 size={14} />, hint: "Drag over shapes to select them together. Shift-click adds one." },
+  { key: "select", label: "Select", icon: <MousePointer2 size={14} />, hint: "Drag over shapes to select them, then drag anywhere inside the frame to move them. Shift-click adds one." },
   { key: "node", label: "Circle", icon: <Circle size={14} />, hint: "Tap the canvas to add a node." },
   { key: "cell", label: "Square", icon: <Square size={14} />, hint: "Tap to add a cell. Cells dropped beside each other join into an array." },
   { key: "table", label: "Table", icon: <Table size={14} />, hint: "Tap to add a table for a matrix, a DP table or an array with indices." },
@@ -231,6 +231,14 @@ export default function SketchDialog({
       if (box) dragRef.current = { mode: "scale", base: current, ids, box, moved: false };
       return;
     }
+    // A press anywhere inside a selected group's frame (empty space, a line or a shape) moves the
+    // whole group. Shift keeps adding or removing one item; outside the frame clears as before.
+    if (tool === "select" && !e.shiftKey && insideGroup(current, selRef.current.ids, p.x, p.y, slack)) {
+      const ids = shapeIds(current, selRef.current.ids);
+      const anchor = current.shapes.find((s) => s.id === ids[0])!;
+      dragRef.current = { mode: "move", base: current, ids, start: p, anchor, moved: false };
+      return;
+    }
     const hit = shapeAt(current, p.x, p.y, slack);
 
     if (tool === "line") {
@@ -334,6 +342,7 @@ export default function SketchDialog({
   const markup = useMemo(() => drawingMarkup(sketch, { placeholders: true }), [sketch]);
   const { shapes: selShapes, edges: selEdges, table, cell } = resolve(sketch, selection);
   const groupBox = tool !== "line" && !area ? selectionBox(sketch, selShapes.map((s) => s.id)) : null;
+  const frame = groupBox ? groupFrame(sketch, selection.ids) : null;
   const pendingShape = pendingFrom ? sketch.shapes.find((s) => s.id === pendingFrom) ?? null : null;
   const empty = sketch.shapes.length === 0;
   const hint = tool === "line" && pendingFrom ? "Now tap the shape to join it to." : TOOLS.find((t) => t.key === tool)!.hint;
@@ -427,10 +436,10 @@ export default function SketchDialog({
             {pendingShape && <Outline shape={pendingShape} solid />}
             {groupBox && (selShapes.length > 1 || selShapes[0]?.kind !== "text") && (
               <>
-                {selShapes.length > 1 && <rect x={groupBox.x - 8} y={groupBox.y - 8} width={groupBox.w + 16} height={groupBox.h + 16} rx={6} fill="none" stroke={MARK} strokeOpacity={0.5} strokeWidth={1} pointerEvents="none" />}
+                {frame && <rect x={frame.x} y={frame.y} width={frame.w} height={frame.h} rx={6} fill={MARK} fillOpacity={0} stroke={MARK} strokeOpacity={0.5} strokeWidth={1} pointerEvents={tool === "select" ? "all" : "none"} className="cursor-move" data-testid="sketch-group-frame" />}
                 <rect
                   data-scale
-                  x={groupBox.x + groupBox.w + 8 - 7} y={groupBox.y + groupBox.h + 8 - 7} width={14} height={14} rx={3}
+                  x={groupBox.x + groupBox.w + GROUP_PAD - 7} y={groupBox.y + groupBox.h + GROUP_PAD - 7} width={14} height={14} rx={3}
                   fill="#FFFFFF" stroke={MARK} strokeWidth={1.5} className="cursor-nwse-resize"
                 >
                   <title>Drag to resize</title>

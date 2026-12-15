@@ -923,3 +923,20 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 - **One clock per problem:** the session page works on one problem at a time; one row per user also keeps two tabs or two devices on the same clock.
 - **Automatic phase changes when a budget runs out:** the 5-minute intake budget and 20-minute solve cap stay soft (the bar turns red and offers "mark unresolved"); time over them keeps counting.
 - **Keeping the duration fields on edits for corrections:** nothing in the app edits them, and the user asked that the logged time be the server's.
+
+## Quick sketch: moving a group from anywhere inside its frame (December 15)
+
+### 88. A press anywhere inside a selected group's frame moves the whole group; outside the frame clears it
+
+**What.**
+- **The rule:** with the Select tool and two or more shapes selected, a press anywhere inside the frame drawn around them (the empty space between shapes, a line, a selected or unselected shape, the frame's margin) grabs the whole selection and moves it. A press outside the frame clears the selection and starts an area selection, as before. A finger gets 8 px of slack around the frame, as it already does for shapes.
+- **One box for both:** `lib/sketch/edit.ts` `groupFrame(sketch, ids)` is the frame (the shapes' box plus `GROUP_PAD` = 8, or null for fewer than two shapes) and `insideGroup(...)` hit-tests it. The dialog draws the frame from `groupFrame` and tests presses with `insideGroup`, so what you see and what grabs cannot drift apart. The resize handle uses `GROUP_PAD` instead of a typed 8.
+- **Unchanged:** the resize handle is checked first, so it still scales. Shift-click still adds or removes one item (it skips the group grab). A single selected shape has no frame and keeps its own hit test, so single-shape moves, table cells and a lone selected line behave as before. Double-click still edits the label of the shape under the pointer. Other tools (Circle, Square, Line…) still add or join shapes inside the frame; only Select grabs.
+- **Moving:** the group move moves the selected shapes once each through `moveShapes`; lines follow their ends, so nothing is moved twice. The frame shows a move cursor.
+
+**Why.** The user selected a subtree (several nodes and their lines) and could only drag it by pressing exactly on a node. Pressing the empty space inside the selection, or a line between nodes, cleared the selection: the press handler only knew shapes, then lines (which selected that one line alone), then empty canvas (which started a new area selection and dropped the old one). The user asked for a strict rule: inside the selection moves the group, outside clears it.
+
+**Rejected.**
+- **Grabbing only on selected items (nodes and selected lines):** still misses the empty space between nodes, which is where the user pressed.
+- **Letting an unselected shape inside the frame take the press:** breaks the strict rule; to pick one shape out of a group, click outside first or Shift-click.
+- **A grab inside the frame in every tool:** Circle, Square, Table and Text add a shape where you tap; taking those taps would stop you drawing next to a selected group.
