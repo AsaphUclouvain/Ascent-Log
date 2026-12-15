@@ -8,7 +8,9 @@ from app.services.mastery import compute_mastery
 from app.services.mastery_map import (
     RING_COUNT,
     average_peak_weight,
+    best_credit,
     map_count,
+    partial_credit,
     position,
     rings_for,
 )
@@ -194,7 +196,9 @@ def test_endpoint_map_fields_and_lock():
     assert p["mastered_count"] == 1
     assert p["avg_peak_weight"] == pytest.approx(14.4)   # (84 + 60) / 10
     assert [x["index"] for x in p["rings"]] == [2, 3, 4, 5, 6]
-    assert p["ring_index"] == 2 and p["map_level"] == 2
+    # Problem 1 (60, not mastered) moves the curve 0.75 of the way to ring 3.
+    assert p["ring_index"] == 2 and p["map_level"] == pytest.approx(2.75)
+    assert p["map_progress"] == pytest.approx(1.75)
 
     # Master problem 1 too: ring 3 (2 problems) is passed and stored.
     _add_attempt(ids[1], 0, days_ago=0)
@@ -208,3 +212,96 @@ def test_endpoint_map_fields_and_lock():
     assert p["problem_count"] == 30
     assert p["ring_index"] == 3 and p["map_level"] == 3
     assert p["next_ring"]["index"] == 4
+
+
+# --- partial credit inside a ring (decision 72) ------------------------------------
+
+def test_partial_credit_is_peak_over_threshold_capped_below_one():
+    assert cfg.MAP_PARTIAL_CREDIT_CAP == 0.9
+    assert partial_credit(0) == 0
+    assert partial_credit(10) == pytest.approx(0.125)
+    assert partial_credit(60) == pytest.approx(0.75)
+    assert partial_credit(72) == pytest.approx(0.9)
+    assert partial_credit(98.5) == pytest.approx(0.9)   # 40 full solutions, still not mastered
+    assert best_credit([10, 60, 45], 2) == pytest.approx(0.75 + 45 / 80)
+    assert best_credit([60], 0) == 0
+
+
+def test_first_partial_solve_moves_the_curve():
+    # 100 problems, nothing mastered: one unaided solve (60) = 0.75 of ring 1's 5.
+    p = position(100, 0, unmastered_peaks=[60])
+    assert p.ring_index == 0
+    assert p.ring_fill == pytest.approx(0.15)
+    assert p.level == pytest.approx(0.15)
+    assert p.progress == pytest.approx(0.75)
+    # A full-solution solve (10) moves it a little.
+    assert position(100, 0, unmastered_peaks=[10]).level == pytest.approx(0.025)
+
+
+def test_example_from_the_docstring():
+    p = position(100, 7, unmastered_peaks=[60])
+    assert p.ring_index == 1 and p.ring_fill == pytest.approx(0.55)
+
+
+def test_only_the_problems_the_next_ring_needs_count():
+    # 10 problems, ring 2 = 1 problem: three problems at 60 still only fill 0.75 of it.
+    p = position(10, 0, unmastered_peaks=[60, 60, 60])
+    assert p.next_ring.index == 2 and p.ring_fill == pytest.approx(0.75)
+    assert p.level == pytest.approx(1.5)
+    # The bar counts all of them over the whole count.
+    assert p.progress == pytest.approx(2.25)
+
+
+def test_partial_credit_never_passes_a_ring():
+    # Every unmastered problem at its cap: the curve stays short of the ring.
+    for n in [1, 2, 3, 10, 20, 100, 250]:
+        count = min(n, 100)
+        p = position(n, 0, unmastered_peaks=[99.9] * count)
+        assert p.ring_index == 0 and p.ring_fill < 1 and not p.at_ceiling
+        assert p.level < p.next_ring.index
+        assert p.progress < count
+
+
+def test_one_problem_pattern_partial_then_mastered():
+    assert position(1, 0, unmastered_peaks=[60]).level == pytest.approx(0.75 * 6)
+    assert position(1, 0, unmastered_peaks=[84]).level == pytest.approx(0.9 * 6)
+    assert position(1, 1).level == 6
+
+
+def _simulate(n, rng):
+    """Random history on an n-problem pattern: peaks only rise, mastery only turns on."""
+    peaks = [0.0] * n
+    mastered = [False] * n
+    seq = []
+    for _ in range(6 * n + 20):
+        i = rng.randrange(n)
+        if mastered[i]:
+            continue
+        peaks[i] = min(100.0, peaks[i] + rng.choice([0, 5, 10, 15, 30, 45, 60]))
+        if peaks[i] >= 80 and rng.random() < 0.6:
+            mastered[i] = True
+        m = sum(mastered)
+        un = [p for p, ok in zip(peaks, mastered) if not ok]
+        seq.append((m, position(n, m, unmastered_peaks=un)))
+    return seq
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 5, 10, 23, 64, 100, 130])
+def test_curve_and_bar_never_move_inward_and_rings_need_mastery(n):
+    rng = random.Random(n)
+    for _ in range(5):
+        prev_level = prev_progress = -1.0
+        for m, p in _simulate(n, rng):
+            assert p.level >= prev_level - 1e-9
+            assert p.progress >= prev_progress - 1e-9
+            prev_level, prev_progress = p.level, p.progress
+            # The ring index and every reached ring come from mastered problems only.
+            assert p.ring_index == max([r.index for r in p.rings if r.problems <= m], default=0)
+            if p.next_ring is not None:
+                assert p.level < p.next_ring.index
+
+
+def test_locked_ring_with_partial_credit_stays_on_the_locked_ring():
+    # 10 problems, 2 mastered: ring 3 locked. It grows to 40 (ring 3 now needs 8).
+    p = position(40, 2, locked_ring=3, unmastered_peaks=[60, 60])
+    assert p.ring_index == 3 and p.level == 3   # 2 + 1.5 is still below 8

@@ -102,7 +102,8 @@ def _map_fields(db: Session, user, filter_key: str, problems, attempts) -> dict:
         states = [best[pid] for pid in pids if pid in best]
         mastered = sum(1 for st in states if st.ever_mastered)
         row = stored.get(pat)
-        pos = position(len(pids), mastered, row.ring_index if row else 0)
+        unmastered = [st.peak_weight for st in states if not st.ever_mastered]
+        pos = position(len(pids), mastered, row.ring_index if row else 0, unmastered_peaks=unmastered)
         if row is None and pos.ring_index > 0:
             db.add(models.PatternMapProgress(user_id=user.id, filter_slug=filter_key, pattern=pat, ring_index=pos.ring_index))
             changed = True
@@ -119,6 +120,7 @@ def _map_fields(db: Session, user, filter_key: str, problems, attempts) -> dict:
             "next_ring": schemas.MapRing(index=pos.next_ring.index, percent=pos.next_ring.percent, problems=pos.next_ring.problems) if pos.next_ring else None,
             "ring_fill": round(pos.ring_fill, 4),
             "map_level": round(pos.level, 4),
+            "map_progress": round(pos.progress, 4),
             "ring_count": RING_COUNT,
             "at_ceiling": pos.at_ceiling,
         }

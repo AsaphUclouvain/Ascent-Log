@@ -49,3 +49,6 @@ MAP_PROBLEM_CAP = 100
 # The rings, as percentages of that count, rounded down. A ring that adds no
 # new problem over the ring before it is skipped.
 MAP_RING_PERCENTAGES = [5, 10, 20, 40, 80, 100]
+# Inside a ring, a problem not mastered yet counts min(peak / MASTERY_THRESHOLD,
+# this). Below 1, so only mastered problems pass a ring (decision 72).
+MAP_PARTIAL_CREDIT_CAP = 0.9

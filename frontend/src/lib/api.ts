@@ -251,6 +251,7 @@ export type PatternStat = {
   next_ring?: MapRing | null;
   ring_fill?: number; // 0..1 through next_ring
   map_level?: number; // 0..ring_count, where the curve is drawn
+  map_progress?: number; // mastered + partial credit of unmastered problems, 0..map_count
   ring_count?: number;
   at_ceiling?: boolean;
 };

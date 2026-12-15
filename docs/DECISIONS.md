@@ -231,6 +231,8 @@ The newest decisions come first. 17 still holds; 18 is kept for its reasoning bu
 
 ### 26. No ring text anywhere; the list is a name and a bar
 
+*The bar's number changed in decision 72: it now adds the partial credit of problems not mastered yet.*
+
 **What.**
 - The rings are still drawn but have no labels. Ring names ("Ring 2 → 3", "toward ring 1"), ranges ("0 to 1"), counts ("0/9", "X of Y mastered") and the text explaining how the rings work are removed from the map, the legend and the pattern list. The small dots marking each pattern's rings on its axis are removed too.
 - The legend only explains the colours: grey not started, orange in progress, green mastered.
@@ -266,6 +268,8 @@ The newest decisions come first. 17 still holds; 18 is kept for its reasoning bu
 **Rejected.** Using the average to place the curve (decision 18), and using current weights instead of peak weights.
 
 ### 21. Position: mastered problems count as 1, rings fill in even steps, passed rings stay passed
+
+*Partly replaced by decision 72: inside a ring, problems not mastered yet now count their peak weight too.*
 
 **What.**
 - A problem counts as **1** once it has been mastered (weight >= 80 with an unaided, pattern-only or one-hint latest attempt), else 0. Like the peak weight, this is a personal best: a later relapse does not take it away.
@@ -717,3 +721,18 @@ The drawer itself is unchanged: header, Review / Start session row, and the atte
 **Rejected.**
 - **Keeping "of 80":** the label and the bar disagreed about the scale.
 - **Replacing the number with "mastered":** hides how far past the line the problem is.
+
+### 72. Inside a ring, problems not mastered yet move the curve by their peak weight
+
+**What.** Only mastered problems pass a ring, as before (decision 21). Inside the ring you are working on, a problem not mastered yet now counts `min(peak weight / 80, 0.9)`: an unaided first solve (60) counts 0.75, a full solution (10) counts 0.125. Toward the next ring, which still needs k more mastered problems, the k unmastered problems with the most credit add theirs. Example: 100 problems, 7 mastered and one more at 60 sit (7 − 5 + 0.75) / 5 = 55% of the way from ring 1 to ring 2. The list's bar and the map label use mastered + the best credit over the whole capped count (`map_progress` in the API), still never below the last passed ring and 100 only at the outer ring. The cap, 0.9, is `MAP_PARTIAL_CREDIT_CAP` in `mastery_config.py`. Mastery maths, the threshold, the qualifying outcomes and redo scheduling are unchanged. The hover average (decision 22) is unchanged.
+**Why.** The user solved problems and saw the weights rise, but the map did not move: mastering needs a second good solve, and the redo lock holds that back for days, so only the hover average changed. The user approved making the progress inside each ring show those gains while mastered counts keep deciding the rings.
+**How it stays honest.**
+- Every unmastered credit is below 1, so the curve only reaches a ring when enough problems are mastered, never early.
+- Only the k problems the next ring still needs count toward it, so three problems at 60 do not push a ring that needs one problem past 75%.
+- Peaks and "mastered at some point" never drop, so the curve and the bar never move inward on their own.
+**Rejected.**
+- **Shortening the redo lock:** the map would still show nothing until mastery.
+- **Plain average of peak weights as the position:** it ignores the rings and can show a ring as reached before anything is mastered.
+- **Uncapped credit (peak / 80, up to 1.25):** a problem above 80 but not mastered (full solutions only) would count as a full problem, and could fill a ring without a mastered problem.
+- **Counting every unmastered problem toward the next ring:** the curve could reach the next ring with none of its problems mastered.
+

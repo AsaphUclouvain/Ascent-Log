@@ -35,6 +35,7 @@ class PatternStat(BaseModel):
     next_ring: Optional[MapRing] = None
     ring_fill: float = 0.0          # 0..1 through next_ring
     map_level: float = 0.0          # 0..ring_count, where the curve is drawn
+    map_progress: float = 0.0       # mastered + best partial credit (the list's bar), 0..map_count
     ring_count: int = 6
     at_ceiling: bool = False
 

@@ -3,6 +3,9 @@ import { useEffect, useRef, useState } from "react";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { PatternStat } from "@/lib/api";
 import { Bone } from "@/components/ui/Skeleton";
+import { averageWeight, masteryPercent } from "@/lib/masteryMap";
+
+export { averageWeight, masteryPercent };
 
 /**
  * The mastery map: six fixed rings, one axis per pattern.
@@ -19,30 +22,6 @@ export const GREY = "var(--line-strong)";
 
 export function ringCount(s: PatternStat) {
   return s.ring_count || 6;
-}
-
-/** Mastered problems the last passed ring needed (passed rings stay passed). */
-function lockedMastered(s: PatternStat) {
-  const passed = s.ring_index ?? 0;
-  return Math.max(0, ...(s.rings ?? []).filter((r) => r.index <= passed).map((r) => r.problems));
-}
-
-/**
- * The one progress number: mastered problems as a share of the pattern's
- * (capped) count, rounded down, never below the last passed ring.
- * Only a pattern on the outer ring shows 100.
- */
-export function masteryPercent(s: PatternStat): number {
-  if (s.at_ceiling) return 100;
-  const count = s.map_count ?? 0;
-  if (!count) return 0;
-  const mastered = Math.max(s.mastered_count ?? 0, lockedMastered(s));
-  return Math.min(99, Math.floor((mastered * 100) / count));
-}
-
-/** What the hover shows: the average of best weights, untried problems as 0. */
-export function averageWeight(s: PatternStat): number {
-  return Math.round(Math.max(0, Math.min(100, s.avg_peak_weight ?? 0)));
 }
 
 export function dotColor(s: PatternStat) {
