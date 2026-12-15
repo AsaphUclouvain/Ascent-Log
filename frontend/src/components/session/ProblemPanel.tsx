@@ -11,10 +11,6 @@ import type { SessionMode } from "@/hooks/useSessionDraft";
 /** One session tab: "All" or a group. Sources (LeetCode, DataLemur) are never tabs. */
 export type SessionTab = { slug: SessionMode; name: string };
 
-function tabConfig(tab: SessionTab): { listLabel: string; placeholder: string } {
-  return { listLabel: tab.name, placeholder: `Search ${tab.name}` };
-}
-
 interface Props {
   selected: Problem | null;
   /** The problem named by the URL or the draft is still loading. */
@@ -27,7 +23,6 @@ interface Props {
   onConfidenceChange: (n: number) => void;
   query: string;
   onQueryChange: (q: string) => void;
-  isFiltered: boolean;
   problems: Problem[];
   loading: boolean;
   loadingMore: boolean;
@@ -47,7 +42,6 @@ export function ProblemPanel({
   onConfidenceChange,
   query,
   onQueryChange,
-  isFiltered,
   problems,
   loading,
   loadingMore,
@@ -56,7 +50,6 @@ export function ProblemPanel({
   onSelect,
 }: Props) {
   const current = tabs.find((t) => t.slug === mode) ?? tabs[0];
-  const cfg = tabConfig(current);
 
   return (
     <div className="rounded-lg border border-line bg-surface p-4 h-full overflow-y-auto">
@@ -104,8 +97,7 @@ export function ProblemPanel({
         <ProblemStatementBones />
       ) : (
         <ProblemPicker
-          listLabel={cfg.listLabel}
-          placeholder={cfg.placeholder}
+          placeholder={`Search ${current.name}`}
           query={query}
           onQueryChange={onQueryChange}
           problems={problems}
@@ -114,7 +106,6 @@ export function ProblemPanel({
           hasNextPage={hasNextPage}
           onFetchNextPage={onFetchNextPage}
           onSelect={onSelect}
-          isFiltered={isFiltered}
         />
       )}
     </div>
@@ -145,6 +136,7 @@ function ProblemStatementBones() {
 
 /** Patterns and topic tags are never shown here: they would give the approach away (D77). */
 function ProblemStatement({ selected, onBack }: { selected: Problem; onBack: () => void }) {
+  const source = sourceLink(selected);
   return (
     <div className="flex flex-col h-full">
       <div className={STATEMENT_HEAD}>
@@ -155,8 +147,8 @@ function ProblemStatement({ selected, onBack }: { selected: Problem; onBack: () 
           <div className="text-[17px] font-bold truncate">{selected.title}</div>
           <div className="text-[12px] text-ink-muted truncate flex gap-2">
             <span>{selected.difficulty}</span>
-            {sourceLink(selected) && (
-              <a href={sourceLink(selected)!.url} target="_blank" rel="noreferrer" className="hover:text-accent">· {sourceLink(selected)!.name} ↗</a>
+            {source && (
+              <a href={source.url} target="_blank" rel="noreferrer" className="hover:text-accent">· {source.name} ↗</a>
             )}
           </div>
         </div>

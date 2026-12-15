@@ -5,9 +5,7 @@ import { BoneText, Loading, boneWidth } from "@/components/ui/Skeleton";
 import EmptyIcon from "@/components/ui/EmptyIcon";
 import { DIFF_COLOR } from "@/lib/difficulty";
 
-
 interface Props {
-  listLabel: string;
   placeholder: string;
   query: string;
   onQueryChange: (q: string) => void;
@@ -17,12 +15,9 @@ interface Props {
   hasNextPage: boolean;
   onFetchNextPage: () => void;
   onSelect: (p: Problem) => void;
-  /** True once the debounced search query actually differs from "show everything". */
-  isFiltered?: boolean;
 }
 
 export function ProblemPicker({
-  listLabel: _listLabel,
   placeholder,
   query,
   onQueryChange,

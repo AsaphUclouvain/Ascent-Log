@@ -242,7 +242,6 @@ function SessionInner() {
       onConfidenceChange={(confidence) => patch({ confidence })}
       query={draft.query}
       onQueryChange={(query) => patch({ query })}
-      isFiltered={Boolean(searchPrefix)}
       problems={problems}
       loading={problemsLoading}
       loadingMore={problemsLoadingMore}
