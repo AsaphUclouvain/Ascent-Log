@@ -5,10 +5,11 @@ import {
   ArrowLeft, ArrowLeftRight, ArrowRight, BringToFront, Copy, CopyPlus, Hash, Minus, Plus, SendToBack, Trash2,
 } from "lucide-react";
 import {
-  COLORS, COLOR_KEYS, EDGE_LABEL_MAX, INK, LABEL_MAX, NODE_R_MAX, NODE_R_MIN, TABLE_MAX, TEXT_MAX, TEXT_MIN, PAPER, appendCell, colorItems, reorderShapes, resizeTable, setTableCell,
+  EDGE_LABEL_MAX, LABEL_MAX, NODE_R_MAX, NODE_R_MIN, TABLE_MAX, TEXT_MAX, TEXT_MIN, appendCell, colorItems, reorderShapes, resizeTable, setTableCell,
   tintTableCell, updateEdges, updateShape,
-  type ArrowHead, type ColorKey, type Sketch,
+  type ArrowHead, type Sketch,
 } from "@/lib/sketch";
+import ColorPicker from "./ColorPicker";
 import { only, resolve, type Selection } from "./selection";
 
 export const iconBtn =
@@ -52,23 +53,6 @@ export function HeadPicker({ value, mixed, onPick }: { value: ArrowHead | null; 
           </button>
         ))}
       </div>
-    </Group>
-  );
-}
-
-function Swatches({ value, onPick, label }: { value: ColorKey | undefined | null; onPick: (c: ColorKey | undefined) => void; label: string }) {
-  const swatch = "inline-flex h-7 w-7 items-center justify-center rounded-full";
-  const ring = (on: boolean) => (on ? "ring-2 ring-ink/70 ring-offset-1 ring-offset-surface" : "hover:ring-2 hover:ring-line-strong");
-  return (
-    <Group label={label}>
-      <button type="button" title="No colour" aria-label="No colour" aria-pressed={value === undefined} onClick={() => onPick(undefined)} className={`${swatch} ${ring(value === undefined)}`}>
-        <span className="h-4 w-4 rounded-full border-[1.5px]" style={{ background: PAPER, borderColor: INK }} />
-      </button>
-      {COLOR_KEYS.map((key) => (
-        <button key={key} type="button" title={COLORS[key].name} aria-label={COLORS[key].name} aria-pressed={value === key} onClick={() => onPick(key)} className={`${swatch} ${ring(value === key)}`}>
-          <span className="h-4 w-4 rounded-full border-[1.5px]" style={{ background: COLORS[key].fill, borderColor: COLORS[key].stroke }} />
-        </button>
-      ))}
     </Group>
   );
 }
@@ -227,7 +211,7 @@ export default function SketchInspector({
         </button>
       )}
 
-      <Swatches
+      <ColorPicker
         label={table && cell >= 0 ? "Cell colour" : "Colour"}
         value={color}
         onPick={(c) => apply(table && cell >= 0 ? tintTableCell(sketch, table.id, cell, c) : colorItems(sketch, ids, c))}

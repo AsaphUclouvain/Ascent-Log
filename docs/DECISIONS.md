@@ -1001,3 +1001,19 @@ The box is `relative` so absolute children (each Due row's `sr-only` mastery lab
 - **Pagination inside the cards:** more controls in a small card for lists people skim; scrolling keeps them one gesture away.
 - **Inner scroll boxes on the Problems and Redo pages:** those pages are the list, and two scrollbars on one screen make the page harder to use. The user asked for the page scroll there.
 - **`overscroll-contain` on the boxes:** on a phone it would trap the page scroll inside a card once the list ends.
+
+### 92. On a phone, the sketch's colour is one button that opens a small palette
+
+**What.**
+- **Phone (under 640px, Tailwind `sm`):** the inspector shows one round button with the current colour (or a mixed dot when the selected shapes differ). Tapping it opens a small 3×2 palette under it, the same six choices as before: No colour, Orange, Blue, Green, Red, Purple, with the current one ringed and focused. Picking a colour applies it, closes the palette and puts focus back on the button. A tap outside closes it with no change; Escape closes only the palette, not the dialog. The palette is placed on screen (moved sideways at the edges, above the button when there is no room below) and follows the button when the bar scrolls or the screen turns. Buttons are 40px and swatches 44px, for fingers.
+- **Tablet and desktop (640px and up):** unchanged: every colour sits in the bar, one click each.
+- **Where:** `components/sketch/ColorPicker.tsx` replaces the inspector's `Swatches` and serves every colour control (shape, line, cell colour). The pure placement rule is `components/sketch/placePopup.ts`, tested in `tests/placePopup.test.mts`. The palette renders in a portal on `document.body`, because the inspector bar scrolls sideways and would clip it.
+- No change to the colour system or to saved sketches: the same `ColorKey` values are written.
+
+**Why.** On a phone, the six swatches made the inspector bar long enough that the user had to scroll it to reach everything. They asked for a Paint-style colour box: see only the current colour, tap it to see the rest, pick one and the box goes away.
+
+**Rejected.**
+- **The popup on desktop too:** the user said desktop is fine, and there one click beats two.
+- **A native `<select>` or `<input type="color">`:** a select cannot show swatches, and a colour input allows any colour, not the palette.
+- **Closing the palette on scroll:** the bar scrolls sideways while the palette is open (the browser scrolls the button into view), so the palette moves with it instead.
+- **Wrapping the inspector onto two lines on phones:** the canvas would jump in height each time the selection changes. Not done here: the other controls (layer order, copy, duplicate, delete) still make the bar scroll on a phone.
