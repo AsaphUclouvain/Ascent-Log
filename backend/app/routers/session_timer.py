@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .. import models
@@ -38,8 +39,24 @@ def set_phase(body: SessionPhaseIn, db: Session = Depends(get_db), user: models.
     now = datetime.now(timezone.utc)
     timer = _timer(db, user.id)
     if timer is None:
-        timer = models.SessionTimer(user_id=user.id)
+        timer = models.SessionTimer(
+            user_id=user.id,
+            problem_id=body.problem_id,
+            phase="idle",
+            intake_seconds=0.0,
+            solve_seconds=0.0,
+            running_since=None,
+        )
+        switch_phase(timer, body.phase, now)
         db.add(timer)
+        try:
+            db.commit()
+            return _out(timer, now)
+        except IntegrityError:
+            db.rollback()
+            timer = _timer(db, user.id)
+            if timer is None:
+                raise
     if timer.problem_id != body.problem_id:
         timer.problem_id = body.problem_id
         timer.phase, timer.intake_seconds, timer.solve_seconds, timer.running_since = "idle", 0.0, 0.0, None

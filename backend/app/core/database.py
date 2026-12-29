@@ -1,6 +1,6 @@
 import time
 
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import declarative_base, sessionmaker
 
@@ -23,9 +23,16 @@ def _make_engine(url: str):
             },
         )
     else:
-        return create_engine(
+        eng = create_engine(
             url, connect_args={"check_same_thread": False} if "sqlite" in url else {}
         )
+        if "sqlite" in url:
+            @event.listens_for(eng, "connect")
+            def _set_sqlite_pragma(dbapi_connection, _connection_record):
+                cursor = dbapi_connection.cursor()
+                cursor.execute("PRAGMA foreign_keys=ON")
+                cursor.close()
+        return eng
 
 
 engine = _make_engine(DATABASE_URL)

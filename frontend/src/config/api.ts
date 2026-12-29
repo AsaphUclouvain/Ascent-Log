@@ -53,6 +53,7 @@ export const ENDPOINTS = {
     create: "/attempts/",
     one: (id: Id) => `/attempts/${seg(id)}`,
     mastery: (problemId?: Id) => withQuery("/attempts/mastery", { problem_id: problemId }),
+    summary: "/attempts/summary",
     latestSolution: (problemId: Id) => withQuery("/attempts/latest-solution", { problem_id: problemId }),
     history: (problemId: Id) => withQuery("/attempts/history", { problem_id: problemId }),
     lock: (problemId: Id, today: string) => withQuery("/attempts/lock", { problem_id: problemId, today }),

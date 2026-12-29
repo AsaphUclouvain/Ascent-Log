@@ -9,7 +9,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..core.auth import get_current_user
-from ..core.config import ALLOW_SIGNUP, COOKIE_SECURE, SESSION_COOKIE_NAME, SESSION_DAYS
+from ..core.config import (
+    ALLOW_SIGNUP,
+    COOKIE_SECURE,
+    RATE_LIMIT_MAX_KEYS,
+    SESSION_COOKIE_NAME,
+    SESSION_DAYS,
+    TRUST_PROXY_HOPS,
+    TRUSTED_PROXY_IPS,
+)
 from ..core.dependencies import get_db
 from ..core.security import burn_password_check, hash_password, new_session_token, token_hash, verify_password
 from .. import models
@@ -20,19 +28,41 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 # Small in-process limiter: 10 auth attempts per IP per 5 minutes.
 _WINDOW_S = 300
 _MAX_HITS = 10
-_hits: dict[str, deque] = defaultdict(deque)
+_hits: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+_last_prune = 0.0
 
 
 def _client_ip(request: Request) -> str:
+    peer = request.client.host if request.client else "unknown"
     fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    if fwd and (peer in TRUSTED_PROXY_IPS or TRUST_PROXY_HOPS > 0):
+        parts = [p.strip() for p in fwd.split(",") if p.strip()]
+        if parts:
+            # Read from the right so client-injected leading entries cannot spoof the IP.
+            hops = max(1, TRUST_PROXY_HOPS)
+            idx = max(0, len(parts) - hops)
+            return parts[idx]
+    return peer
 
 
-def rate_limit(request: Request) -> None:
+def _prune_hits(now: float) -> None:
+    global _last_prune
+    if now - _last_prune < 60 and len(_hits) < RATE_LIMIT_MAX_KEYS:
+        return
+    _last_prune = now
+    expired = [k for k, q in _hits.items() if not q or now - q[-1] > _WINDOW_S]
+    for k in expired:
+        del _hits[k]
+    while len(_hits) >= RATE_LIMIT_MAX_KEYS:
+        oldest = min(_hits.items(), key=lambda item: item[1][-1] if item[1] else 0.0)[0]
+        del _hits[oldest]
+
+
+def rate_limit(request: Request, scope: str = "auth") -> None:
     now = time.monotonic()
-    q = _hits[_client_ip(request)]
+    _prune_hits(now)
+    key = (scope, _client_ip(request))
+    q = _hits[key]
     while q and now - q[0] > _WINDOW_S:
         q.popleft()
     if len(q) >= _MAX_HITS:
@@ -64,7 +94,7 @@ def _start_session(db: Session, response: Response, user: models.User) -> None:
 def register(payload: RegisterRequest, request: Request, response: Response, db: Session = Depends(get_db)):
     if not ALLOW_SIGNUP:
         raise HTTPException(403, "Sign-ups are closed")
-    rate_limit(request)
+    rate_limit(request, scope="register")
     if db.query(models.User).filter(models.User.email == payload.email).first():
         raise HTTPException(409, "An account with this email already exists")
     user = models.User(
@@ -85,7 +115,7 @@ def register(payload: RegisterRequest, request: Request, response: Response, db:
 
 @router.post("/login", response_model=UserOut)
 def login(payload: LoginRequest, request: Request, response: Response, db: Session = Depends(get_db)):
-    rate_limit(request)
+    rate_limit(request, scope="login")
     user = db.query(models.User).filter(models.User.email == payload.email).first()
     if not user:
         burn_password_check(payload.password)

@@ -79,6 +79,13 @@ export function useMastery(problemId?: number) {
     staleTime: 30_000,
   });
 }
+export function useAttemptSummaries() {
+  return useQuery({
+    queryKey: ["attemptSummaries"],
+    queryFn: () => api.attemptSummaries(),
+    staleTime: 30_000,
+  });
+}
 export function useRedoLock(problemId?: number) {
   return useQuery({
     queryKey: ["redoLock", problemId ?? "none"],
@@ -112,6 +119,7 @@ export function useCreateAttempt() {
       // problem attempts + global attempts + stats + redo all may change
       qc.invalidateQueries({ queryKey: qk.attempts(vars.problem_id) });
       qc.invalidateQueries({ queryKey: qk.attempts(undefined) });
+      qc.invalidateQueries({ queryKey: ["attemptSummaries"] });
       qc.invalidateQueries({ queryKey: qk.redoQueue() });
       qc.invalidateQueries({ queryKey: ["redoQueue"] });
       qc.invalidateQueries({ queryKey: qk.patternStats() });
@@ -156,14 +164,20 @@ export function useCompleteRedo() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: number) => api.completeRedo(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["redoQueue"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["redoQueue"] });
+      qc.invalidateQueries({ queryKey: ["redoLock"] });
+    },
   });
 }
 export function useSnoozeRedo() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, days, reason }: { id: number; days?: number; reason?: string }) => api.snoozeRedo(id, days, reason),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["redoQueue"] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["redoQueue"] });
+      qc.invalidateQueries({ queryKey: ["redoLock"] });
+    },
   });
 }
 

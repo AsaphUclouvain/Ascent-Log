@@ -19,6 +19,10 @@ services:
         sync: false
       - key: COOKIE_SECURE
         value: "true"
+      - key: ENABLE_TOOLBOX
+        value: "false"
+      - key: TRUST_PROXY_HOPS
+        value: "1"
       - key: ADMIN_EMAILS
         sync: false
       - key: CORS_ORIGINS

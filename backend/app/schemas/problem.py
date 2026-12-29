@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import Enum
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Difficulty(str, Enum):
@@ -33,20 +33,26 @@ class Mode(str, Enum):
         }.get(value)
 
 
+MAX_TITLE_LEN = 300
+MAX_URL_LEN = 2000
+MAX_HTML_LEN = 500_000
+MAX_TAGS = 50
+
+
 class ProblemBase(BaseModel):
-    title: str
-    leetcode_url: Optional[str] = None
-    difficulty: Optional[str] = None
-    patterns: Optional[List[str]] = []
-    constraints_text: Optional[str] = None
-    description_html: Optional[str] = None
-    fetched_tags: Optional[List[str]] = None
-    fetched_difficulty: Optional[str] = None
+    title: str = Field(..., min_length=1, max_length=MAX_TITLE_LEN)
+    leetcode_url: Optional[str] = Field(None, max_length=MAX_URL_LEN)
+    difficulty: Optional[Difficulty] = None
+    patterns: Optional[List[str]] = Field(default_factory=list, max_length=MAX_TAGS)
+    constraints_text: Optional[str] = Field(None, max_length=50_000)
+    description_html: Optional[str] = Field(None, max_length=MAX_HTML_LEN)
+    fetched_tags: Optional[List[str]] = Field(None, max_length=MAX_TAGS)
+    fetched_difficulty: Optional[str] = Field(None, max_length=32)
     source_fetched_at: Optional[datetime] = None
-    fetch_source: Optional[str] = None
+    fetch_source: Optional[str] = Field(None, max_length=64)
     # The site the problem comes from: "leetcode" or "datalemur" (app/core/sources.py). Never a group..
-    source: Optional[str] = None
-    source_url: Optional[str] = None
+    source: Optional[str] = Field(None, max_length=64)
+    source_url: Optional[str] = Field(None, max_length=MAX_URL_LEN)
 
 
 class ProblemCreate(ProblemBase):
@@ -58,30 +64,30 @@ class AddProblemRequest(BaseModel):
     and the page fills the rest from what it parsed."""
 
     source: Literal["leetcode", "datalemur"]
-    url: str
-    title: str
-    difficulty: Optional[str] = None
-    description_html: Optional[str] = None
-    fetched_tags: Optional[List[str]] = None
-    fetched_difficulty: Optional[str] = None
+    url: str = Field(..., max_length=MAX_URL_LEN)
+    title: str = Field(..., min_length=1, max_length=MAX_TITLE_LEN)
+    difficulty: Optional[Difficulty] = None
+    description_html: Optional[str] = Field(None, max_length=MAX_HTML_LEN)
+    fetched_tags: Optional[List[str]] = Field(None, max_length=MAX_TAGS)
+    fetched_difficulty: Optional[str] = Field(None, max_length=32)
     # DataLemur's own category ("SQL", "Python", ...): SQL questions join All SQL.
-    category: Optional[str] = None
+    category: Optional[str] = Field(None, max_length=64)
     force: bool = False
 
 
 class ProblemUpdate(BaseModel):
-    title: Optional[str] = None
-    leetcode_url: Optional[str] = None
-    difficulty: Optional[str] = None
-    patterns: Optional[List[str]] = None
-    constraints_text: Optional[str] = None
-    description_html: Optional[str] = None
-    fetched_tags: Optional[List[str]] = None
-    fetched_difficulty: Optional[str] = None
+    title: Optional[str] = Field(None, min_length=1, max_length=MAX_TITLE_LEN)
+    leetcode_url: Optional[str] = Field(None, max_length=MAX_URL_LEN)
+    difficulty: Optional[Difficulty] = None
+    patterns: Optional[List[str]] = Field(None, max_length=MAX_TAGS)
+    constraints_text: Optional[str] = Field(None, max_length=50_000)
+    description_html: Optional[str] = Field(None, max_length=MAX_HTML_LEN)
+    fetched_tags: Optional[List[str]] = Field(None, max_length=MAX_TAGS)
+    fetched_difficulty: Optional[str] = Field(None, max_length=32)
     source_fetched_at: Optional[datetime] = None
-    fetch_source: Optional[str] = None
-    source: Optional[str] = None
-    source_url: Optional[str] = None
+    fetch_source: Optional[str] = Field(None, max_length=64)
+    source: Optional[str] = Field(None, max_length=64)
+    source_url: Optional[str] = Field(None, max_length=MAX_URL_LEN)
 
 
 class ProblemOut(ProblemBase):

@@ -38,7 +38,10 @@ services:
     restart: unless-stopped
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      target: deps
+    command: npm run dev
     ports:
       - "3000:3000"
     environment:

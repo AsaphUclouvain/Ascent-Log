@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from typing import List, Optional
@@ -125,7 +125,10 @@ def _map_fields(db: Session, user, filter_key: str, problems, attempts) -> dict:
             "at_ceiling": pos.at_ceiling,
         }
     if changed:
-        db.commit()
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
     return out
 
 
@@ -155,14 +158,21 @@ def pattern_stats(
         # All = this user's catalogue, not every user's manual entries, and
         # without SQL problems, which have no patterns (decision 82).
         sql = group_rules.problem_ids_for_group(db, user, group_rules.ALL_SQL)
-        q = q.filter(group_rules.in_users_catalogue(db, user), ~models.Problem.id.in_(sql))
-    problems = group_rules.filter_by_group(q, db, user, group_slug).all()
+        q = q.filter(group_rules.in_users_catalogue(db, user))
+        if sql:
+            q = q.filter(~models.Problem.id.in_(sql))
+    problems = (
+        group_rules.filter_by_group(q, db, user, group_slug)
+        .with_entities(models.Problem.id, models.Problem.patterns)
+        .all()
+    )
     pids = [p.id for p in problems]
     attempts = (
         db.query(models.Attempt)
+        .options(selectinload(models.Attempt.redo_schedules))
         .filter(models.Attempt.user_id == user.id, models.Attempt.problem_id.in_(pids))
         .all()
-    )
+    ) if pids else []
 
     # map problem_id -> patterns
     problem_patterns = {p.id: (p.patterns or []) for p in problems}
@@ -321,27 +331,37 @@ def calibration_stats(
     - avg_confidence_when_tier01/34 are now **solved-only** to avoid mixing unresolved.
     Requires n>=5 for correlation to avoid false precision; else null.
     """
-    q = db.query(models.Attempt).filter(models.Attempt.user_id == user.id, models.Attempt.confidence_before.isnot(None))
+    q = (
+        db.query(
+            models.Attempt.id,
+            models.Attempt.problem_id,
+            models.Problem.title,
+            models.Attempt.confidence_before,
+            models.Attempt.tier_reached,
+            models.Attempt.outcome,
+            models.Attempt.attempted_at,
+        )
+        .join(models.Problem, models.Problem.id == models.Attempt.problem_id)
+        .filter(models.Attempt.user_id == user.id, models.Attempt.confidence_before.isnot(None))
+    )
     group_slug = group_rules.normalize_slug(group_slug)
     if group_slug != group_rules.ALL:
         pids = group_rules.problem_ids_for_group(db, user, group_slug)
         q = q.filter(models.Attempt.problem_id.in_(pids)) if pids else q.filter(False)
-    attempts = q.all()
-    prob_map = {p.id: p.title for p in db.query(models.Problem).all()}
+    rows = q.all()
 
-    points = []
-    for a in attempts:
-        points.append(
-            schemas.CalibrationPoint(
-                attempt_id=a.id,
-                problem_id=a.problem_id,
-                problem_title=prob_map.get(a.problem_id),
-                confidence_before=a.confidence_before,
-                tier_reached=a.tier_reached,
-                outcome=a.outcome.value if hasattr(a.outcome, "value") else str(a.outcome),
-                attempted_at=a.attempted_at,
-            )
+    points = [
+        schemas.CalibrationPoint(
+            attempt_id=r[0],
+            problem_id=r[1],
+            problem_title=r[2],
+            confidence_before=r[3],
+            tier_reached=r[4],
+            outcome=r[5].value if hasattr(r[5], "value") else str(r[5]),
+            attempted_at=r[6],
         )
+        for r in rows
+    ]
 
     n = len(points)
     total_points = n

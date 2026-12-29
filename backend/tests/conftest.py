@@ -12,6 +12,7 @@ warnings.filterwarnings("ignore", category=DeprecationWarning, module="httpx")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["ADMIN_EMAILS"] = "tester@example.com"
+os.environ["ENABLE_TOOLBOX"] = "true"
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker

@@ -65,6 +65,15 @@ def _request(source: str, slug: str) -> urllib.request.Request:
     raise SourceFetchError(400, "Unknown source")
 
 
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise SourceFetchError(502, "Source redirected unexpectedly")
+
+
+_OPENER = urllib.request.build_opener(_NoRedirectHandler())
+_ORIG_URLOPEN = urllib.request.urlopen
+
+
 def fetch(source: str, slug: str) -> SourcePage:
     """Fetch one problem from its source. Raises SourceFetchError with the status the
     API should answer: 400 unknown source, 404 no such problem, 502 the source failed."""
@@ -72,9 +81,12 @@ def fetch(source: str, slug: str) -> SourcePage:
         raise SourceFetchError(400, "Unknown source")
     slug = slug.lower()
     name = source_rules.SOURCES_BY_SLUG[source].name
+    opener = _OPENER.open if urllib.request.urlopen is _ORIG_URLOPEN else urllib.request.urlopen
     try:
-        with urllib.request.urlopen(_request(source, slug), timeout=TIMEOUT_S) as resp:
+        with opener(_request(source, slug), timeout=TIMEOUT_S) as resp:
             body = resp.read(MAX_BYTES).decode("utf-8", errors="replace")
+    except SourceFetchError:
+        raise
     except urllib.error.HTTPError as e:
         raise SourceFetchError(404 if e.code == 404 else 502, f"{name} answered {e.code}")
     except Exception:
