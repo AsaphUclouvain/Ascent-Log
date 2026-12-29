@@ -1,6 +1,6 @@
 """Add performance indexes and partial unique indexes on group_memberships.
 
-Revision ID: 20261221_indexes_and_membership_uq
+Revision ID: 20261221_indexes_uq
 Revises: 20261215_session_timers
 
 Idempotent across PostgreSQL and SQLite: checks existing indexes before creating
@@ -12,7 +12,7 @@ from alembic import op
 import sqlalchemy as sa
 from sqlalchemy import inspect, text
 
-revision: str = "20261221_indexes_and_membership_uq"
+revision: str = "20261221_indexes_uq"
 down_revision: Union[str, None] = "20261215_session_timers"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
