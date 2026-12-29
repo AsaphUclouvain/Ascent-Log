@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, text
 from sqlalchemy.orm import relationship
 
 from ..core.database import Base
@@ -37,6 +37,24 @@ class GroupMembership(Base):
     __tablename__ = "group_memberships"
     __table_args__ = (
         UniqueConstraint("group_id", "problem_id", "user_id", name="uq_group_membership"),
+        # NULL != NULL in SQL UNIQUE constraints, so guard shared rows explicitly.
+        Index(
+            "uq_group_membership_shared",
+            "group_id",
+            "problem_id",
+            unique=True,
+            postgresql_where=text("user_id IS NULL"),
+            sqlite_where=text("user_id IS NULL"),
+        ),
+        Index(
+            "uq_group_membership_user",
+            "group_id",
+            "problem_id",
+            "user_id",
+            unique=True,
+            postgresql_where=text("user_id IS NOT NULL"),
+            sqlite_where=text("user_id IS NOT NULL"),
+        ),
     )
     id = Column(Integer, primary_key=True)
     problem_id = Column(
@@ -57,14 +75,14 @@ class GroupMembership(Base):
 class Problem(Base):
     __tablename__ = "problems"
     id = Column(Integer, primary_key=True, index=True)
-    title = Column(String, nullable=False)
+    title = Column(String, nullable=False, index=True)
     leetcode_url = Column(String, nullable=True)
     leetcode_slug = Column(String, nullable=True, unique=True, index=True)
     # The site the problem comes from: "leetcode" or "datalemur" (see core/labels.py).
     source = Column(String, nullable=True, index=True)
     # The problem's page on its source. LeetCode problems also keep leetcode_url.
     source_url = Column(String, nullable=True, index=True)
-    difficulty = Column(String, nullable=True)
+    difficulty = Column(String, nullable=True, index=True)
     is_premium = Column(Boolean, nullable=False, default=False)
     patterns = Column(JSON, nullable=True, default=list)
     constraints_text = Column(Text, nullable=True)

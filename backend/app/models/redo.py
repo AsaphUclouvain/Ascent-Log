@@ -1,7 +1,7 @@
 import enum
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, Date, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import Column, Date, DateTime, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.orm import relationship
 
 from ..core.database import Base
@@ -16,9 +16,12 @@ class RedoStatus(str, enum.Enum):
 
 class RedoSchedule(Base):
     __tablename__ = "redo_schedule"
+    __table_args__ = (
+        Index("ix_redo_schedule_status_due", "status", "due_date"),
+    )
     id = Column(Integer, primary_key=True, index=True)
     attempt_id = Column(
-        Integer, ForeignKey("attempts.id", ondelete="CASCADE"), nullable=False
+        Integer, ForeignKey("attempts.id", ondelete="CASCADE"), nullable=False, index=True
     )
     due_date = Column(Date, nullable=False)
     completed_at = Column(DateTime(timezone=True), nullable=True)

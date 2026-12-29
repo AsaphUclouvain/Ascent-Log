@@ -59,22 +59,27 @@ function detailFrom(text: string): string {
   return trimmed;
 }
 
+let redirectingToLogin = false;
+
 function goToLogin() {
-  if (typeof window === "undefined") return;
+  if (typeof window === "undefined" || redirectingToLogin) return;
   const { pathname, search } = window.location;
   if (isPublicPath(pathname)) return;
+  redirectingToLogin = true;
   window.location.assign(loginPath(pathname + search));
 }
 
 async function req<T>(path: string, opts?: RequestInit & { allowAnonymous?: boolean }): Promise<T> {
   const url = apiUrl(path);
   const { allowAnonymous, ...init } = opts || {};
+  const headers: Record<string, string> = {};
+  if (init.body !== undefined) headers["Content-Type"] = "application/json";
   let res: Response;
   try {
     res = await fetch(url, {
       credentials: "include",
       ...init,
-      headers: { "Content-Type": "application/json", ...(init.headers || {}) },
+      headers: { ...headers, ...(init.headers || {}) },
     });
   } catch (e: any) {
     throw new Error(`Can't reach the server. Check your connection and try again. (${e?.message || e})`);
@@ -108,6 +113,8 @@ export type Mastery = {
 export type RedoLock = { problem_id: number; locked: boolean; due_date?: string | null };
 /** Earlier logged attempts on one problem and the wrong tries they used. */
 export type ProblemHistory = { problem_id: number; attempts: number; wrong_tries: number };
+/** Lightweight per-problem aggregate for list views (no notes or code). */
+export type AttemptSummary = { problem_id: number; attempts: number; best_tier: number };
 
 export type Problem = {
   id: number;
@@ -306,6 +313,7 @@ export const api = {
   deleteAccount: (password: string) =>
     req<null>(ENDPOINTS.account.self, { method: "DELETE", body: JSON.stringify({ password }) }),
   mastery: (problem_id?: number) => req<Mastery[]>(ENDPOINTS.attempts.mastery(problem_id)),
+  attemptSummaries: () => req<AttemptSummary[]>(ENDPOINTS.attempts.summary),
   listProblems: (params?: Record<string, string>) => req<Problem[]>(ENDPOINTS.problems.list(params)),
   getProblem: (id: number) => req<Problem>(ENDPOINTS.problems.one(id)),
   review: (problemId: number, attemptId?: number) =>

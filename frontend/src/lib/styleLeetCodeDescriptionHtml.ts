@@ -99,7 +99,7 @@ const SANITIZE_CONFIG = {
     "table", "thead", "tbody", "tr", "td", "th",
     "img", "a", "h1", "h2", "h3", "h4", "font",
   ],
-  ALLOWED_ATTR: ["class", "href", "target", "rel", "src", "alt", "face", "style"],
+  ALLOWED_ATTR: ["class", "href", "target", "rel", "src", "alt", "face"],
 };
 
 // Applied to every matching element that hasn't already been claimed by a
@@ -523,8 +523,7 @@ export function styleLeetCodeDescriptionHtml(
   if (!rawHtml || !rawHtml.trim()) return "";
 
   const parseHtml = options.parseHtml ?? defaultParseHtml;
-  const normalized = normalizeProblemDescriptionHtml(rawHtml, "leetcode", options);
-  const clean = DOMPurify.sanitize(normalized, SANITIZE_CONFIG);
+  const clean = normalizeProblemDescriptionHtml(rawHtml, "leetcode", options);
 
   let doc: Document;
   try {

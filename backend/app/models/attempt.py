@@ -1,6 +1,6 @@
 import enum
 
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, String, Text, func
 from sqlalchemy.orm import relationship
 
 from ..core.database import Base
@@ -36,9 +36,14 @@ class Outcome(str, enum.Enum):
 
 class Attempt(Base):
     __tablename__ = "attempts"
+    __table_args__ = (
+        Index("ix_attempts_user_problem_at", "user_id", "problem_id", "attempted_at"),
+        Index("ix_attempts_user_at", "user_id", "attempted_at"),
+        Index("ix_attempts_based_on", "based_on_attempt_id"),
+    )
     id = Column(Integer, primary_key=True, index=True)
     problem_id = Column(
-        Integer, ForeignKey("problems.id", ondelete="CASCADE"), nullable=False
+        Integer, ForeignKey("problems.id", ondelete="CASCADE"), nullable=False, index=True
     )
     user_id = Column(
         Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True, index=True

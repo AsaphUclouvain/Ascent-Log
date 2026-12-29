@@ -93,7 +93,19 @@ const defaultParser = buildParser();
 // Allow blob: for local image previews in the editor, plus the usual safe schemes.
 const ALLOWED_URI = /^(?:(?:https?|mailto|tel|blob):|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i;
 
+let hookInstalled = false;
+function ensureRelHook(): void {
+  if (hookInstalled || typeof DOMPurify.addHook !== "function") return;
+  DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+    if (node.tagName === "A" && node.getAttribute("target") === "_blank") {
+      node.setAttribute("rel", "noopener noreferrer");
+    }
+  });
+  hookInstalled = true;
+}
+
 export function sanitizeHtml(html: string): string {
+  ensureRelHook();
   return DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true },
     ADD_ATTR: ["target"],

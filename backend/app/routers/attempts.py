@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy.orm import Session
+from sqlalchemy import func, update
+from sqlalchemy.orm import Session, selectinload
 from typing import List, Optional
 from datetime import date, timedelta, datetime, timezone
 from ..core.dependencies import get_db
@@ -184,13 +185,17 @@ def _owned_attempt(db: Session, attempt_id: int, user) -> Optional[models.Attemp
     )
 
 
-def _mastery_for(db: Session, problem_id: int, user_id: int):
-    rows = (
+def _load_problem_attempts(db: Session, problem_id: int, user_id: int) -> List[models.Attempt]:
+    return (
         db.query(models.Attempt)
+        .options(selectinload(models.Attempt.redo_schedules))
         .filter(models.Attempt.problem_id == problem_id, models.Attempt.user_id == user_id)
         .all()
     )
-    return compute_mastery(rows)
+
+
+def _mastery_for(db: Session, problem_id: int, user_id: int):
+    return compute_mastery(_load_problem_attempts(db, problem_id, user_id))
 
 
 def _attempt_out(obj, before, mastery) -> schemas.AttemptOut:
@@ -236,7 +241,11 @@ def problem_history(problem_id: int, db: Session = Depends(get_db), user: models
 @router.get("/mastery", response_model=List[schemas.MasteryOut])
 def list_mastery(problem_id: Optional[int] = None, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     """Per-problem progress toward the redo stopping point (see services/mastery.py)."""
-    q = db.query(models.Attempt).filter(models.Attempt.user_id == user.id)
+    q = (
+        db.query(models.Attempt)
+        .options(selectinload(models.Attempt.redo_schedules))
+        .filter(models.Attempt.user_id == user.id)
+    )
     if problem_id:
         q = q.filter(models.Attempt.problem_id == problem_id)
     by_problem: dict[int, list] = {}
@@ -245,6 +254,26 @@ def list_mastery(problem_id: Optional[int] = None, db: Session = Depends(get_db)
     return [
         schemas.MasteryOut(problem_id=pid, **compute_mastery(rows).as_dict())
         for pid, rows in sorted(by_problem.items())
+    ]
+
+
+@router.get("/summary", response_model=List[schemas.AttemptSummaryOut])
+def list_attempt_summaries(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    """Per-problem attempt count and best tier without loading notes or code."""
+    rows = (
+        db.query(
+            models.Attempt.problem_id,
+            func.count(models.Attempt.id),
+            func.min(models.Attempt.tier_reached),
+        )
+        .filter(models.Attempt.user_id == user.id)
+        .group_by(models.Attempt.problem_id)
+        .order_by(models.Attempt.problem_id.asc())
+        .all()
+    )
+    return [
+        schemas.AttemptSummaryOut(problem_id=pid, attempts=int(cnt), best_tier=int(best))
+        for pid, cnt, best in rows
     ]
 
 
@@ -278,10 +307,25 @@ def latest_solution(problem_id: int, db: Session = Depends(get_db), user: models
 
 
 @router.get("/", response_model=List[schemas.AttemptOut])
-def list_attempts(problem_id: Optional[int] = None, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    q = db.query(models.Attempt).filter(models.Attempt.user_id == user.id).order_by(models.Attempt.attempted_at.desc())
+def list_attempts(
+    problem_id: Optional[int] = None,
+    skip: int = Query(0, ge=0),
+    limit: Optional[int] = Query(None, ge=1, le=1000),
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    q = (
+        db.query(models.Attempt)
+        .options(selectinload(models.Attempt.problem))
+        .filter(models.Attempt.user_id == user.id)
+        .order_by(models.Attempt.attempted_at.desc())
+    )
     if problem_id:
         q = q.filter(models.Attempt.problem_id == problem_id)
+    if skip:
+        q = q.offset(skip)
+    if limit is not None:
+        q = q.limit(limit)
     return q.all()
 
 @router.get("/{attempt_id}", response_model=schemas.AttemptOut)
@@ -293,6 +337,11 @@ def get_attempt(attempt_id: int, db: Session = Depends(get_db), user: models.Use
 
 @router.post("/", response_model=schemas.AttemptOut, status_code=201)
 def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
+    # Serialize concurrent submissions per user on Postgres so two simultaneous
+    # requests cannot both pass the redo_locked check.
+    if db.bind and db.bind.dialect.name == "postgresql":
+        db.query(models.User.id).filter(models.User.id == user.id).with_for_update().first()
+
     # validate problem exists
     prob = db.query(models.Problem).filter(models.Problem.id == payload.problem_id).first()
     if not prob:
@@ -352,7 +401,8 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     # (decision 87). The browser sends no durations; without a clock it is 0:00.
     data["intake_seconds"], data["solve_seconds"] = take_seconds(db, user.id, payload.problem_id, now)
 
-    before = _mastery_for(db, payload.problem_id, user.id)
+    prior_attempts = _load_problem_attempts(db, payload.problem_id, user.id)
+    before = compute_mastery(prior_attempts)
 
     obj = models.Attempt(**data, user_id=user.id)
     db.add(obj)
@@ -361,8 +411,8 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     # The user's own day: redo dates count from it, like the late bonus (decision 75).
     attempt_date = attempt_day(obj)
 
-    # Deduplicate: supersede any existing active redo for same problem before creating new ones
-    mastery = _mastery_for(db, payload.problem_id, user.id)
+    history = [*prior_attempts, obj]
+    mastery = compute_mastery(history)
     if mastery.mastered:
         # Stopping point reached: close any pending redo and schedule nothing new.
         _deduplicate_active_for_problem(db, payload.problem_id, obj.id, user.id, reason=f"mastered at attempt {obj.id}")
@@ -372,11 +422,6 @@ def create_attempt(payload: schemas.AttemptCreate, db: Session = Depends(get_db)
     kept = _settle_pending_for_new_attempt(db, payload.problem_id, obj.id, user.id, attempt_date)
 
     outcome_val = payload.outcome.value if hasattr(payload.outcome, "value") else str(payload.outcome)
-    history = (
-        db.query(models.Attempt)
-        .filter(models.Attempt.problem_id == payload.problem_id, models.Attempt.user_id == user.id)
-        .all()
-    )
     due_dates = compute_redo_dates(
         payload.tier_reached,
         attempt_date,
@@ -446,16 +491,24 @@ def debug_attempt(attempt_id: int, db: Session = Depends(get_db), user: models.U
     if not obj:
         raise HTTPException(404, "Attempt not found")
 
-    if obj.debug_attempts_count < WRONG_TRIES_CAP:
-        obj.debug_attempts_count += 1
+    res = db.execute(
+        update(models.Attempt)
+        .where(
+            models.Attempt.id == attempt_id,
+            models.Attempt.user_id == user.id,
+            func.coalesce(models.Attempt.debug_attempts_count, 0) < WRONG_TRIES_CAP,
+        )
+        .values(debug_attempts_count=func.coalesce(models.Attempt.debug_attempts_count, 0) + 1)
+    )
+    if res.rowcount:
         db.commit()
         db.refresh(obj)
 
-    cap_reached = obj.debug_attempts_count >= WRONG_TRIES_CAP
-    left = WRONG_TRIES_CAP - obj.debug_attempts_count
+    cap_reached = (obj.debug_attempts_count or 0) >= WRONG_TRIES_CAP
+    left = max(0, WRONG_TRIES_CAP - (obj.debug_attempts_count or 0))
     return {
         "attempt_id": obj.id,
-        "debug_attempts_count": obj.debug_attempts_count,
+        "debug_attempts_count": obj.debug_attempts_count or 0,
         "cap_reached": cap_reached,
         "message": (
             f"Wrong-try cap reached ({WRONG_TRIES_CAP}/{WRONG_TRIES_CAP}). Escalate to Tier 4."

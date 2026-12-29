@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
 from typing import List, Optional
@@ -15,11 +16,11 @@ router = APIRouter(prefix="/problems", tags=["problems"])
 
 @router.get("/", response_model=List[schemas.ProblemOut])
 def list_problems(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=200),
     difficulty: Optional[str] = None,
-    pattern: Optional[str] = None,
-    search: Optional[str] = None,
+    pattern: Optional[str] = Query(None, max_length=120),
+    search: Optional[str] = Query(None, max_length=120),
     group_slug: Optional[str] = Query(None, alias="group", description="Filter by group: all, neetcode-150, blind-75, all-sql or manual-entries"),
     db: Session = Depends(get_db),
     user: Optional[models.User] = Depends(get_optional_user),
@@ -196,7 +197,18 @@ def quick_add(payload: schemas.QuickAddRequest, db: Session = Depends(get_db), u
         source_fetched_at=datetime.now(timezone.utc),
     )
     db.add(new_prob)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        existing = (
+            db.query(models.Problem)
+            .filter(or_(models.Problem.leetcode_slug == slug, models.Problem.leetcode_url == canonical))
+            .first()
+        )
+        if existing:
+            return attach_groups(db, user, [existing])[0]
+        raise HTTPException(409, "Problem already exists")
     db.refresh(new_prob)
     if group_rules.is_sql_problem(new_prob):
         group_rules.add_to_group(db, new_prob.id, group_rules.ALL_SQL)
@@ -256,11 +268,17 @@ def get_problem(problem_id: int, db: Session = Depends(get_db), user: Optional[m
     return attach_groups(db, user, [p])[0]
 
 @router.post("/", response_model=schemas.ProblemOut, status_code=201)
-def create_problem(payload: schemas.ProblemCreate, db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
-    # attempts_count is a computed read field on ProblemBase, not a column.
-    obj = models.Problem(**payload.model_dump(exclude={"attempts_count"}))
+def create_problem(payload: schemas.ProblemCreate, db: Session = Depends(get_db), admin: models.User = Depends(get_admin_user)):
+    data = payload.model_dump()
+    if hasattr(data.get("difficulty"), "value"):
+        data["difficulty"] = data["difficulty"].value
+    obj = models.Problem(**data)
     db.add(obj)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Problem already exists")
     db.refresh(obj)
     return obj
 
@@ -316,11 +334,12 @@ def add_problem(payload: schemas.AddProblemRequest, db: Session = Depends(get_db
         problem = models.Problem(patterns=[], constraints_text="")
         db.add(problem)
 
+    diff_val = payload.difficulty.value if hasattr(payload.difficulty, "value") else payload.difficulty
     problem.title = title
-    problem.difficulty = payload.difficulty or "Medium"
+    problem.difficulty = diff_val or "Medium"
     problem.description_html = payload.description_html
     problem.fetched_tags = payload.fetched_tags
-    problem.fetched_difficulty = payload.fetched_difficulty or payload.difficulty
+    problem.fetched_difficulty = payload.fetched_difficulty or diff_val
     problem.fetch_source = f"add-{source}"
     problem.source_fetched_at = now
     problem.source = source
@@ -328,7 +347,11 @@ def add_problem(payload: schemas.AddProblemRequest, db: Session = Depends(get_db
     # A title match from another source becomes this problem, so no old LeetCode link stays.
     problem.leetcode_url = url if source == source_rules.LEETCODE else None
     problem.leetcode_slug = slug if source == source_rules.LEETCODE else None
-    db.flush()
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Problem already exists")
     # The user keeps track of what they added in their own Manual entries group.
     group_rules.add_to_group(db, problem.id, group_rules.MANUAL_ENTRIES, user)
     if group_rules.is_sql_problem(problem, payload.category):
@@ -343,8 +366,14 @@ def update_problem(problem_id: int, payload: schemas.ProblemUpdate, db: Session 
     if not obj:
         raise HTTPException(404, "Problem not found")
     for k, v in payload.model_dump(exclude_unset=True).items():
+        if hasattr(v, "value"):
+            v = v.value
         setattr(obj, k, v)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Problem update conflicts with an existing problem")
     db.refresh(obj)
     return obj
 
