@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Body
-from sqlalchemy.orm import Session
-from sqlalchemy import case, and_, or_
+from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy import case, and_, func, or_
 from typing import List, Optional
 from datetime import date, datetime, timezone
 from ..core.dependencies import get_db
@@ -28,6 +28,21 @@ def _problem_snoozes_used(db: Session, problem_id: int, user_id: int) -> int:
         .all()
     )
     return sum((r[0] or 0) for r in rows)
+
+
+def _snoozes_used_by_problem(db: Session, problem_ids: set[int], user_id: int) -> dict[int, int]:
+    if not problem_ids:
+        return {}
+    rows = (
+        db.query(models.Attempt.problem_id, func.coalesce(func.sum(models.RedoSchedule.snoozed_count), 0))
+        .join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id)
+        .filter(models.Attempt.user_id == user_id, models.Attempt.problem_id.in_(problem_ids))
+        .filter(or_(models.RedoSchedule.status.is_(None), models.RedoSchedule.status.in_(["active", "snoozed"])))
+        .filter(models.RedoSchedule.completed_at.is_(None))
+        .group_by(models.Attempt.problem_id)
+        .all()
+    )
+    return {pid: int(total or 0) for pid, total in rows}
 
 
 def _owned_redo(db: Session, redo_id: int, user) -> Optional[models.RedoSchedule]:
@@ -65,7 +80,13 @@ def get_redo_queue(
     Missed days shift forward conceptually — we don't penalize, just sort by tier then due_date.
     Calm, non-shaming: no 'overdue' labeling, just 'ready to revisit'.
     """
-    q = db.query(models.RedoSchedule).join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id).join(models.Problem, models.Attempt.problem_id == models.Problem.id).filter(models.Attempt.user_id == user.id)
+    q = (
+        db.query(models.RedoSchedule)
+        .options(joinedload(models.RedoSchedule.attempt).joinedload(models.Attempt.problem))
+        .join(models.Attempt, models.RedoSchedule.attempt_id == models.Attempt.id)
+        .join(models.Problem, models.Attempt.problem_id == models.Problem.id)
+        .filter(models.Attempt.user_id == user.id)
+    )
 
     # status filtering
     if status:
@@ -93,7 +114,7 @@ def get_redo_queue(
         q = group_rules.filter_by_group(q, db, user, group_slug)
 
     # Deterministic ordering: actionable due first, then tier desc, then due_date asc, then created_at
-    today = date.today()
+    today = datetime.now(timezone.utc).date()
     # actionable = due_date <= today and still not completed/superseded
     # Use CASE for priority: 0 = due and active/snoozed, 1 = everything else (upcoming or completed)
     priority_case = case(
@@ -121,19 +142,10 @@ def get_redo_queue(
     rows = q.all()
 
     # Deduplicate active queue by problem to keep it predictable and calm.
-    # Intentional multi-interval scheduling (tier 3/4 → 3d + 10d) still creates
-    # two rows in DB for audit/history, but the active view should surface
-    # only the next due per problem. Older rows for same problem that are still
-    # active would otherwise compete for the same live review slot and create
-    # ambiguity. We keep history via superseded/completed statuses and via
-    # include_* audit queries.
-    # Only deduplicate the default active queue (no explicit status filter,
-    # not including completed/superseded audit). Audit queries return all rows.
     if not include_completed and not include_superseded and status is None:
         seen_problem_ids: set[int] = set()
         deduped = []
         for rs in rows:
-            # Resolve problem_id via joined attempt/problem; fallback to attempt.problem_id
             prob_id = None
             try:
                 if rs.attempt and rs.attempt.problem:
@@ -152,10 +164,16 @@ def get_redo_queue(
     pids = {rs.attempt.problem_id for rs in rows if rs.attempt}
     by_problem: dict[int, list] = {}
     if pids:
-        for a in db.query(models.Attempt).filter(models.Attempt.user_id == user.id, models.Attempt.problem_id.in_(pids)).all():
+        attempts_rows = (
+            db.query(models.Attempt)
+            .options(selectinload(models.Attempt.redo_schedules))
+            .filter(models.Attempt.user_id == user.id, models.Attempt.problem_id.in_(pids))
+            .all()
+        )
+        for a in attempts_rows:
             by_problem.setdefault(a.problem_id, []).append(a)
     mastery = {pid: compute_mastery(items) for pid, items in by_problem.items()}
-    snoozes_used = {pid: _problem_snoozes_used(db, pid, user.id) for pid in pids}
+    snoozes_used = _snoozes_used_by_problem(db, pids, user.id)
 
     result = []
     for rs in rows:
@@ -233,6 +251,9 @@ def snooze_redo(
     if rs.status == "superseded":
         raise HTTPException(400, "Cannot snooze a replaced entry")
 
+    if db.bind and db.bind.dialect.name == "postgresql":
+        db.query(models.User.id).filter(models.User.id == user.id).with_for_update().first()
+
     problem_id = rs.attempt.problem_id
     used = _problem_snoozes_used(db, problem_id, user.id)
     if used >= MAX_SNOOZES_PER_PROBLEM:
@@ -258,7 +279,7 @@ def snooze_redo(
         reason = f"snoozed {req_days}d via query"
 
     # Enforce intentionality: reason should be non-empty; allow generic fallback but log it
-    reason = (reason or "").strip()
+    reason = (reason or "").strip()[:500]
     if not reason:
         reason = f"snoozed {req_days}d"
 
@@ -272,10 +293,11 @@ def snooze_redo(
     original_due = rs.due_date
     rs.due_date = rs.due_date + timedelta(days=capped_days)
     rs.snoozed_count = (rs.snoozed_count or 0) + 1
-    # Track reason audit trail incrementally
+    # Track reason audit trail incrementally, bounded to avoid unbounded column growth
     prev_reason = rs.reason or ""
     audit_entry = f"[{datetime.now(timezone.utc).isoformat()} snoozed {capped_days}d: {reason}]"
-    rs.reason = (prev_reason + " " + audit_entry).strip() if prev_reason else audit_entry
+    combined = (prev_reason + " " + audit_entry).strip() if prev_reason else audit_entry
+    rs.reason = combined[-4000:]
     rs.status = "snoozed"
     rs.updated_at = datetime.now(timezone.utc)
     # last_reviewed_at stays as last actual review; snooze is not a review

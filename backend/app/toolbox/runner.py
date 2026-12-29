@@ -133,6 +133,20 @@ _RUNNER_TEMPLATE = textwrap.dedent("""\
     """)
 
 
+BLOCKED_ATTRS = {
+    # Generator / coroutine / async generator / traceback / frame escapes
+    "gi_frame", "gi_code", "gi_yieldfrom",
+    "cr_frame", "cr_code", "cr_await",
+    "ag_frame", "ag_code", "ag_await",
+    "tb_frame", "tb_next",
+    "f_back", "f_builtins", "f_globals", "f_locals", "f_code",
+    # Python 2/legacy & object/string introspection vectors
+    "func_globals", "func_code", "func_closure", "im_func", "im_self",
+    "format", "format_map",
+    "mro", "subclasses",
+}
+
+
 def validate_submission(code: str) -> str | None:
     """Return an error message if the submission is rejected, else None."""
     if not code or not code.strip():
@@ -156,8 +170,10 @@ def validate_submission(code: str) -> str | None:
                     return f"Import '{m}' is not allowed in the toolbox sandbox."
         elif isinstance(node, ast.Name) and node.id in BLOCKED_NAMES:
             return f"Name '{node.id}' is not allowed in the toolbox sandbox."
-        elif isinstance(node, ast.Attribute) and node.attr.startswith("__"):
-            return "Dunder attribute access is not allowed."
+        elif isinstance(node, ast.Attribute) and (node.attr.startswith("__") or node.attr in BLOCKED_ATTRS):
+            return "Restricted attribute access is not allowed."
+        elif isinstance(node, ast.Name) and node.id.startswith("__") and node.id.endswith("__") and node.id not in {"__slots__", "__name__"}:
+            return "Dunder name access is not allowed."
     return None
 
 

@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from ..core.auth import get_current_user
 from ..core.config import COOKIE_SECURE, SESSION_COOKIE_NAME
@@ -47,7 +47,7 @@ def _other_sessions(db: Session, user: models.User, request: Request):
 
 
 def _check_password(request: Request, user: models.User, password: str) -> None:
-    rate_limit(request)
+    rate_limit(request, scope="password")
     if not verify_password(password, user.password_hash):
         raise HTTPException(403, "That password isn't right")
 
@@ -102,10 +102,14 @@ def change_password(
 @router.get("/export")
 def export(db: Session = Depends(get_db), user: models.User = Depends(get_current_user)):
     attempts = (
-        db.query(models.Attempt).filter(models.Attempt.user_id == user.id).order_by(models.Attempt.id).all()
+        db.query(models.Attempt)
+        .options(joinedload(models.Attempt.problem))
+        .filter(models.Attempt.user_id == user.id)
+        .order_by(models.Attempt.id)
+        .all()
     )
     ids = [a.id for a in attempts]
-    problems = {a.problem_id: a.problem for a in attempts}
+    problems = {a.problem_id: a.problem for a in attempts if a.problem is not None}
     redos = (
         db.query(models.RedoSchedule).filter(models.RedoSchedule.attempt_id.in_(ids)).order_by(models.RedoSchedule.id).all()
         if ids
@@ -130,7 +134,7 @@ def export(db: Session = Depends(get_db), user: models.User = Depends(get_curren
     }
     for key, model in _OWNED:
         body[key] = [_row(r) for r in db.query(model).filter(model.user_id == user.id).order_by(model.id).all()]
-    name = f"ascent-log-export-{date.today().isoformat()}.json"
+    name = f"ascent-log-export-{datetime.now(timezone.utc).date().isoformat()}.json"
     return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 

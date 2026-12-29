@@ -3,7 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import { usePathname, useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, type User } from "@/lib/api";
-import { DRAFT_KEY } from "@/hooks/useSessionDraft";
+import { clearLocal } from "@/lib/localData";
 import { LogoLoader } from "@/components/ui/Spinner";
 import { ROUTES, isPublicPath, loginPath } from "@/lib/routes";
 
@@ -61,9 +61,7 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     } catch {
       /* the cookie is gone either way */
     }
-    try {
-      window.localStorage.removeItem(DRAFT_KEY);
-    } catch {}
+    clearLocal("drafts");
     qc.clear();
     setUser(null);
     window.location.assign(ROUTES.home);

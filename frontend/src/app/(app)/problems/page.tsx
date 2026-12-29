@@ -2,7 +2,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { Problem } from "@/lib/api";
-import { useAttempts, useInfiniteProblems, useMastery, usePatterns, useProblem } from "@/lib/queries";
+import { useAttemptSummaries, useAttempts, useInfiniteProblems, useMastery, usePatterns, useProblem } from "@/lib/queries";
 import { GroupSelect } from "@/components/groups/GroupSelect";
 import TierBadge from "@/components/ui/TierBadge";
 import MasteryMeter from "@/components/ui/MasteryMeter";
@@ -109,18 +109,14 @@ export default function ProblemsPage() {
   }, [isFetchingNextPage, hasNextPage, fetchNextPage]);
   useEffect(() => () => observer.current?.disconnect(), []);
 
-  // Per-user status for the table: mastery and best tier from all my attempts.
+  // Per-user status for the table: mastery and best tier from lightweight aggregates.
   const { data: masteryAll } = useMastery();
-  const { data: attemptsAll } = useAttempts();
+  const { data: summariesAll } = useAttemptSummaries();
   const masteryById = useMemo(() => new Map((masteryAll ?? []).map((m) => [m.problem_id, m])), [masteryAll]);
-  const triesById = useMemo(() => {
-    const m = new Map<number, { tries: number; best: number }>();
-    for (const a of attemptsAll ?? []) {
-      const cur = m.get(a.problem_id);
-      m.set(a.problem_id, { tries: (cur?.tries ?? 0) + 1, best: Math.min(cur?.best ?? 9, a.tier_reached) });
-    }
-    return m;
-  }, [attemptsAll]);
+  const triesById = useMemo(
+    () => new Map((summariesAll ?? []).map((s) => [s.problem_id, { tries: s.attempts, best: s.best_tier }])),
+    [summariesAll]
+  );
 
   const fromList = allProblems.find((p) => p.id === selectedId) ?? null;
   const { data: fetched } = useProblem(selectedId, { enabled: !!selectedId && !fromList });

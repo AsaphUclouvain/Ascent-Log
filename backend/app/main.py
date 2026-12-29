@@ -133,13 +133,21 @@ def root():
     }
 
 
+@app.get("/health/live")
+def health_live():
+    return {"status": "ok"}
+
+
 @app.get("/health")
 def health():
-    # Light DB check — returns 200 even if DB down, but includes db status for orchestrator
+    from fastapi.responses import JSONResponse
+    from sqlalchemy import text
+
     db_ok = True
     try:
         with engine.connect() as conn:
-            conn.execute(__import__("sqlalchemy").text("SELECT 1"))
+            conn.execute(text("SELECT 1"))
     except Exception:
         db_ok = False
-    return {"status": "ok" if db_ok else "degraded", "db": "up" if db_ok else "down"}
+    body = {"status": "ok" if db_ok else "degraded", "db": "up" if db_ok else "down"}
+    return JSONResponse(content=body, status_code=200 if db_ok else 503)

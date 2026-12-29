@@ -12,8 +12,8 @@ router = APIRouter(prefix="/quotes", tags=["quotes"])
 
 @router.get("/", response_model=List[schemas.QuoteOut])
 def list_quotes(
-    skip: int = 0,
-    limit: int = Query(100, le=500),
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     author: Optional[str] = None,
     search: Optional[str] = None,
     dataset_config: Optional[str] = None,

@@ -15,9 +15,14 @@ class Outcome(str, Enum):
     gave_up = "gave_up"
 
 
+MAX_NOTES_LEN = 100_000
+MAX_CODE_LEN = 200_000
+MAX_THINKING_ENTRIES = 500
+
+
 class ThinkingEntry(BaseModel):
-    timestamp: str
-    note: str
+    timestamp: str = Field(..., max_length=64)
+    note: str = Field(..., max_length=10_000)
 
 
 class CodeRange(BaseModel):
@@ -47,11 +52,11 @@ class AttemptBase(BaseModel):
     tier_reached: int = Field(..., ge=0, le=4)
     debug_attempts_count: int = Field(0, ge=0, le=WRONG_TRIES_CAP)
     outcome: Outcome
-    brute_force_notes: Optional[str] = None
-    optimized_approach_notes: Optional[str] = None
-    thinking_log: Optional[List[ThinkingEntry]] = []
+    brute_force_notes: Optional[str] = Field(None, max_length=MAX_NOTES_LEN)
+    optimized_approach_notes: Optional[str] = Field(None, max_length=MAX_NOTES_LEN)
+    thinking_log: Optional[List[ThinkingEntry]] = Field(default_factory=list, max_length=MAX_THINKING_ENTRIES)
     confidence_before: Optional[int] = Field(None, ge=1, le=5)
-    code_submission: Optional[str] = None
+    code_submission: Optional[str] = Field(None, max_length=MAX_CODE_LEN)
     code_links: Optional[List[CodeLink]] = Field(None, max_length=MAX_LINKS)
     # The earlier attempt on this problem whose solution the editors started from.
     based_on_attempt_id: Optional[int] = None
@@ -70,11 +75,11 @@ class AttemptUpdate(BaseModel):
     tier_reached: Optional[int] = Field(None, ge=0, le=4)
     debug_attempts_count: Optional[int] = Field(None, ge=0, le=WRONG_TRIES_CAP)
     outcome: Optional[Outcome] = None
-    brute_force_notes: Optional[str] = None
-    optimized_approach_notes: Optional[str] = None
-    thinking_log: Optional[List[ThinkingEntry]] = None
+    brute_force_notes: Optional[str] = Field(None, max_length=MAX_NOTES_LEN)
+    optimized_approach_notes: Optional[str] = Field(None, max_length=MAX_NOTES_LEN)
+    thinking_log: Optional[List[ThinkingEntry]] = Field(None, max_length=MAX_THINKING_ENTRIES)
     confidence_before: Optional[int] = Field(None, ge=1, le=5)
-    code_submission: Optional[str] = None
+    code_submission: Optional[str] = Field(None, max_length=MAX_CODE_LEN)
     code_links: Optional[List[CodeLink]] = Field(None, max_length=MAX_LINKS)
 
 
@@ -143,3 +148,10 @@ class ProblemHistoryOut(BaseModel):
     problem_id: int
     attempts: int
     wrong_tries: int
+
+
+class AttemptSummaryOut(BaseModel):
+    """Lightweight per-problem attempt aggregate for list views."""
+    problem_id: int
+    attempts: int
+    best_tier: int
